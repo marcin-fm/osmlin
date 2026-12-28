@@ -415,6 +415,7 @@ private slots:
     void cyclingSensorMeasurements();
     void cyclingPowerMeasurements();
     void runningSensorMeasurements();
+    void selectsMotionSensorAcrossProfileChanges();
     void receivesAntHeartRateFrames();
     void decodesObd2Readings();
     void pollsObd2AdapterVoltage();

@@ -22,6 +22,7 @@
 #include <QFile>
 #include <QLocale>
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QSqlDatabase>
@@ -110,6 +111,40 @@ void MapViewTest::receivesAntHeartRateFrames()
     QCOMPARE(fixture.error(), QStringLiteral("Synthetic adapter disconnected"));
     QVERIFY(!fixture.connected());
     QVERIFY(!fixture.recordingHeartRate());
+}
+
+void MapViewTest::selectsMotionSensorAcrossProfileChanges()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("motion.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    CyclingSensor cycling(settings);
+    CyclingSensor running(settings, CyclingSensor::Running);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {
+        {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+        {QStringLiteral("cyclingSensor"), QVariant::fromValue(&cycling)},
+        {QStringLiteral("runningSensor"), QVariant::fromValue(&running)},
+    });
+    QVERIFY(window);
+    auto *context = QQmlEngine::contextForObject(window);
+    QVERIFY(context);
+    auto *devices = context->objectForName(QStringLiteral("deviceIntegrations"));
+    QVERIFY(devices);
+    const auto selected = [devices] { return devices->property("motionSensor").value<CyclingSensor *>(); };
+    QVERIFY(!selected());
+    profiles.setActive(QStringLiteral("pedestrian"));
+    cycling.setState(CyclingSensor::Connected);
+    QTRY_COMPARE(selected(), &cycling);
+    running.setState(CyclingSensor::Connected);
+    QTRY_COMPARE(selected(), &running);
+    profiles.setActive(QStringLiteral("bicycle"));
+    QTRY_COMPARE(selected(), &cycling);
+    cycling.setState(CyclingSensor::Idle);
+    QTRY_COMPARE(selected(), &running);
+    running.setState(CyclingSensor::Idle);
+    QTRY_VERIFY(!selected());
 }
 
 void MapViewTest::runningSensorMeasurements()
