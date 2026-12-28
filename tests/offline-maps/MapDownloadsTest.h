@@ -94,9 +94,9 @@ private slots:
     void setPluginCatalogStopsAfterCancellationDestruction();
     void setPluginCatalogStopsAfterInventoryNotificationDestruction();
     void setPluginCatalogKeepsNestedReplacementAfterCancellation();
-    void rejectsReplacedPluginDuringConfirmation();
     void invalidatesActivePluginReplacement();
     void preservesIndexRefreshAfterPluginReplacement();
+    void rejectsReplacedPluginDuringConfirmation();
     void rejectsReaddedPluginDuringConfirmation();
     void meteredDeclineResumesOneShotCheck();
     void migratesLegacyDownloadRecovery();

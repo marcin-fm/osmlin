@@ -19,6 +19,8 @@ using MapDownloadFixtures::liveIndexEntry;
 using MapDownloadFixtures::liveObf;
 using MapDownloadFixtures::writeFile;
 using OfflineMapsTestFixtures::fileName;
+using OfflineMapsTestFixtures::archiveName;
+using OfflineMapsTestFixtures::catalog;
 using OfflineMapsTestFixtures::mapBytes;
 using OfflineMapsTestFixtures::mapTimestamp;
 using OfflineMapsTestFixtures::mapWithDate;
@@ -958,4 +960,27 @@ void MapDownloadsTest::earlyLiveFailureAfterCancellationIsRetried()
     downloads.updateLive(fileName);
     QVERIFY(downloads.error().contains(QStringLiteral("Install the base map")));
     QCOMPARE(settings.value(key + u"retries").toInt(), 2);
+}
+
+void MapDownloadsTest::meteredDeclineResumesOneShotCheck()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(indexPath, catalog()));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), {});
+    OfflineMapsTestFixtures::ConsentPresentations presentations(downloads);
+    downloads.setMeteredConnectionProvider([] { return true; });
+    QSignalSpy warning(&downloads, &MapDownloads::meteredDownloadConfirmationRequested);
+    QSignalSpy finished(&downloads, &MapDownloads::dueLiveUpdatesFinished);
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    downloads.download(archiveName);
+    QCOMPARE(warning.size(), 1);
+    downloads.runDueLiveUpdatesOnce();
+    QTest::qWait(50);
+    QCOMPARE(finished.size(), 0);
+    downloads.confirmMeteredDownload(presentations.metered, false);
+    QTRY_COMPARE(finished.size(), 1);
+    QVERIFY(!QFile::exists(directory.filePath(fileName)));
 }

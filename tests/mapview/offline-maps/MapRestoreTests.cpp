@@ -85,3 +85,27 @@ void OfflineMapsTest::preservesUnavailableMapsOnRestore()
     child.setProcessEnvironment(environment);
     QVERIFY(restartCurrentCase(child, directory.filePath(QStringLiteral("map-reopen-complete"))));
 }
+
+void OfflineMapsTest::includesManagedMapsOnRestore()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto managed = QUrl::fromLocalFile(directory.filePath(QStringLiteral("Managed.obf")));
+    QVERIFY(QFile::copy(testMap().toLocalFile(), managed.toLocalFile()));
+    settings.setValue(QStringLiteral("map/files"), QStringList{testMap().toLocalFile()});
+    const QPointF center(24.1, 56.95);
+    settings.setValue(QStringLiteral("map/center"), center);
+    settings.setValue(QStringLiteral("map/zoom"), 12);
+
+    QQmlApplicationEngine engine(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *map = engine.rootObjects().constFirst()->findChild<MapView *>();
+    QVERIFY(map);
+    MapSession session(*map, settings);
+    session.restore({managed});
+    const QList<QUrl> expected{testMap(), managed};
+    QTRY_COMPARE(map->openedMaps(), expected);
+    QTRY_COMPARE(map->zoom(), 12.0f);
+    QVERIFY(QLineF(map->center(), center).length() < 0.00001);
+}
