@@ -99,6 +99,87 @@ bool revealAndTap(QQuickWindow *window, QPointingDevice *touch, QQuickItem *cont
 }
 }
 
+namespace {
+void reorderDraftFormats(QQuickWindow *window, QPointingDevice *touch)
+{
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QVERIFY(revealAndTap(window, touch, item("raiseFormat-builtin:dms")));
+    QTRY_VERIFY(item("raiseFormat-builtin:dms") && item("raiseFormat-builtin:ddm4")
+                && sceneCenter(item("raiseFormat-builtin:dms")).y()
+                       < sceneCenter(item("raiseFormat-builtin:ddm4")).y());
+    QVERIFY(revealAndTap(window, touch, item("raiseFormat-builtin:dms")));
+    QTRY_VERIFY(item("raiseFormat-builtin:dms") && item("raiseFormat-builtin:ddm")
+                && sceneCenter(item("raiseFormat-builtin:dms")).y()
+                       < sceneCenter(item("raiseFormat-builtin:ddm")).y());
+    QVERIFY(revealAndTap(window, touch, item("raiseFormat-builtin:dms")));
+    QTRY_VERIFY(item("raiseFormat-builtin:dms") && !item("raiseFormat-builtin:dms")->isEnabled());
+    QVERIFY(revealAndTap(window, touch, item("removeFormat-builtin:utm")));
+    QTRY_COMPARE(item("availableCoordinateFormats")->property("currentValue").toString(), QStringLiteral("builtin:utm"));
+    QVERIFY(revealAndTap(window, touch, item("addCoordinateFormat")));
+}
+
+void addWebMercator(QQuickWindow *window, QPointingDevice *touch)
+{
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QVERIFY(revealAndTap(window, touch, item("addProjectedFormat")));
+    QTRY_VERIFY(item("projectedFormatQuery") && item("projectedFormatQuery")->isVisible());
+    QVERIFY(item("projectedFormatQuery")->setProperty("text", QStringLiteral("3857")));
+    QTRY_VERIFY(item("projectedFormat-3857") && item("projectedFormat-3857")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-projected-format-picker.png"));
+    QVERIFY(revealAndTap(window, touch, item("projectedFormat-3857")));
+    QTRY_VERIFY(item("removeFormat-epsg:3857") && item("removeFormat-epsg:3857")->isVisible());
+}
+
+void openFormatMenu(QQuickWindow *window, QPointingDevice *touch)
+{
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *formatButton = item("copyOtherCoordinateFormat");
+    QVERIFY(formatButton && formatButton->isVisible());
+    auto *details = item("placeDetailsScroll");
+    QVERIFY(details);
+    const auto formatButtonInViewport = [&] {
+        if (!formatButton->isVisible())
+            return false;
+        const auto bounds = formatButton->mapRectToItem(details, QRectF(0, 0, formatButton->width(),
+                                                                         formatButton->height()));
+        return QRectF(0, 0, details->width(), details->height()).contains(bounds)
+            && QRectF(QPointF(), QSizeF(window->size())).contains(formatButton->mapRectToScene(
+                QRectF(0, 0, formatButton->width(), formatButton->height())));
+    };
+    for (int attempt = 0; attempt < 8 && !formatButtonInViewport(); ++attempt) {
+        const auto before = details->property("contentY").toReal();
+        const auto start = details->mapToScene({details->width() * 0.6, details->height() * 0.8}).toPoint();
+        const auto end = details->mapToScene({details->width() * 0.6, details->height() * 0.2}).toPoint();
+        QVERIFY(QRect(QPoint(), window->size()).contains(start));
+        QVERIFY(QRect(QPoint(), window->size()).contains(end));
+        auto swipe = QTest::touchEvent(window, touch);
+        swipe.press(0, start, window).commit();
+        for (int step = 1; step <= 6; ++step) {
+            QTest::qWait(20);
+            swipe.move(0, start + (end - start) * step / 6, window).commit();
+        }
+        swipe.release(0, end, window).commit();
+        QVERIFY(layersReady(window));
+        QTRY_VERIFY(details->property("contentY").toReal() > before || formatButtonInViewport());
+    }
+    QVERIFY(formatButtonInViewport());
+    saveScreenshot(window, QStringLiteral("desktop-projected-coordinate-copy-visible.png"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, formatButton));
+}
+
+void copyCoordinate(QQuickWindow *window, QPointingDevice *touch, QQuickItem *action, const QString &expected)
+{
+    QVERIFY(revealAndTap(window, touch, action));
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), expected);
+}
+}
+
 void PreferencesTest::changesCoordinateFormatsWithTouch()
 {
     QTemporaryDir directory;
@@ -130,19 +211,9 @@ void PreferencesTest::changesCoordinateFormatsWithTouch()
     QVERIFY(revealAndTap(window, touch, item("coordinateFormatsAction")));
     QTRY_VERIFY(item("coordinateFormatsPage") && item("coordinateFormatsPage")->isVisible());
     QVERIFY(layersReady(window));
-    QVERIFY(revealAndTap(window, touch, item("raiseFormat-builtin:dms")));
-    QTRY_VERIFY(item("raiseFormat-builtin:dms") && item("raiseFormat-builtin:ddm4")
-                && sceneCenter(item("raiseFormat-builtin:dms")).y()
-                       < sceneCenter(item("raiseFormat-builtin:ddm4")).y());
-    QVERIFY(revealAndTap(window, touch, item("raiseFormat-builtin:dms")));
-    QTRY_VERIFY(item("raiseFormat-builtin:dms") && item("raiseFormat-builtin:ddm")
-                && sceneCenter(item("raiseFormat-builtin:dms")).y()
-                       < sceneCenter(item("raiseFormat-builtin:ddm")).y());
-    QVERIFY(revealAndTap(window, touch, item("raiseFormat-builtin:dms")));
-    QTRY_VERIFY(item("raiseFormat-builtin:dms") && !item("raiseFormat-builtin:dms")->isEnabled());
-    QVERIFY(revealAndTap(window, touch, item("removeFormat-builtin:utm")));
-    QTRY_COMPARE(item("availableCoordinateFormats")->property("currentValue").toString(), QStringLiteral("builtin:utm"));
-    QVERIFY(revealAndTap(window, touch, item("addCoordinateFormat")));
+    reorderDraftFormats(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(profiles.coordinateFormatIds(), CoordinateFormats::defaults());
     saveScreenshot(window, QStringLiteral("phone-coordinate-formats.png"));
     QVERIFY(revealAndTap(window, touch, item("applyCoordinateFormats")));
@@ -215,15 +286,18 @@ void PreferencesTest::changesCoordinateFormatsWithTouch()
     QTRY_VERIFY(item("copyShortPlaceCoordinates")->isVisible());
     QVERIFY(layersReady(window));
     saveScreenshot(window, QStringLiteral("phone-place-coordinate-rows.png"));
-    QVERIFY(revealAndTap(window, touch, item("copyShortPlaceCoordinates")));
-    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("46.95108 7.43863"));
+    copyCoordinate(window, touch, item("copyShortPlaceCoordinates"), QStringLiteral("46.95108 7.43863"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("copyFormat-builtin:ddd") && item("copyFormat-builtin:ddd")->isVisible());
-    QVERIFY(revealAndTap(window, touch, item("copyFormat-builtin:ddd")));
-    QTRY_COMPARE(QGuiApplication::clipboard()->text(), CoordinateFormats::format(QStringLiteral("builtin:ddd"), location));
+    copyCoordinate(window, touch, item("copyFormat-builtin:ddd"), CoordinateFormats::format(QStringLiteral("builtin:ddd"), location));
+    if (QTest::currentTestFailed())
+        return;
     const auto mapUrl = QStringLiteral("https://osmand.net/map?pin=46.95108,7.43863#%1/46.95108/7.43863")
                             .arg(placePanel->property("mapZoom").toInt());
-    QVERIFY(revealAndTap(window, touch, item("copyPlaceCoordinatesMapLink")));
-    QTRY_COMPARE(QGuiApplication::clipboard()->text(), mapUrl);
+    copyCoordinate(window, touch, item("copyPlaceCoordinatesMapLink"), mapUrl);
+    if (QTest::currentTestFailed())
+        return;
     saveScreenshot(window, QStringLiteral("phone-place-coordinate-link.png"));
     window->setHeight(420);
     auto *collapse = item("togglePlaceDetails");
@@ -331,13 +405,9 @@ void PreferencesTest::opensProjectedCoordinatesWithTouch()
     QVERIFY(revealAndTap(window, touch, item("coordinateFormatsAction")));
     QTRY_VERIFY(item("addProjectedFormat") && item("addProjectedFormat")->isVisible());
     QVERIFY(layersReady(window));
-    QVERIFY(revealAndTap(window, touch, item("addProjectedFormat")));
-    QTRY_VERIFY(item("projectedFormatQuery") && item("projectedFormatQuery")->isVisible());
-    QVERIFY(item("projectedFormatQuery")->setProperty("text", QStringLiteral("3857")));
-    QTRY_VERIFY(item("projectedFormat-3857") && item("projectedFormat-3857")->isVisible());
-    saveScreenshot(window, QStringLiteral("phone-projected-format-picker.png"));
-    QVERIFY(revealAndTap(window, touch, item("projectedFormat-3857")));
-    QTRY_VERIFY(item("removeFormat-epsg:3857") && item("removeFormat-epsg:3857")->isVisible());
+    addWebMercator(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(revealAndTap(window, touch, item("applyCoordinateFormats")));
     QTRY_COMPARE(profiles.coordinateFormatIds().last(), QStringLiteral("epsg:3857"));
     QVERIFY(layersReady(window));
@@ -420,38 +490,9 @@ void PreferencesTest::opensProjectedCoordinatesWithTouch()
     } restoreClipboard;
     window->resize(1200, 720);
     QTRY_VERIFY(window->width() >= 1200 && window->height() >= 720);
-    auto *formatButton = item("copyOtherCoordinateFormat");
-    QVERIFY(formatButton && formatButton->isVisible());
-    auto *details = item("placeDetailsScroll");
-    QVERIFY(details);
-    const auto formatButtonInViewport = [&] {
-        if (!formatButton->isVisible())
-            return false;
-        const auto bounds = formatButton->mapRectToItem(details, QRectF(0, 0, formatButton->width(),
-                                                                         formatButton->height()));
-        return QRectF(0, 0, details->width(), details->height()).contains(bounds)
-            && QRectF(QPointF(), QSizeF(window->size())).contains(formatButton->mapRectToScene(
-                QRectF(0, 0, formatButton->width(), formatButton->height())));
-    };
-    for (int attempt = 0; attempt < 8 && !formatButtonInViewport(); ++attempt) {
-        const auto before = details->property("contentY").toReal();
-        const auto start = details->mapToScene({details->width() * 0.6, details->height() * 0.8}).toPoint();
-        const auto end = details->mapToScene({details->width() * 0.6, details->height() * 0.2}).toPoint();
-        QVERIFY(QRect(QPoint(), window->size()).contains(start));
-        QVERIFY(QRect(QPoint(), window->size()).contains(end));
-        auto swipe = QTest::touchEvent(window, touch);
-        swipe.press(0, start, window).commit();
-        for (int step = 1; step <= 6; ++step) {
-            QTest::qWait(20);
-            swipe.move(0, start + (end - start) * step / 6, window).commit();
-        }
-        swipe.release(0, end, window).commit();
-        QVERIFY(layersReady(window));
-        QTRY_VERIFY(details->property("contentY").toReal() > before || formatButtonInViewport());
-    }
-    QVERIFY(formatButtonInViewport());
-    saveScreenshot(window, QStringLiteral("desktop-projected-coordinate-copy-visible.png"));
-    QVERIFY(CheckedTouch::tapControl(window, touch, formatButton));
+    openFormatMenu(window, touch);
+    if (QTest::currentTestFailed())
+        return;
     auto *formatMenu = window->findChild<QObject *>(QStringLiteral("formatsMenu"));
     QVERIFY(formatMenu);
     QTRY_VERIFY(formatMenu->property("opened").toBool());
