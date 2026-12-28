@@ -10,7 +10,10 @@
 #include "mapview/location/TestPositionSource.h"
 
 #include <QFile>
+#include <QMatrix4x4>
 #include <QPointer>
+#include <QQuickItem>
+#include <memory>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -19,6 +22,25 @@
 using namespace MapViewTestSupport;
 
 namespace {
+// The button fills its parent. A layout pass can immediately undo setX().
+class PendingLayoutOffset final : public QQuickTransform
+{
+public:
+    explicit PendingLayoutOffset(qreal width) : m_width(width) {}
+    void applyTo(QMatrix4x4 *matrix) const override { matrix->translate(-m_width, 0); }
+
+private:
+    const qreal m_width;
+};
+
+void writeSimulationTrack(const QString &path)
+{
+    QFile track(path);
+    QVERIFY(track.open(QIODevice::WriteOnly));
+    QVERIFY(track.write(R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"><time>2020-01-01T00:00:00Z</time></trkpt><trkpt lat="0.001" lon="0"><time>2020-01-01T00:01:00Z</time></trkpt></trkseg></trk></gpx>)") > 0);
+    track.close();
+}
+
 bool touchTargetReady(QQuickWindow *window, QQuickItem *target)
 {
     QPointF center;
@@ -73,10 +95,21 @@ struct SimulationPickerUi {
             return sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
         };
         QTRY_VERIFY(touchTargetReady(window, quickButton()));
+        QPointer<QQuickItem> pending = quickButton();
+        const auto original = pending->mapRectToScene(pending->boundingRect());
+        auto offset = std::make_unique<PendingLayoutOffset>(original.width());
+        offset->appendToItem(pending);
+        const auto staleCenter = sceneCenter(pending);
+        QVERIFY(!original.contains(staleCenter));
+        QObject context;
+        QVERIFY(QMetaObject::invokeMethod(&context, [&offset] { offset.reset(); }, Qt::QueuedConnection));
         QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
         QPointer<QQuickItem> button = quickButton();
+        QVERIFY(!offset);
+        QVERIFY(pending && pending == button);
         QVERIFY(touchTargetReady(window, button));
         const auto bounds = button->mapRectToScene(button->boundingRect());
+        QVERIFY(!bounds.contains(staleCenter));
         QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
         QVERIFY(button && button == quickButton());
         QVERIFY(touchTargetReady(window, button));
@@ -199,10 +232,8 @@ void MapActionTest::opensAndAcceptsGpxSimulationPickerFromQuickAction()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto path = directory.filePath(QStringLiteral("simulation.gpx"));
-    QFile track(path);
-    QVERIFY(track.open(QIODevice::WriteOnly));
-    QVERIFY(track.write(R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"><time>2020-01-01T00:00:00Z</time></trkpt><trkpt lat="0.001" lon="0"><time>2020-01-01T00:01:00Z</time></trkpt></trkseg></trk></gpx>)") > 0);
-    track.close();
+    writeSimulationTrack(path);
+    if (QTest::currentTestFailed()) return;
     SimulationPickerUi ui(directory.filePath(QStringLiteral("settings.ini")));
     ui.open();
     if (QTest::currentTestFailed()) return;
@@ -240,10 +271,8 @@ void MapActionTest::opensAndAcceptsGpxSimulationPickerFromSettings()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto path = directory.filePath(QStringLiteral("simulation.gpx"));
-    QFile track(path);
-    QVERIFY(track.open(QIODevice::WriteOnly));
-    QVERIFY(track.write(R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"><time>2020-01-01T00:00:00Z</time></trkpt><trkpt lat="0.001" lon="0"><time>2020-01-01T00:01:00Z</time></trkpt></trkseg></trk></gpx>)") > 0);
-    track.close();
+    writeSimulationTrack(path);
+    if (QTest::currentTestFailed()) return;
     SimulationPickerUi ui(directory.filePath(QStringLiteral("settings.ini")));
     ui.open();
     if (QTest::currentTestFailed()) return;

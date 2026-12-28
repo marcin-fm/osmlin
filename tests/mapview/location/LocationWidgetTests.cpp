@@ -499,11 +499,25 @@ void LocationTest::showsCoordinateWidgetsWithTouch()
     QPointer<QQuickItem> button = formatButton();
     qInfo() << "coordinate format before polish" << button.data() << formatBounds(button);
     revealControl(button);
+    QVERIFY(button);
+    const auto offset = button->x();
+    const auto delayedX = offset - button->width();
+    button->setX(delayedX);
+    const auto staleCenter = formatBounds(button).center();
+    bool restored = false;
+    QObject context;
+    QVERIFY(QMetaObject::invokeMethod(&context, [button, offset, delayedX, &restored] {
+        if (button && button->x() == delayedX)
+            button->setX(offset);
+        restored = true;
+    }, Qt::QueuedConnection));
+    QTRY_VERIFY(restored);
     QVERIFY(waitForFramePresentation(window));
     button = formatButton();
     QVERIFY(button);
     revealControl(button);
     const auto bounds = formatBounds(button);
+    QVERIFY(!bounds.contains(staleCenter));
     qInfo() << "coordinate format first frame" << button.data() << bounds;
     QVERIFY(waitForFramePresentation(window));
     QVERIFY(button && button == formatButton());
