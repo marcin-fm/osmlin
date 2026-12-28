@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "PoiFilterTest.h"
 #include "SearchMapWindow.h"
 #include "SearchTestSupport.h"
 #include "map/MapView.h"
@@ -550,26 +551,6 @@ void MapViewTest::searchesLocalizedPoiFilters()
 
     QLocale::setDefault(QLocale(QLocale::English));
     const auto categoriesBefore = search.categories();
-    // Model independent translated names for the same raw Android key.
-    const QVector<PoiCategorySuggestions::Candidate> collision{
-        {QStringLiteral("shared"), QStringLiteral("poi-category:shared"), QStringLiteral("Catégorie traduite"),
-         {QStringLiteral("Catégorie traduite"), QStringLiteral("station commune")}},
-        {QStringLiteral("shared"), QStringLiteral("poi-filter:test/shared"), QStringLiteral("Gare filtrée"),
-         {QStringLiteral("Gare filtrée"), QStringLiteral("station commune")}},
-        {QStringLiteral("shared"), QStringLiteral("poi-type:test/shared"), QStringLiteral("Terminal traduit"),
-         {QStringLiteral("Terminal traduit"), QStringLiteral("station commune")}}
-    };
-    const auto collisionIds = [&](const QString &query) {
-        QStringList ids;
-        for (const auto &result : PoiCategorySuggestions::matching(collision, query))
-            ids.append(result.id);
-        return ids;
-    };
-    QCOMPARE(collisionIds(QStringLiteral("Catégorie")), QStringList{QStringLiteral("poi-category:shared")});
-    QCOMPARE(collisionIds(QStringLiteral("Gare")), QStringList{QStringLiteral("poi-filter:test/shared")});
-    QCOMPARE(collisionIds(QStringLiteral("station")), QStringList{QStringLiteral("poi-type:test/shared")});
-    QCOMPARE(collisionIds(QStringLiteral("Terminal")), QStringList{QStringLiteral("poi-type:test/shared")});
-    QVERIFY(collisionIds(QStringLiteral("absent")).isEmpty());
     search.setQuery(QStringLiteral("Tourist attraction"));
     QStringList attractions;
     for (const auto &result : search.localResults()) {
@@ -607,11 +588,44 @@ void MapViewTest::searchesLocalizedPoiFilters()
     search.setCategory({});
     search.setQuery({});
     QTRY_VERIFY(search.localResults().isEmpty());
+}
 
+void PoiFilterTest::matchesTranslatedKeysByKind()
+{
+    const auto previousLocale = QLocale();
+    const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
+    QLocale::setDefault(QLocale(QLocale::English));
+    // Model independent translated names for the same raw Android key.
+    const QVector<PoiCategorySuggestions::Candidate> collision{
+        {QStringLiteral("shared"), QStringLiteral("poi-category:shared"), QStringLiteral("Catégorie traduite"),
+         {QStringLiteral("Catégorie traduite"), QStringLiteral("station commune")}},
+        {QStringLiteral("shared"), QStringLiteral("poi-filter:test/shared"), QStringLiteral("Gare filtrée"),
+         {QStringLiteral("Gare filtrée"), QStringLiteral("station commune")}},
+        {QStringLiteral("shared"), QStringLiteral("poi-type:test/shared"), QStringLiteral("Terminal traduit"),
+         {QStringLiteral("Terminal traduit"), QStringLiteral("station commune")}}
+    };
+    const auto collisionIds = [&](const QString &query) {
+        QStringList ids;
+        for (const auto &result : PoiCategorySuggestions::matching(collision, query))
+            ids.append(result.id);
+        return ids;
+    };
+    QCOMPARE(collisionIds(QStringLiteral("Catégorie")), QStringList{QStringLiteral("poi-category:shared")});
+    QCOMPARE(collisionIds(QStringLiteral("Gare")), QStringList{QStringLiteral("poi-filter:test/shared")});
+    QCOMPARE(collisionIds(QStringLiteral("station")), QStringList{QStringLiteral("poi-type:test/shared")});
+    QCOMPARE(collisionIds(QStringLiteral("Terminal")), QStringList{QStringLiteral("poi-type:test/shared")});
+    QVERIFY(collisionIds(QStringLiteral("absent")).isEmpty());
+}
+
+void PoiFilterTest::persistsLocalizedCategoryAlongsideCustomFilter()
+{
+    const auto previousLocale = QLocale();
+    const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
     QLocale::setDefault(QLocale(QLocale::French));
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("categories.ini")), QSettings::IniFormat);
+    MapSearch search;
     search.setSettings(settings);
     const auto available = search.categories();
     search.setQuery(QStringLiteral("Transport"));

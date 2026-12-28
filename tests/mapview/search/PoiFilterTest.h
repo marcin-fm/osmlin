@@ -7,6 +7,8 @@ class PoiFilterTest : public QObject
     Q_OBJECT
 
 private slots:
+    void matchesTranslatedKeysByKind();
+    void persistsLocalizedCategoryAlongsideCustomFilter();
     void coupledClearPreservesFilterEdits_data();
     void coupledClearPreservesFilterEdits();
     void filterEditDuringErrorRecoverySupersedesClear();
