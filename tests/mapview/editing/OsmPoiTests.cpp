@@ -316,6 +316,50 @@ void OsmEditingTest::persistsAndExportsOsmPoiDrafts()
     QVERIFY(!reopened.discard(QStringLiteral("-2")));
 }
 
+template<typename Tap>
+static void openPoiDraftsFromDrawer(QQuickWindow *window, const Tap &tap)
+{
+    auto *action = window->findChild<QObject *>(QStringLiteral("osmPoiEditsAction"));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer && QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *content = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    auto *icon = sceneItem(content, QStringLiteral("compactDrawerAction-osmPoiEditsAction-icon"));
+    QVERIFY(icon);
+    QCOMPARE(icon->property("source").toUrl(), QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/drawer-edit.svg")));
+    QVERIFY(icon->property("isMask").toBool());
+    QVERIFY(QFile::exists(QStringLiteral(":/qt/qml/Osmlin/drawer-edit.svg")));
+    auto *drawerEntry = sceneItem(content, QStringLiteral("compactDrawerAction-osmPoiEditsAction"));
+    QVERIFY(drawerEntry);
+    revealControl(drawerEntry);
+    tap("compactDrawerAction-osmPoiEditsAction");
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QVERIFY(action);
+    waitForLayers(window);
+    saveScreenshot(window, QStringLiteral("phone-osm-poi-drafts.png"));
+}
+
+template<typename Find, typename Tap>
+static void saveCafeAfterInvalidTags(QQuickWindow *window, OsmPoiEdits &edits, const Find &item, const Tap &tap)
+{
+    QVERIFY(item("osmPoiName")->setProperty("text", QStringLiteral("Coffee & Friends")));
+    QVERIFY(item("osmPoiTags")->setProperty("text", QStringLiteral("missing separator")));
+    tap("saveOsmPoiDraft");
+    QCOMPARE(edits.drafts().size(), 0);
+    auto *error = item("osmPoiEditorError");
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QVERIFY(!error->property("text").toString().isEmpty());
+    QCOMPARE(accessibleError->text(QAccessible::Name), error->property("text").toString());
+    QVERIFY(item("osmPoiTags")->setProperty("text", QStringLiteral("amenity=cafe")));
+    saveScreenshot(window, QStringLiteral("phone-osm-poi-editor.png"));
+    tap("saveOsmPoiDraft");
+    QTRY_COMPARE(edits.drafts().size(), 1);
+}
+
 void OsmEditingTest::draftsOsmPoiWithTouch()
 {
     const QTemporaryDir directory;
@@ -353,41 +397,12 @@ void OsmEditingTest::draftsOsmPoiWithTouch()
     if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(!actionsSheet->property("opened").toBool());
     QTRY_VERIFY(item("osmPoiName") && item("osmPoiName")->isVisible());
-    QVERIFY(item("osmPoiName")->setProperty("text", QStringLiteral("Coffee & Friends")));
-    QVERIFY(item("osmPoiTags")->setProperty("text", QStringLiteral("missing separator")));
-    tap("saveOsmPoiDraft");
-    QCOMPARE(edits.drafts().size(), 0);
-    auto *error = item("osmPoiEditorError");
-    QTRY_VERIFY(error && error->isVisible());
-    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
-    QVERIFY(accessibleError);
-    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
-    QVERIFY(!error->property("text").toString().isEmpty());
-    QCOMPARE(accessibleError->text(QAccessible::Name), error->property("text").toString());
-    QVERIFY(item("osmPoiTags")->setProperty("text", QStringLiteral("amenity=cafe")));
-    saveScreenshot(window, QStringLiteral("phone-osm-poi-editor.png"));
-    tap("saveOsmPoiDraft");
-    QTRY_COMPARE(edits.drafts().size(), 1);
-
-    auto *action = window->findChild<QObject *>(QStringLiteral("osmPoiEditsAction"));
-    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
-    QVERIFY(drawer && QMetaObject::invokeMethod(drawer, "open"));
-    QTRY_VERIFY(drawer->property("opened").toBool());
-    auto *content = drawer->property("contentItem").value<QQuickItem *>();
-    QVERIFY(content);
-    auto *icon = sceneItem(content, QStringLiteral("compactDrawerAction-osmPoiEditsAction-icon"));
-    QVERIFY(icon);
-    QCOMPARE(icon->property("source").toUrl(), QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/drawer-edit.svg")));
-    QVERIFY(icon->property("isMask").toBool());
-    QVERIFY(QFile::exists(QStringLiteral(":/qt/qml/Osmlin/drawer-edit.svg")));
-    auto *drawerEntry = sceneItem(content, QStringLiteral("compactDrawerAction-osmPoiEditsAction"));
-    QVERIFY(drawerEntry);
-    revealControl(drawerEntry);
-    tap("compactDrawerAction-osmPoiEditsAction");
-    QTRY_VERIFY(!drawer->property("opened").toBool());
-    QVERIFY(action);
-    waitForLayers(window);
-    saveScreenshot(window, QStringLiteral("phone-osm-poi-drafts.png"));
+    saveCafeAfterInvalidTags(window, edits, item, tap);
+    if (QTest::currentTestFailed())
+        return;
+    openPoiDraftsFromDrawer(window, tap);
+    if (QTest::currentTestFailed())
+        return;
     tap("editOsmPoiDraft");
     QTRY_VERIFY(item("osmPoiName") && item("osmPoiName")->isVisible());
     QCOMPARE(item("osmPoiName")->property("text").toString(), QStringLiteral("Coffee & Friends"));
