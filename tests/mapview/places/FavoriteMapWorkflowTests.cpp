@@ -109,6 +109,56 @@ void SavedPlaceSelectionTest::ordersEmbeddedAndStandaloneSelection()
              (QStringList{QStringLiteral("panel:1"), QStringLiteral("address:1"), QStringLiteral("map:1")}));
 }
 
+static void checkSavedPlaceActions(QQuickWindow *window)
+{
+    for (const auto &[name, label] : {
+             std::pair{QStringLiteral("myPlacesAction"), QStringLiteral("My Places")},
+             std::pair{QStringLiteral("favoritesAction"), QStringLiteral("Favorites")},
+             std::pair{QStringLiteral("tracksAction"), QStringLiteral("Tracks")}}) {
+        auto *action = window->findChild<QObject *>(name);
+        QVERIFY(action);
+        QCOMPARE(action->property("text").toString(), label);
+        QVERIFY(action->property("enabled").toBool());
+        QVERIFY(action->property("visible").toBool());
+    }
+}
+
+namespace {
+struct FavoriteRouteActions
+{
+    QQuickWindow *window;
+    QPointingDevice *touch;
+
+    void openMenu() const
+    {
+        auto *action = window->findChild<QObject *>(QStringLiteral("myPlacesAction"));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+        QVERIFY(layersReady(window));
+        QVERIFY(sceneItem(window->contentItem(), QStringLiteral("myPlacesPage")));
+        auto *button = sceneItem(window->contentItem(), QStringLiteral("favoriteRouteActions"));
+        QVERIFY(button && button->isVisible());
+        QVERIFY(CheckedTouch::tapControl(window, touch, button));
+        auto *menu = window->findChild<QObject *>(QStringLiteral("favoriteRouteMenu"));
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+    }
+
+    void choose(const char *name) const
+    {
+        auto *menu = window->findChild<QObject *>(QStringLiteral("favoriteRouteMenu"));
+        QVERIFY(menu);
+        auto *content = menu->property("contentItem").value<QQuickItem *>();
+        auto *item = sceneItem(content, QString::fromLatin1(name));
+        QVERIFY(item && item->isVisible() && item->window());
+        auto *menuWindow = item->window();
+        const auto position = sceneCenter(item);
+        QTest::touchEvent(menuWindow, touch).press(0, position, menuWindow);
+        QTest::touchEvent(menuWindow, touch).release(0, position, menuWindow);
+        QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("myPlacesPage")));
+    }
+};
+}
+
 void MapViewTest::routesEmbeddedFavoriteWithTouch()
 {
     const QTemporaryDir directory;
@@ -123,45 +173,17 @@ void MapViewTest::routesEmbeddedFavoriteWithTouch()
                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
                                   MainWindowReady::Exposed);
     QVERIFY(window);
-    for (const auto &[name, label] : {
-             std::pair{QStringLiteral("myPlacesAction"), QStringLiteral("My Places")},
-             std::pair{QStringLiteral("favoritesAction"), QStringLiteral("Favorites")},
-             std::pair{QStringLiteral("tracksAction"), QStringLiteral("Tracks")}}) {
-        auto *action = window->findChild<QObject *>(name);
-        QVERIFY(action);
-        QCOMPARE(action->property("text").toString(), label);
-        QVERIFY(action->property("enabled").toBool());
-        QVERIFY(action->property("visible").toBool());
-    }
+    checkSavedPlaceActions(window);
+    if (QTest::currentTestFailed())
+        return;
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     auto *planner = map->routePlanner();
     auto *touch = QTest::createTouchDevice();
-    const auto openMenu = [&] {
-        auto *action = window->findChild<QObject *>(QStringLiteral("myPlacesAction"));
-        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-        QVERIFY(layersReady(window));
-        QVERIFY(sceneItem(window->contentItem(), QStringLiteral("myPlacesPage")));
-        auto *button = sceneItem(window->contentItem(), QStringLiteral("favoriteRouteActions"));
-        QVERIFY(button && button->isVisible());
-        QVERIFY(CheckedTouch::tapControl(window, touch, button));
-        auto *menu = window->findChild<QObject *>(QStringLiteral("favoriteRouteMenu"));
-        QVERIFY(menu);
-        QTRY_VERIFY(menu->property("opened").toBool());
-    };
-    const auto choose = [&](const char *name) {
-        auto *menu = window->findChild<QObject *>(QStringLiteral("favoriteRouteMenu"));
-        QVERIFY(menu);
-        auto *content = menu->property("contentItem").value<QQuickItem *>();
-        auto *item = sceneItem(content, QString::fromLatin1(name));
-        QVERIFY(item && item->isVisible() && item->window());
-        auto *menuWindow = item->window();
-        const auto position = sceneCenter(item);
-        QTest::touchEvent(menuWindow, touch).press(0, position, menuWindow);
-        QTest::touchEvent(menuWindow, touch).release(0, position, menuWindow);
-        QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("myPlacesPage")));
-    };
-    openMenu();
+    const FavoriteRouteActions actions{window, touch};
+    actions.openMenu();
+    if (QTest::currentTestFailed())
+        return;
     auto *menu = window->findChild<QObject *>(QStringLiteral("favoriteRouteMenu"));
     QVERIFY(menu);
     auto *content = menu->property("contentItem").value<QQuickItem *>();
@@ -172,14 +194,20 @@ void MapViewTest::routesEmbeddedFavoriteWithTouch()
     QVERIFY(sceneItem(window->contentItem(), QStringLiteral("myPlacesPage")));
     QVERIFY(CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), QStringLiteral("favoriteRouteActions"))));
     QTRY_VERIFY(menu->property("opened").toBool());
-    choose("favoriteRouteStart");
+    actions.choose("favoriteRouteStart");
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(planner->state(), RoutePlanner::PickDestination);
     planner->choosePoint({24.17, 56.93});
     QCOMPARE(planner->routeStart(), QGeoCoordinate(favorite.y(), favorite.x()));
 
     planner->clear();
-    openMenu();
-    choose("favoriteRouteDestination");
+    actions.openMenu();
+    if (QTest::currentTestFailed())
+        return;
+    actions.choose("favoriteRouteDestination");
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(planner->state(), RoutePlanner::PickStart);
     QCOMPARE(planner->nextTarget(), QGeoCoordinate(favorite.y(), favorite.x()));
 
@@ -187,12 +215,16 @@ void MapViewTest::routesEmbeddedFavoriteWithTouch()
     planner->beginTo({24.17, 56.93}, {});
     planner->choosePoint({24.15, 56.92});
     QTRY_VERIFY(planner->state() == RoutePlanner::Ready || planner->state() == RoutePlanner::Failed);
-    openMenu();
+    actions.openMenu();
+    if (QTest::currentTestFailed())
+        return;
     menu = window->findChild<QObject *>(QStringLiteral("favoriteRouteMenu"));
     content = menu->property("contentItem").value<QQuickItem *>();
     stop = sceneItem(content, QStringLiteral("favoriteRouteIntermediate"));
     QVERIFY(stop && stop->isVisible());
-    choose("favoriteRouteIntermediate");
+    actions.choose("favoriteRouteIntermediate");
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(planner->stops(), QList<QPointF>{favorite});
 }
 
