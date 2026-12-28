@@ -80,6 +80,89 @@ bool decodePolyline(const QString &encoded, QList<QPointF> &points)
     return points.size() >= 2;
 }
 
+qsizetype nearestPoint(const QList<QPointF> &points, const QPointF &point, qsizetype start)
+{
+    qsizetype nearest = start;
+    double best = std::numeric_limits<double>::infinity();
+    for (qsizetype i = start; i < points.size(); ++i) {
+        const auto delta = points.at(i) - point;
+        const auto distance = delta.x() * delta.x() + delta.y() * delta.y();
+        if (distance < best) {
+            best = distance;
+            nearest = i;
+        }
+    }
+    return nearest;
+}
+
+void appendIndexedSteps(RouteProvider::Route &route, const QString &provider,
+                        const QJsonObject &object, const QJsonObject &properties)
+{
+    QJsonArray genericSteps;
+    if (provider == QLatin1String("graphhopper")) genericSteps = object.value(QStringLiteral("instructions")).toArray();
+    if (provider == QLatin1String("ors"))
+        for (const auto &segment : properties.value(QStringLiteral("segments")).toArray())
+            for (const auto &step : segment.toObject().value(QStringLiteral("steps")).toArray()) genericSteps.append(step);
+    for (const auto &stepValue : genericSteps) {
+        const auto step = stepValue.toObject();
+        const auto interval = step.value(provider == QLatin1String("ors") ? QStringLiteral("way_points") : QStringLiteral("interval")).toArray();
+        if (interval.isEmpty() || !interval.at(0).isDouble()) continue;
+        const int index = interval.at(0).toInt(-1);
+        if (index < 0 || index >= route.points.size()) continue;
+        const auto name = step.value(provider == QLatin1String("ors") ? QStringLiteral("name") : QStringLiteral("street_name")).toString();
+        const auto text = step.value(provider == QLatin1String("ors") ? QStringLiteral("instruction") : QStringLiteral("text")).toString();
+        const auto turn = provider == QLatin1String("ors") ? orsTurn(step.value(QStringLiteral("type")).toInt(-1),
+                                                                     step.value(QStringLiteral("exit_number")).toInt())
+            : graphhopperTurn(step.value(QStringLiteral("sign")).toInt(), step.value(QStringLiteral("exit_number")).toInt());
+        route.steps.append({route.points.at(index), text, step.value(QStringLiteral("distance")).toDouble(), index, turn, false, {}, name});
+    }
+}
+
+void appendLocationSteps(RouteProvider::Route &route, const QJsonObject &object)
+{
+    qsizetype searchFrom = 0;
+    for (const auto &legValue : object.value(QStringLiteral("legs")).toArray()) {
+        const auto leg = legValue.toObject();
+        for (const auto &stepValue : leg.value(QStringLiteral("steps")).toArray()) {
+            const auto step = stepValue.toObject();
+            const auto maneuver = step.value(QStringLiteral("maneuver")).toObject();
+            const auto location = maneuver.value(QStringLiteral("location")).toArray();
+            if (location.size() < 2 || !location.at(0).isDouble() || !location.at(1).isDouble())
+                continue;
+            const QPointF point(location.at(0).toDouble(), location.at(1).toDouble());
+            const auto nearest = nearestPoint(route.points, point, searchFrom);
+            searchFrom = nearest;
+            const auto modifier = maneuver.value(QStringLiteral("modifier")).toString();
+            const auto name = step.value(QStringLiteral("name")).toString();
+            const auto type = maneuver.value(QStringLiteral("type")).toString();
+            const auto text = (modifier.isEmpty() ? type : modifier) + (name.isEmpty() ? QString() : QStringLiteral(" — ") + name);
+            route.steps.append({route.points.at(nearest), text, step.value(QStringLiteral("distance")).toDouble(),
+                                nearest, osrmTurn(type, modifier, maneuver.value(QStringLiteral("exit")).toInt()),
+                                false, {}, name});
+        }
+    }
+}
+
+void appendStops(RouteProvider::Route &route, const QJsonObject &root,
+                 const QList<QPointF> &stops, qsizetype waypointCount)
+{
+    // OSRM waypoints are snapped to the road; use them where supplied.
+    // A leg can contain no maneuvers, so maneuver indices are not stop indices.
+    const auto snapped = root.value(QStringLiteral("waypoints")).toArray();
+    qsizetype stopSearchFrom = 0;
+    for (qsizetype stop = 0; stop < stops.size(); ++stop) {
+        QPointF point = stops.at(stop);
+        if (snapped.size() == waypointCount) {
+            const auto location = snapped.at(stop + 1).toObject().value(QStringLiteral("location")).toArray();
+            if (location.size() >= 2 && location.at(0).isDouble() && location.at(1).isDouble())
+                point = QPointF(location.at(0).toDouble(), location.at(1).toDouble());
+        }
+        const auto nearest = nearestPoint(route.points, point, stopSearchFrom);
+        route.stopIndices.append(nearest);
+        stopSearchFrom = nearest;
+    }
+}
+
 } // namespace
 
 RouteProvider::Route OnlineRouteDecoder::decode(const QByteArray &payload, const QString &provider,
@@ -152,72 +235,9 @@ RouteProvider::Route OnlineRouteDecoder::decode(const QByteArray &payload, const
         for (const double length : lengths)
             route.edgeTimes.append(totalLength > 0 ? route.duration * length / totalLength
                                                   : route.duration / lengths.size());
-        qsizetype searchFrom = 0;
-        QJsonArray genericSteps;
-        if (provider == QLatin1String("graphhopper")) genericSteps = object.value(QStringLiteral("instructions")).toArray();
-        if (provider == QLatin1String("ors"))
-            for (const auto &segment : properties.value(QStringLiteral("segments")).toArray())
-                for (const auto &step : segment.toObject().value(QStringLiteral("steps")).toArray()) genericSteps.append(step);
-        for (const auto &stepValue : genericSteps) {
-            const auto step = stepValue.toObject();
-            const auto interval = step.value(provider == QLatin1String("ors") ? QStringLiteral("way_points") : QStringLiteral("interval")).toArray();
-            if (interval.isEmpty() || !interval.at(0).isDouble()) continue;
-            const int index = interval.at(0).toInt(-1);
-            if (index < 0 || index >= route.points.size()) continue;
-            const auto name = step.value(provider == QLatin1String("ors") ? QStringLiteral("name") : QStringLiteral("street_name")).toString();
-            const auto text = step.value(provider == QLatin1String("ors") ? QStringLiteral("instruction") : QStringLiteral("text")).toString();
-            const auto turn = provider == QLatin1String("ors") ? orsTurn(step.value(QStringLiteral("type")).toInt(-1),
-                                                                         step.value(QStringLiteral("exit_number")).toInt())
-                : graphhopperTurn(step.value(QStringLiteral("sign")).toInt(), step.value(QStringLiteral("exit_number")).toInt());
-            route.steps.append({route.points.at(index), text, step.value(QStringLiteral("distance")).toDouble(), index, turn, false, {}, name});
-        }
-        for (const auto &legValue : object.value(QStringLiteral("legs")).toArray()) {
-            const auto leg = legValue.toObject();
-            for (const auto &stepValue : leg.value(QStringLiteral("steps")).toArray()) {
-                const auto step = stepValue.toObject();
-                const auto maneuver = step.value(QStringLiteral("maneuver")).toObject();
-                const auto location = maneuver.value(QStringLiteral("location")).toArray();
-                if (location.size() < 2 || !location.at(0).isDouble() || !location.at(1).isDouble())
-                    continue;
-                const QPointF point(location.at(0).toDouble(), location.at(1).toDouble());
-                qsizetype nearest = searchFrom;
-                double best = std::numeric_limits<double>::infinity();
-                for (qsizetype i = searchFrom; i < route.points.size(); ++i) {
-                    const auto delta = route.points.at(i) - point;
-                    const auto distance = delta.x() * delta.x() + delta.y() * delta.y();
-                    if (distance < best) { best = distance; nearest = i; }
-                }
-                searchFrom = nearest;
-                const auto modifier = maneuver.value(QStringLiteral("modifier")).toString();
-                const auto name = step.value(QStringLiteral("name")).toString();
-                const auto type = maneuver.value(QStringLiteral("type")).toString();
-                const auto text = (modifier.isEmpty() ? type : modifier) + (name.isEmpty() ? QString() : QStringLiteral(" — ") + name);
-                route.steps.append({route.points.at(nearest), text, step.value(QStringLiteral("distance")).toDouble(),
-                                    nearest, osrmTurn(type, modifier, maneuver.value(QStringLiteral("exit")).toInt()),
-                                    false, {}, name});
-            }
-        }
-        // OSRM waypoints are snapped to the road; use them where supplied.
-        // A leg can contain no maneuvers, so maneuver indices are not stop indices.
-        const auto snapped = root.value(QStringLiteral("waypoints")).toArray();
-        qsizetype stopSearchFrom = 0;
-        for (qsizetype stop = 0; stop < stops.size(); ++stop) {
-            QPointF point = stops.at(stop);
-            if (snapped.size() == waypoints.size()) {
-                const auto location = snapped.at(stop + 1).toObject().value(QStringLiteral("location")).toArray();
-                if (location.size() >= 2 && location.at(0).isDouble() && location.at(1).isDouble())
-                    point = QPointF(location.at(0).toDouble(), location.at(1).toDouble());
-            }
-            qsizetype nearest = stopSearchFrom;
-            double best = std::numeric_limits<double>::infinity();
-            for (qsizetype i = stopSearchFrom; i < route.points.size(); ++i) {
-                const auto delta = route.points.at(i) - point;
-                const double distance = delta.x() * delta.x() + delta.y() * delta.y();
-                if (distance < best) { best = distance; nearest = i; }
-            }
-            route.stopIndices.append(nearest);
-            stopSearchFrom = nearest;
-        }
+        appendIndexedSteps(route, provider, object, properties);
+        appendLocationSteps(route, object);
+        appendStops(route, root, stops, waypoints.size());
         routes.append(std::move(route));
     }
     if (routes.isEmpty())
