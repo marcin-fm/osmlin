@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "SavedPlaceSelectionTest.h"
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
 #include "mapview/places/FavoriteAccessibility.h"
@@ -92,11 +93,24 @@ void MapViewTest::storesAndImportsFavorites()
     QCOMPARE(imported.mapLocations()->getVisibleFavoriteLocationsCount(), 1u);
     QVERIFY(restored.remove(0));
     QCOMPARE(Favorites(path).rowCount(), 1);
+}
 
+void SavedPlaceSelectionTest::rejectsFavoriteUnderRegularFile()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile source(directory.filePath(QStringLiteral("android.gpx")));
+    QVERIFY(source.open(QIODevice::WriteOnly));
+    source.close();
     Favorites unwritable(source.fileName() + QStringLiteral("/favorites.gpx"));
     QVERIFY(!unwritable.add(QStringLiteral("Lunch"), {}, {24.15, 56.93}));
     QCOMPARE(unwritable.rowCount(), 0);
+}
 
+void SavedPlaceSelectionTest::rejectsEditOfRemovedCoincidentFavorite()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     Favorites identity(directory.filePath(QStringLiteral("identity.gpx")));
     const QPointF location(24.1, 56.9);
     QVERIFY(identity.add(QStringLiteral("First"), QStringLiteral("A"), location));
