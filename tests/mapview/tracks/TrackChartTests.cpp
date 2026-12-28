@@ -236,11 +236,8 @@ void TrackChartTest::analyzesTrackSections()
     QVERIFY(!slope.at(0).toList().isEmpty());
 }
 
-void TrackChartTest::analyzesTrackElevationGaps()
+static void verifyTimedSlopeInterpolation(Tracks &tracks, const QTemporaryDir &directory)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
     QVERIFY(importGpx(tracks, directory, QStringLiteral("elevation-gap"), R"(
         <trk><trkseg>
             <trkpt lat="0" lon="0"><ele>10</ele><time>2026-12-01T01:00:00Z</time></trkpt>
@@ -257,7 +254,16 @@ void TrackChartTest::analyzesTrackElevationGaps()
     for (qsizetype i = 0; i < interpolatedSlopes.size(); ++i)
         QCOMPARE(interpolatedSlopes.at(i).toMap().value(QStringLiteral("timestamp")).toLongLong(),
                  gapOrigin + qint64(120000.0 * i / interpolatedSlopes.size()));
+}
 
+void TrackChartTest::analyzesTrackElevationGaps()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    verifyTimedSlopeInterpolation(tracks, directory);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(importGpx(tracks, directory, QStringLiteral("leading-elevation-gap"), R"(
         <trk><trkseg>
             <trkpt lat="0" lon="0"><time>2026-12-01T01:00:00Z</time></trkpt>
