@@ -11,6 +11,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -123,16 +124,20 @@ static void importRoseStyle(QQuickWindow *window, QPointingDevice *touch, MapVie
         return visibleItemWithTextInVisibleWindows(QStringLiteral("rose-map.render.xml"));
     };
     QTRY_VERIFY(findEntry());
-    auto *entry = findEntry();
-    auto *importWindow = entry->window();
+    QPointer<QQuickWindow> importWindow = findEntry()->window();
+    QVERIFY(importWindow);
     importWindow->requestActivate();
     QVERIFY(QTest::qWaitForWindowActive(importWindow));
-    QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
+    QVERIFY(importWindow);
+    auto *entry = visibleItemWithText(importWindow, QStringLiteral("rose-map.render.xml"));
+    QVERIFY(entry && entry->window() == importWindow);
+    QTest::mouseClick(importWindow.data(), Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
     QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(source));
-    auto *open = visibleItemWithText(importWindow, QStringLiteral("Open"));
+    QVERIFY(importWindow);
+    QPointer<QQuickItem> open = visibleItemWithText(importWindow, QStringLiteral("Open"));
     QVERIFY(open);
-    QTRY_VERIFY(open->isEnabled());
-    QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(open));
+    QTRY_VERIFY(importWindow && open && open->window() == importWindow && open->isEnabled());
+    QTest::mouseClick(importWindow.data(), Qt::LeftButton, Qt::NoModifier, sceneCenter(open));
     QTRY_VERIFY2(map->isExternalMapStyle(QStringLiteral("rose-map")), qPrintable(map->mapStyleError()));
     QTRY_VERIFY(!picker->property("visible").toBool());
     QVERIFY(QTest::qWaitForWindowExposed(window));
