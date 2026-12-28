@@ -500,6 +500,11 @@ void PoiFilterTest::rollsBackCoupledHistoryClear()
     QSettings snapshot(copy, QSettings::IniFormat);
     QCOMPARE(snapshot.value(QStringLiteral("search/recentPoiFilters")).toStringList(), QStringList{id});
     QCOMPARE(snapshot.status(), QSettings::NoError);
+    MapSearch fromDisk;
+    fromDisk.setSettings(snapshot);
+    QCOMPARE(fromDisk.customFilter(id), saved);
+    QCOMPARE(fromDisk.recentCategories().size(), 1);
+    QCOMPARE(fromDisk.recentCategories().first().toMap().value(QStringLiteral("key")).toString(), id);
     QSettings rollbackReload(rollbackSettings.fileName(), QSettings::IniFormat);
     MapSearch restoredSearch;
     restoredSearch.setSettings(rollbackReload);

@@ -17,7 +17,8 @@ PoiCategories PoiFilterRules::validatedCategories(const QVariantMap &categories)
         const auto all = types.constFind(entry.key());
         if (all == types.cend())
             continue;
-        if (!entry.value().isValid() || entry.value().isNull()) {
+        // A streamed nullptr can retain its type without QVariant's null flag.
+        if (entry.value().typeId() == QMetaType::Nullptr || entry.value().isNull()) {
             result.insert(entry.key(), {});
             continue;
         }
