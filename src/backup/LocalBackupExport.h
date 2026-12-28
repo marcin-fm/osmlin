@@ -41,6 +41,7 @@ public:
     bool exportTracks(const QStringList &files, const QUrl &destination);
 
 private:
+    struct ArchiveStaging;
     bool writeArchive(const QStringList &files, bool favorites, bool smartFolders, bool profile,
                       bool searchHistory, bool styles, bool maps, bool avoidedRoads,
                       bool navigationHistory, const QUrl &destination);
