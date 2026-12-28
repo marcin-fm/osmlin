@@ -325,6 +325,28 @@ void MapViewTest::searchesNamedPointsOfInterest()
     QVERIFY(search.rowCount() > 0);
 }
 
+static void findBiergartenLocation(MapSearch &search, const std::shared_ptr<OsmAnd::ObfsCollection> &collection,
+                                   QPointF &location)
+{
+    search.setCenter(QPointF(13.73815, 51.04933));
+    search.setCollection(collection);
+    search.setQuery(QStringLiteral("Biergarten"));
+    QTRY_VERIFY(!search.busy());
+    const auto locationRole = search.roleNames().key("placeLocation");
+    const auto suggestionRole = search.roleNames().key("categorySuggestion");
+    const auto placeRow = [&] {
+        for (int row = 0; row < search.rowCount(); ++row) {
+            const auto index = search.index(row);
+            if (!search.data(index, suggestionRole).toBool()
+                && !search.data(index, locationRole).toPointF().isNull())
+                return row;
+        }
+        return -1;
+    };
+    QTRY_VERIFY(placeRow() >= 0);
+    location = search.data(search.index(placeRow()), locationRole).toPointF();
+}
+
 void MapViewTest::findsPoisAlongRoute()
 {
     const RoutePoiCorridor dateline({{179.997, 0}, {-179.997, 0}}, 100);
@@ -342,23 +364,10 @@ void MapViewTest::findsPoisAlongRoute()
     auto collection = std::make_shared<OsmAnd::ObfsCollection>();
     collection->addFile(QFileInfo(file.toLocalFile()));
     MapSearch search;
-    search.setCenter(QPointF(13.73815, 51.04933));
-    search.setCollection(collection);
-    search.setQuery(QStringLiteral("Biergarten"));
-    QTRY_VERIFY(!search.busy());
-    const auto locationRole = search.roleNames().key("placeLocation");
-    const auto suggestionRole = search.roleNames().key("categorySuggestion");
-    const auto placeRow = [&] {
-        for (int row = 0; row < search.rowCount(); ++row) {
-            const auto index = search.index(row);
-            if (!search.data(index, suggestionRole).toBool()
-                && !search.data(index, locationRole).toPointF().isNull())
-                return row;
-        }
-        return -1;
-    };
-    QTRY_VERIFY(placeRow() >= 0);
-    const auto location = search.data(search.index(placeRow()), locationRole).toPointF();
+    QPointF location;
+    findBiergartenLocation(search, collection, location);
+    if (QTest::currentTestFailed())
+        return;
     const QList<QPointF> route{location - QPointF(0.001, 0), location + QPointF(0.001, 0)};
     const auto query = search.poiQuery(QStringLiteral("sustenance"));
     QVERIFY(query);
