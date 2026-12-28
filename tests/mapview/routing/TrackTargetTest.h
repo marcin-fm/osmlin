@@ -138,6 +138,7 @@ private slots:
     void joinsTrackGapOfflineInBothDirections();
     void trackApproachModesAndStartChanges();
     void trackApproachSavedCheckpoint();
+    void restoresLegacySegmentAfterEmptyGpxSegment();
     void restoresTrackNavigationTargets();
     void rejectsMalformedSavedTrackStop();
     void quickActionSignalOrderForPendingStart();
