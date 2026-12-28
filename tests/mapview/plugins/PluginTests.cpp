@@ -2,6 +2,7 @@
 #include <OsmAndCore/Map/OnlineRasterMapLayerProvider.h>
 
 #include "mapview/plugins/PluginTest.h"
+#include "mapview/plugins/PluginMapServer.h"
 #include "mapview/plugins/PluginPackageTestSupport.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "mapview/TestSupport.h"
@@ -494,55 +495,8 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
     const auto archive = MapDownloadFixtures::archiveBytes("Harbor_2.obf", obf, false);
     QVERIFY(!archive.isEmpty());
 
-    QTcpServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    QList<QByteArray> requests;
-    bool malformedFeed = true;
-    bool wrongSuffixFeed = false;
-    bool offlineFeed = false;
-    bool holdFeed = false;
-    bool holdSecond = false;
-    bool holdMap = false;
-    QPointer<QTcpSocket> heldFeed;
-    QPointer<QTcpSocket> heldSecond;
-    QPointer<QTcpSocket> heldMap;
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
-        auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
-            if (!socket->canReadLine())
-                return;
-            const auto request = socket->readLine().trimmed();
-            requests.append(request);
-            socket->readAll();
-            if (request.startsWith("GET /second.json ") && holdSecond) {
-                heldSecond = socket;
-                return;
-            }
-            if (request.startsWith("GET /index.json ") && offlineFeed) {
-                socket->disconnectFromHost();
-                return;
-            }
-            if (request.startsWith("GET /index.json ") && holdFeed) {
-                heldFeed = socket;
-                return;
-            }
-            if (request.startsWith("GET /harbor.zip ") && holdMap) {
-                heldMap = socket;
-                return;
-            }
-            const auto feed = QByteArrayLiteral(R"({"maps":[{"file":"Outer_harbor_2.obf.zip","title":"Outer harbor survey","description":"Pier A &amp; B","bytes":123.75,"expanded":"234.5","updated":1700000000.75,"action":"dOwNlOaD","actionLabel":"Get outer","url":")")
-                + QByteArray("http://127.0.0.1:") + QByteArray::number(server.serverPort())
-                + "/outer.zip\"}]}";
-            const auto wrongSuffix = QByteArrayLiteral(R"({"maps":[{"file":"invalid.gpx","url":"http://127.0.0.1/invalid.gpx"}]})");
-            const auto body = request.startsWith("GET /second.json ") ? QByteArrayLiteral(R"({"maps":[]})")
-                : request.startsWith("GET /index.json ")
-                ? (malformedFeed ? QByteArrayLiteral("invalid JSON") : wrongSuffixFeed ? wrongSuffix : feed) : archive;
-            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
-                          + QByteArray::number(body.size()) + "\r\n\r\n");
-            socket->write(body);
-            socket->disconnectFromHost();
-        });
-    });
+    PluginMapServer catalogServer(archive);
+    QVERIFY(catalogServer.listen());
     const auto catalogPath = directory.filePath(QStringLiteral("index.gz"));
     QVERIFY(writeBytes(catalogPath, MapDownloadFixtures::archiveBytes(
         "index.xml", "<osmand_regions/>", true)));
@@ -560,7 +514,7 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
         R"("downloadurl":"http://127.0.0.1:%1/harbor.zip","containerSize":%2,"contentSize":%3}]},)"
         R"({"path":"harbor/second","name":{"":"Second"},"type":"map","items-url":{"url":"http://127.0.0.1:%1/second.json",)"
         R"("format":"json","items-path":"maps","mapping":{"filename":"@file","downloadurl":"@url"}}}]}]})")
-        .arg(server.serverPort()).arg(archive.size()).arg(obf.size())
+        .arg(catalogServer.port()).arg(archive.size()).arg(obf.size())
         .arg(QStringLiteral("<br>Long chart description with coastal navigation details.").repeated(70)
              + QStringLiteral("<br>End of chart description."));
     const auto expectedDescription = QStringLiteral("Local & chart <2025>")
@@ -592,7 +546,7 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
         QVERIFY2(packages.importPackage(QUrl::fromLocalFile(pluginFile)), qPrintable(packages.error()));
         QCOMPARE(downloads.rowCount(), 0);
         QVERIFY2(packages.setStylePluginEnabled(plugin, true), qPrintable(packages.error()));
-        QTRY_VERIFY(requests.contains(QByteArrayLiteral("GET /index.json HTTP/1.1")));
+        QTRY_VERIFY(catalogServer.requests.contains(QByteArrayLiteral("GET /index.json HTTP/1.1")));
         QCOMPARE(downloads.rowCount(), 1);
         const auto staticFile = QStringLiteral("plugin-%1-Harbor_2.obf")
             .arg(QString::fromLatin1(QCryptographicHash::hash(
@@ -610,36 +564,36 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
         QCOMPARE(links.at(1).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("http://example.test/"));
         QCOMPARE(downloads.itemDetails(staticFile).value(QStringLiteral("sourceName")).toString(),
                  QStringLiteral("Harbor maps"));
-        holdMap = true;
+        catalogServer.holdMap = true;
         downloads.download(staticFile);
-        QTRY_VERIFY(heldMap);
+        QTRY_VERIFY(catalogServer.heldMap);
         QVERIFY(packages.setStylePluginEnabled(plugin, false));
-        if (heldMap) {
-            heldMap->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+        if (catalogServer.heldMap) {
+            catalogServer.heldMap->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
                            + QByteArray::number(archive.size()) + "\r\n\r\n" + archive);
-            heldMap->disconnectFromHost();
+            catalogServer.heldMap->disconnectFromHost();
         }
         QTRY_VERIFY(!downloads.canCancel());
         QVERIFY(downloads.installedMaps().isEmpty());
-        holdMap = false;
-        offlineFeed = true;
-        holdSecond = true;
-        const auto beforeOffline = requests.size();
+        catalogServer.holdMap = false;
+        catalogServer.offlineFeed = true;
+        catalogServer.holdSecond = true;
+        const auto beforeOffline = catalogServer.requests.size();
         QVERIFY(packages.setStylePluginEnabled(plugin, true));
-        QTRY_VERIFY(requests.size() > beforeOffline);
-        QTRY_VERIFY(heldSecond);
+        QTRY_VERIFY(catalogServer.requests.size() > beforeOffline);
+        QTRY_VERIFY(catalogServer.heldSecond);
         QTRY_VERIFY(!packages.feedError().isEmpty());
         QCOMPARE(downloads.rowCount(), 1);
-        offlineFeed = false;
-        malformedFeed = false;
-        wrongSuffixFeed = true;
+        catalogServer.offlineFeed = false;
+        catalogServer.malformedFeed = false;
+        catalogServer.wrongSuffixFeed = true;
         QSignalSpy failedRetry(&packages, &PluginPackages::feedErrorChanged);
         packages.retryDownloadFeeds();
         QTRY_VERIFY(!failedRetry.isEmpty());
         QTRY_VERIFY(!packages.feedError().isEmpty());
         QVERIFY(!downloads.itemDetails(staticFile).isEmpty());
-        wrongSuffixFeed = false;
-        const auto beforeRetry = requests.size();
+        catalogServer.wrongSuffixFeed = false;
+        const auto beforeRetry = catalogServer.requests.size();
         auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
         QVERIFY(layersReady(window));
@@ -656,7 +610,7 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
         const auto point = sceneCenter(retry());
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
-        QTRY_VERIFY(requests.size() > beforeRetry);
+        QTRY_VERIFY(catalogServer.requests.size() > beforeRetry);
         QTRY_VERIFY(packages.feedError().isEmpty());
         QTRY_VERIFY(!feedError->isVisible());
         auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
@@ -668,36 +622,36 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
                 QCryptographicHash::Sha256).toHex().left(24)));
         QTRY_VERIFY(!downloads.itemDetails(dynamicFile).isEmpty());
         QVERIFY(!downloads.itemDetails(staticFile).isEmpty());
-        QVERIFY(heldSecond);
-        heldSecond->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 11\r\n\r\n{\"maps\":[]}");
-        heldSecond->disconnectFromHost();
-        heldSecond.clear();
-        holdSecond = false;
+        QVERIFY(catalogServer.heldSecond);
+        catalogServer.heldSecond->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 11\r\n\r\n{\"maps\":[]}");
+        catalogServer.heldSecond->disconnectFromHost();
+        catalogServer.heldSecond.clear();
+        catalogServer.holdSecond = false;
         QVERIFY(packages.setStylePluginEnabled(plugin, false));
         QVERIFY(packages.feedError().isEmpty());
-        offlineFeed = false;
-        malformedFeed = true;
-        holdFeed = true;
+        catalogServer.offlineFeed = false;
+        catalogServer.malformedFeed = true;
+        catalogServer.holdFeed = true;
         QVERIFY(packages.setStylePluginEnabled(plugin, true));
-        QTRY_VERIFY(heldFeed);
+        QTRY_VERIFY(catalogServer.heldFeed);
         QVERIFY(packages.setStylePluginEnabled(plugin, false));
         const auto late = QByteArrayLiteral(R"({"maps":[{"file":"Late_2.obf.zip","title":"Late","url":"http://127.0.0.1/late.zip"}]})");
-        if (heldFeed) {
-            heldFeed->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+        if (catalogServer.heldFeed) {
+            catalogServer.heldFeed->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
                             + QByteArray::number(late.size()) + "\r\n\r\n" + late);
-            heldFeed->disconnectFromHost();
+            catalogServer.heldFeed->disconnectFromHost();
         }
         QCoreApplication::processEvents();
         QCOMPARE(downloads.rowCount(), 0);
-        holdFeed = false;
+        catalogServer.holdFeed = false;
         // Restore the setting without starting another feed on this instance.
         settings.setValue(QStringLiteral("plugins/customRendering"), QStringList{plugin});
     }
 
-    malformedFeed = false;
-    holdSecond = true;
+    catalogServer.malformedFeed = false;
+    catalogServer.holdSecond = true;
     const auto secondRequest = QByteArrayLiteral("GET /second.json HTTP/1.1");
-    const auto secondRequestsBeforeRestore = requests.count(secondRequest);
+    const auto secondRequestsBeforeRestore = catalogServer.requests.count(secondRequest);
     PluginPackages restored(storage);
     restored.restoreEnabledStyles(*map, settings, nullptr, nullptr, &downloads);
     QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
@@ -756,7 +710,7 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
     QTRY_VERIFY(description->isVisible());
     QCOMPARE(description->property("text").toString(), expectedDescription);
     QTest::qWait(250);
-    for (const auto &request : std::as_const(requests))
+    for (const auto &request : std::as_const(catalogServer.requests))
         QVERIFY2(!request.contains("/forbidden-"), request.constData());
     auto *sourceLabel = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsSource"));
     QVERIFY(sourceLabel && sourceLabel->isVisible());
@@ -768,19 +722,19 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
         .arg(QString::fromLatin1(QCryptographicHash::hash(
             QByteArrayLiteral("plugin:example.harbor/harbor/second/Other_2.obf.zip"),
             QCryptographicHash::Sha256).toHex().left(24)));
-    QTRY_VERIFY(heldSecond);
-    QCOMPARE(requests.count(secondRequest), secondRequestsBeforeRestore + 1);
+    QTRY_VERIFY(catalogServer.heldSecond);
+    QCOMPARE(catalogServer.requests.count(secondRequest), secondRequestsBeforeRestore + 1);
     QVERIFY(downloads.itemDetails(otherFile).isEmpty());
     const auto secondFeed = QByteArrayLiteral(R"({"maps":[{"file":"Other_2.obf.zip","url":"http://127.0.0.1/other.zip"}]})");
-    heldSecond->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+    catalogServer.heldSecond->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
                       + QByteArray::number(secondFeed.size()) + "\r\n\r\n" + secondFeed);
-    heldSecond->disconnectFromHost();
-    heldSecond.clear();
-    holdSecond = false;
+    catalogServer.heldSecond->disconnectFromHost();
+    catalogServer.heldSecond.clear();
+    catalogServer.holdSecond = false;
     QTRY_VERIFY(!downloads.itemDetails(otherFile).isEmpty());
     // Let queued catalog notifications run before checking the settled state.
     QTest::qWait(250);
-    QCOMPARE(requests.count(secondRequest), secondRequestsBeforeRestore + 1);
+    QCOMPARE(catalogServer.requests.count(secondRequest), secondRequestsBeforeRestore + 1);
     QVERIFY(!downloads.itemDetails(otherFile).isEmpty());
     QVERIFY(description->isVisible());
     QCOMPARE(detailsDialog->property("archiveName").toString(), restoredStatic);
@@ -865,7 +819,7 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
     QVERIFY(downloads.installedMaps().isEmpty());
     downloads.setMeteredConnectionProvider([] { return true; });
     const auto chartRequest = QByteArrayLiteral("GET /harbor.zip HTTP/1.1");
-    const auto chartRequestsBefore = requests.count(chartRequest);
+    const auto chartRequestsBefore = catalogServer.requests.count(chartRequest);
     const auto meteredPosition = sceneCenter(downloadButton);
     QTest::touchEvent(window, touch).press(0, meteredPosition, window);
     QTest::touchEvent(window, touch).release(0, meteredPosition, window);
@@ -874,7 +828,7 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
     QTRY_VERIFY(meteredDialog->property("opened").toBool());
     QVERIFY(!description->isVisible());
     QVERIFY(downloads.activity().isEmpty());
-    QCOMPARE(requests.count(chartRequest), chartRequestsBefore);
+    QCOMPARE(catalogServer.requests.count(chartRequest), chartRequestsBefore);
     auto *cancelMetered = sceneItem(window->contentItem(), QStringLiteral("cancelMeteredMapDownload"));
     QVERIFY(cancelMetered && cancelMetered->isVisible());
     const auto cancelMeteredPosition = sceneCenter(cancelMetered);
@@ -884,7 +838,7 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
     // Let pending network events run before deliberately retrying.
     QTest::qWait(500);
     QVERIFY(downloads.activity().isEmpty());
-    QCOMPARE(requests.count(chartRequest), chartRequestsBefore);
+    QCOMPARE(catalogServer.requests.count(chartRequest), chartRequestsBefore);
     downloads.setMeteredConnectionProvider([] { return false; });
     detailsButton = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsButton"));
     QVERIFY(detailsButton && detailsButton->isVisible() && detailsButton->isEnabled());
@@ -906,15 +860,15 @@ void PluginTest::downloadsAndroidPluginMapWithTouch()
     QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(downloadButton))));
     QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(downloadButton)));
     QCOMPARE(downloadButton->property("text").toString(), QStringLiteral("Get chart"));
-    QCOMPARE(requests.count(chartRequest), chartRequestsBefore);
+    QCOMPARE(catalogServer.requests.count(chartRequest), chartRequestsBefore);
     const auto downloadPosition = sceneCenter(downloadButton);
     QSignalSpy downloadClicked(downloadButton, SIGNAL(clicked()));
     QTest::touchEvent(window, touch).press(0, downloadPosition, window);
     QTest::touchEvent(window, touch).release(0, downloadPosition, window);
     QTRY_COMPARE(downloadClicked.count(), 1);
     QTRY_COMPARE(downloads.installedMaps().size(), 1);
-    QTRY_COMPARE(requests.count(chartRequest), chartRequestsBefore + 1);
-    for (const auto &request : std::as_const(requests))
+    QTRY_COMPARE(catalogServer.requests.count(chartRequest), chartRequestsBefore + 1);
+    for (const auto &request : std::as_const(catalogServer.requests))
         QVERIFY2(!request.contains("/forbidden-"), request.constData());
     const auto installed = downloads.installedMaps().constFirst();
     const auto fileName = QFileInfo(installed.toLocalFile()).fileName();
