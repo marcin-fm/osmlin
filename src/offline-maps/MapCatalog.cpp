@@ -35,6 +35,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <system_error>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -143,91 +144,311 @@ qint64 MapCatalog::liveTimestamp(const QString &path)
     return info && info->isLiveUpdate ? info->creationTimestamp : 0;
 }
 
+namespace MapCatalog {
+namespace {
+QString installVoicePackage(const QString &archivePath, const Entry &entry, const QString &directory,
+                            const std::shared_ptr<InstallControl> &control)
+{
+    static const QRegularExpression safeName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_-]*_0\.voice\.zip\z)"));
+    if (!safeName.match(entry.fileName).hasMatch() || entry.fileName != entry.archiveName)
+        return tr("The voice package has an invalid name.");
+    QTemporaryFile output(QDir(directory).filePath(QStringLiteral(".voice-XXXXXX")));
+    if (!output.open())
+        return output.errorString();
+    QFile source(archivePath);
+    if (!source.open(QIODevice::ReadOnly))
+        return source.errorString();
+    while (!source.atEnd()) {
+        if (control && control->isCancelled())
+            return tr("Installation cancelled.");
+        const auto chunk = source.read(65536);
+        if (chunk.isEmpty() || output.write(chunk) != chunk.size())
+            return tr("Could not stage the voice package.");
+    }
+    if (!output.flush())
+        return output.errorString();
+    const auto staged = output.fileName();
+    Archive voice(archive_read_new(), &archive_read_free);
+    archive_read_support_format_zip(voice.get());
+    if (archive_read_open_filename(voice.get(), QFile::encodeName(staged).constData(), 65536) != ARCHIVE_OK)
+        return archiveError(voice.get());
+    const auto script = entry.fileName.chopped(QStringLiteral("_0.voice.zip").size()) + QStringLiteral("_tts.js");
+    QSet<QString> seen;
+    bool hasScript = false, hasAudio = false;
+    qint64 total = 0;
+    archive_entry *header = nullptr;
+    int status = ARCHIVE_OK;
+    while ((status = archive_read_next_header(voice.get(), &header)) == ARCHIVE_OK) {
+        if (control && control->isCancelled())
+            return tr("Installation cancelled.");
+        const auto name = QString::fromUtf8(archive_entry_pathname(header));
+        const auto size = archive_entry_size(header);
+        if (archive_entry_filetype(header) != AE_IFREG || archive_entry_symlink(header)
+            || archive_entry_hardlink(header) || name.isEmpty() || QFileInfo(name).fileName() != name
+            || name == QLatin1String(".") || name == QLatin1String("..") || name.contains(u'\\')
+            || seen.contains(name) || size < 0 || (size == 0 && name != QLatin1String(".nomedia"))
+            || size > 16 * 1024 * 1024
+            || total > 128 * 1024 * 1024 - size || seen.size() >= 2048)
+            return tr("The voice package contains an invalid entry.");
+        seen.insert(name);
+        total += size;
+        hasScript |= name == script && size <= 1024 * 1024;
+        hasAudio |= name.endsWith(QLatin1String(".ogg"), Qt::CaseInsensitive);
+        char buffer[65536];
+        qint64 count = 0, read = 0;
+        while ((count = archive_read_data(voice.get(), buffer, sizeof(buffer))) > 0) {
+            if (control && control->isCancelled())
+                return tr("Installation cancelled.");
+            read += count;
+            if (read > size)
+                return tr("The voice package contains an oversized entry.");
+        }
+        if (count < 0 || read != size)
+            return tr("The voice package is incomplete.");
+    }
+    if (status != ARCHIVE_EOF || !hasScript || !hasAudio)
+        return tr("The voice package must contain its script and audio files.");
+    if (control && control->validateStaged) {
+        const auto error = control->validateStaged(staged);
+        if (!error.isEmpty())
+            return error;
+    }
+    if (entry.timestamp > 0 && !output.setFileTime(QDateTime::fromMSecsSinceEpoch(entry.timestamp, QTimeZone::UTC),
+                                                    QFileDevice::FileModificationTime))
+        return output.errorString();
+    output.close();
+    std::unique_lock<std::mutex> lock;
+    if (control) {
+        lock = std::unique_lock<std::mutex>(control->mutex);
+        if (control->cancelled)
+            return tr("Installation cancelled.");
+    }
+    const auto target = QDir(directory).filePath(entry.fileName);
+    if (std::rename(QFile::encodeName(staged).constData(), QFile::encodeName(target).constData()) != 0)
+        return tr("Could not install the voice package.");
+    if (control)
+        control->committed = true;
+    return {};
+}
+
+bool readableStarCatalog(QSqlDatabase &db)
+{
+    QSqlQuery query(db);
+    return query.exec(QStringLiteral(
+        "SELECT name FROM Objects WHERE type NOT IN ('constellations', 'solar_system') "
+        "AND typeof(ra) IN ('integer', 'real') AND ra >= 0 AND ra < 24 "
+        "AND typeof(dec) IN ('integer', 'real') AND dec BETWEEN -90 AND 90 "
+        "AND typeof(mag) IN ('integer', 'real') AND mag <= 6.5 "
+        "AND typeof(name) = 'text' AND length(name) BETWEEN 1 AND 160 "
+        "AND length(trim(name)) > 0 LIMIT 1"))
+        && query.next();
+}
+
+bool readableRasterMap(QSqlDatabase &db)
+{
+    bool bigPlanet = true;
+    int minZoom = 0, maxZoom = 17;
+    QSqlQuery info(db);
+    if (info.exec(QStringLiteral("SELECT * FROM info LIMIT 1")) && info.next()) {
+        const auto record = info.record();
+        const auto numbering = record.indexOf(QStringLiteral("tilenumbering"));
+        if (numbering >= 0)
+            bigPlanet = info.value(numbering).toString().compare(QStringLiteral("BigPlanet"), Qt::CaseInsensitive) == 0;
+        minZoom = bigPlanet ? 0 : 1;
+        const auto minimum = record.indexOf(QStringLiteral("minzoom"));
+        const auto maximum = record.indexOf(QStringLiteral("maxzoom"));
+        if (minimum >= 0) minZoom = info.value(minimum).toInt();
+        if (maximum >= 0) maxZoom = info.value(maximum).toInt();
+    }
+    const int minimum = std::clamp(bigPlanet ? 17 - maxZoom : minZoom, 0, 30);
+    const int maximum = std::clamp(bigPlanet ? 17 - minZoom : maxZoom, minimum, 30);
+    QSqlQuery query(db);
+    if (query.exec(QStringLiteral("SELECT x,y,z,image FROM tiles WHERE length(image)>0 LIMIT 64"))) {
+        while (query.next()) {
+            const auto storedZoom = query.value(2).toLongLong();
+            if (storedZoom < -13 || storedZoom > 30)
+                continue;
+            const int zoom = bigPlanet ? 17 - int(storedZoom) : int(storedZoom);
+            if (zoom < minimum || zoom > maximum)
+                continue;
+            const auto x = query.value(0).toLongLong(), y = query.value(1).toLongLong();
+            if (x < 0 || y < 0 || x >= (1LL << zoom) || y >= (1LL << zoom))
+                continue;
+            const auto image = OsmAnd::SkiaUtilities::createImageFromData(query.value(3).toByteArray());
+            if (image && image->width() == image->height()
+                && image->width() > 0 && image->width() <= 4096) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool readableForecast(QSqlDatabase &db)
+{
+    bool valid = false;
+    QSqlQuery query(db);
+    if (query.exec(QStringLiteral(
+        "SELECT image FROM tiles WHERE z=4 AND x BETWEEN 0 AND 15 AND y BETWEEN 0 AND 15 "
+        "AND typeof(time)='integer' AND typeof(forecastdate)='integer' AND forecastdate>0 "
+        "AND forecastdate%3600000=0 AND typeof(image)='blob' "
+        "AND length(image) BETWEEN 1 AND 16777216 LIMIT 64"))) {
+        static std::once_flag registered;
+        std::call_once(registered, [] { GDALAllRegister(); });
+        while (query.next() && !valid) {
+            auto image = query.value(0).toByteArray();
+            const auto virtualPath = QByteArray("/vsimem/osmlin-weather-")
+                + QUuid::createUuid().toByteArray() + QByteArray(".tif");
+            auto *memory = VSIFileFromMemBuffer(virtualPath.constData(),
+                reinterpret_cast<GByte *>(image.data()), image.size(), FALSE);
+            if (!memory)
+                continue;
+            VSIFCloseL(memory);
+            const char *drivers[] = {"GTiff", nullptr};
+            auto *tile = static_cast<GDALDataset *>(GDALOpenEx(
+                virtualPath.constData(), GDAL_OF_RASTER, drivers, nullptr, nullptr));
+            if (tile) {
+                valid = tile->GetRasterXSize() > 0 && tile->GetRasterXSize() <= 4096
+                    && tile->GetRasterYSize() > 0 && tile->GetRasterYSize() <= 4096
+                    && tile->GetRasterCount() > 0;
+                GDALClose(tile);
+            }
+            VSIUnlink(virtualPath.constData());
+        }
+    }
+    return valid;
+}
+
+bool readableDatabase(const QString &stagedPath, Type type)
+{
+    const auto connection = QUuid::createUuid().toString();
+    bool valid = false;
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+        db.setDatabaseName(stagedPath);
+        db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
+        if (db.open()) {
+            if (type == Type::StarMap)
+                valid = readableStarCatalog(db);
+            else if (type == Type::Weather)
+                valid = readableForecast(db);
+            else
+                valid = readableRasterMap(db);
+        }
+    }
+    QSqlDatabase::removeDatabase(connection);
+    return valid;
+}
+
+std::optional<QString> validatePayload(const QString &stagedPath, const Entry &entry, bool raster)
+{
+    if (entry.incremental && liveTimestamp(stagedPath) != entry.timestamp)
+        return tr("The archive does not contain the expected OsmAnd live update.");
+    if (entry.type == Type::StarMap || raster) {
+        if (!readableDatabase(stagedPath, entry.type))
+            return entry.type == Type::StarMap
+                ? tr("The archive does not contain a readable star catalog.")
+                : tr("The download does not contain a readable raster map.");
+    } else if (entry.type == Type::Weather) {
+        if (!readableDatabase(stagedPath, entry.type))
+            return tr("The archive does not contain a readable weather forecast.");
+    } else if (entry.type == Type::GeoTiff) {
+        if (!validElevationFile(stagedPath))
+            return tr("The download does not contain a readable Web Mercator elevation GeoTIFF.");
+    } else if (entry.type == Type::Gpx) {
+        QFile xmlFile(stagedPath);
+        if (!xmlFile.open(QIODevice::ReadOnly))
+            return tr("The download does not contain a readable GPX track.");
+        QXmlStreamReader xml(&xmlFile);
+        if (!xml.readNextStartElement() || xml.name() != QLatin1String("gpx"))
+            return tr("The download does not contain a readable GPX track.");
+        while (!xml.atEnd())
+            xml.readNext();
+        if (xml.hasError())
+            return tr("The download does not contain a readable GPX track.");
+        const auto gpx = OsmAnd::GpxDocument::loadFrom(stagedPath);
+        bool content = gpx && !gpx->points.isEmpty();
+        if (gpx) {
+            for (const auto &route : gpx->routes)
+                content |= route && !route->points.isEmpty();
+            for (const auto &track : gpx->tracks)
+                if (track)
+                    for (const auto &segment : track->segments)
+                        content |= segment && !segment->points.isEmpty();
+        }
+        if (!content)
+            return tr("The download does not contain a readable GPX track.");
+    } else if (entry.type == Type::Font) {
+        if (!OsmAnd::ITypefaceFinder::Typeface::fromFile(QFile::encodeName(stagedPath).constData()))
+            return tr("The archive does not contain a readable font.");
+    } else if (!entry.incremental && installedTimestamp(stagedPath) <= 0)
+        return tr("The archive does not contain a readable OsmAnd map.");
+    return {};
+}
+
+QString publishDownload(const QString &stagedPath, const Entry &entry, const QDir &destination,
+                        const QString &directory, const std::shared_ptr<InstallControl> &control)
+{
+    // Both files live in the same directory. Linux rename replaces the target atomically.
+    const auto targetPath = destination.filePath(entry.fileName);
+    std::unique_lock<std::mutex> lock;
+    if (control) {
+        lock = std::unique_lock<std::mutex>(control->mutex);
+        if (control->cancelled)
+            return tr("Installation cancelled.");
+    }
+    if (control && control->protectTrack) {
+        // Tracks are editable outside this process. A digest check followed by
+        // rename cannot protect an edit made between those two operations.
+        // Require an explicit move of the old track before installing another.
+        int directoryFd = AT_FDCWD;
+        if (!entry.subfolder.isEmpty()) {
+            // Create and walk the subfolder relative to handles without following links, then rename
+            // relative to the final handle, so a swapped component cannot redirect the install.
+            directoryFd = open(QFile::encodeName(directory).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+            for (const auto &part : entry.subfolder.split(u'/')) {
+                if (directoryFd < 0)
+                    break;
+                const auto name = QFile::encodeName(part);
+                if (mkdirat(directoryFd, name.constData(), 0755) != 0 && errno != EEXIST) {
+                    close(directoryFd);
+                    directoryFd = -1;
+                    break;
+                }
+                const int next = openat(directoryFd, name.constData(),
+                                        O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+                close(directoryFd);
+                directoryFd = next;
+            }
+            if (directoryFd < 0)
+                return tr("The track subfolder is not a plain directory.");
+        }
+        const auto targetName = QFile::encodeName(directoryFd == AT_FDCWD ? targetPath : entry.fileName);
+        const int renamed = syscall(SYS_renameat2, AT_FDCWD, QFile::encodeName(stagedPath).constData(),
+                                    directoryFd, targetName.constData(), RENAME_NOREPLACE);
+        if (directoryFd != AT_FDCWD)
+            close(directoryFd);
+        if (renamed != 0)
+            return tr("The track could not be installed without replacing an existing file.");
+        control->committed = true;
+        return {};
+    }
+    if (std::rename(QFile::encodeName(stagedPath).constData(), QFile::encodeName(targetPath).constData()) != 0) {
+        const auto error = std::error_code(errno, std::generic_category());
+        return tr("Could not install %1: %2").arg(entry.fileName, QString::fromStdString(error.message()));
+    }
+    if (control)
+        control->committed = true;
+    return {};
+}
+}
+}
+
 QString MapCatalog::installArchive(const QString &archivePath, const Entry &entry, const QString &directory,
                                    std::shared_ptr<InstallControl> control)
 {
-    if (entry.type == Type::Voice) {
-        static const QRegularExpression safeName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_-]*_0\.voice\.zip\z)"));
-        if (!safeName.match(entry.fileName).hasMatch() || entry.fileName != entry.archiveName)
-            return tr("The voice package has an invalid name.");
-        QTemporaryFile output(QDir(directory).filePath(QStringLiteral(".voice-XXXXXX")));
-        if (!output.open())
-            return output.errorString();
-        QFile source(archivePath);
-        if (!source.open(QIODevice::ReadOnly))
-            return source.errorString();
-        while (!source.atEnd()) {
-            if (control && control->isCancelled())
-                return tr("Installation cancelled.");
-            const auto chunk = source.read(65536);
-            if (chunk.isEmpty() || output.write(chunk) != chunk.size())
-                return tr("Could not stage the voice package.");
-        }
-        if (!output.flush())
-            return output.errorString();
-        const auto staged = output.fileName();
-        Archive voice(archive_read_new(), &archive_read_free);
-        archive_read_support_format_zip(voice.get());
-        if (archive_read_open_filename(voice.get(), QFile::encodeName(staged).constData(), 65536) != ARCHIVE_OK)
-            return archiveError(voice.get());
-        const auto script = entry.fileName.chopped(QStringLiteral("_0.voice.zip").size()) + QStringLiteral("_tts.js");
-        QSet<QString> seen;
-        bool hasScript = false, hasAudio = false;
-        qint64 total = 0;
-        archive_entry *header = nullptr;
-        int status = ARCHIVE_OK;
-        while ((status = archive_read_next_header(voice.get(), &header)) == ARCHIVE_OK) {
-            if (control && control->isCancelled())
-                return tr("Installation cancelled.");
-            const auto name = QString::fromUtf8(archive_entry_pathname(header));
-            const auto size = archive_entry_size(header);
-            if (archive_entry_filetype(header) != AE_IFREG || archive_entry_symlink(header)
-                || archive_entry_hardlink(header) || name.isEmpty() || QFileInfo(name).fileName() != name
-                || name == QLatin1String(".") || name == QLatin1String("..") || name.contains(u'\\')
-                || seen.contains(name) || size < 0 || (size == 0 && name != QLatin1String(".nomedia"))
-                || size > 16 * 1024 * 1024
-                || total > 128 * 1024 * 1024 - size || seen.size() >= 2048)
-                return tr("The voice package contains an invalid entry.");
-            seen.insert(name);
-            total += size;
-            hasScript |= name == script && size <= 1024 * 1024;
-            hasAudio |= name.endsWith(QLatin1String(".ogg"), Qt::CaseInsensitive);
-            char buffer[65536];
-            qint64 count = 0, read = 0;
-            while ((count = archive_read_data(voice.get(), buffer, sizeof(buffer))) > 0) {
-                if (control && control->isCancelled())
-                    return tr("Installation cancelled.");
-                read += count;
-                if (read > size)
-                    return tr("The voice package contains an oversized entry.");
-            }
-            if (count < 0 || read != size)
-                return tr("The voice package is incomplete.");
-        }
-        if (status != ARCHIVE_EOF || !hasScript || !hasAudio)
-            return tr("The voice package must contain its script and audio files.");
-        if (control && control->validateStaged) {
-            const auto error = control->validateStaged(staged);
-            if (!error.isEmpty())
-                return error;
-        }
-        if (entry.timestamp > 0 && !output.setFileTime(QDateTime::fromMSecsSinceEpoch(entry.timestamp, QTimeZone::UTC),
-                                                        QFileDevice::FileModificationTime))
-            return output.errorString();
-        output.close();
-        std::unique_lock<std::mutex> lock;
-        if (control) {
-            lock = std::unique_lock<std::mutex>(control->mutex);
-            if (control->cancelled)
-                return tr("Installation cancelled.");
-        }
-        const auto target = QDir(directory).filePath(entry.fileName);
-        if (std::rename(QFile::encodeName(staged).constData(), QFile::encodeName(target).constData()) != 0)
-            return tr("Could not install the voice package.");
-        if (control)
-            control->committed = true;
-        return {};
-    }
+    if (entry.type == Type::Voice)
+        return installVoicePackage(archivePath, entry, directory, control);
     if (entry.fileName.isEmpty() || QFileInfo(entry.fileName).fileName() != entry.fileName
         || !(entry.fileName.endsWith(QLatin1String(".obf"))
              || (entry.type == Type::StarMap && entry.fileName.endsWith(QLatin1String(".stardb")))
@@ -299,198 +520,13 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
         return output.errorString();
     const auto stagedPath = output.fileName();
     output.close();
-    if (entry.incremental && liveTimestamp(stagedPath) != entry.timestamp)
-        return tr("The archive does not contain the expected OsmAnd live update.");
-    if (entry.type == Type::StarMap || raster) {
-        const auto connection = QUuid::createUuid().toString();
-        bool valid = false;
-        {
-            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
-            db.setDatabaseName(stagedPath);
-            db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
-            const bool opened = db.open();
-            if (opened && entry.type == Type::StarMap) {
-                QSqlQuery query(db);
-                valid = query.exec(QStringLiteral(
-                    "SELECT name FROM Objects WHERE type NOT IN ('constellations', 'solar_system') "
-                    "AND typeof(ra) IN ('integer', 'real') AND ra >= 0 AND ra < 24 "
-                    "AND typeof(dec) IN ('integer', 'real') AND dec BETWEEN -90 AND 90 "
-                    "AND typeof(mag) IN ('integer', 'real') AND mag <= 6.5 "
-                    "AND typeof(name) = 'text' AND length(name) BETWEEN 1 AND 160 "
-                    "AND length(trim(name)) > 0 LIMIT 1"))
-                    && query.next();
-            } else if (opened) {
-                bool bigPlanet = true;
-                int minZoom = 0, maxZoom = 17;
-                QSqlQuery info(db);
-                if (info.exec(QStringLiteral("SELECT * FROM info LIMIT 1")) && info.next()) {
-                    const auto record = info.record();
-                    const auto numbering = record.indexOf(QStringLiteral("tilenumbering"));
-                    if (numbering >= 0)
-                        bigPlanet = info.value(numbering).toString().compare(QStringLiteral("BigPlanet"), Qt::CaseInsensitive) == 0;
-                    minZoom = bigPlanet ? 0 : 1;
-                    const auto minimum = record.indexOf(QStringLiteral("minzoom"));
-                    const auto maximum = record.indexOf(QStringLiteral("maxzoom"));
-                    if (minimum >= 0) minZoom = info.value(minimum).toInt();
-                    if (maximum >= 0) maxZoom = info.value(maximum).toInt();
-                }
-                const int minimum = std::clamp(bigPlanet ? 17 - maxZoom : minZoom, 0, 30);
-                const int maximum = std::clamp(bigPlanet ? 17 - minZoom : maxZoom, minimum, 30);
-                QSqlQuery query(db);
-                if (query.exec(QStringLiteral("SELECT x,y,z,image FROM tiles WHERE length(image)>0 LIMIT 64"))) {
-                    while (query.next()) {
-                        const auto storedZoom = query.value(2).toLongLong();
-                        if (storedZoom < -13 || storedZoom > 30)
-                            continue;
-                        const int zoom = bigPlanet ? 17 - int(storedZoom) : int(storedZoom);
-                        if (zoom < minimum || zoom > maximum)
-                            continue;
-                        const auto x = query.value(0).toLongLong(), y = query.value(1).toLongLong();
-                        if (x < 0 || y < 0 || x >= (1LL << zoom) || y >= (1LL << zoom))
-                            continue;
-                        const auto image = OsmAnd::SkiaUtilities::createImageFromData(query.value(3).toByteArray());
-                        if (image && image->width() == image->height()
-                            && image->width() > 0 && image->width() <= 4096) {
-                            valid = true;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        QSqlDatabase::removeDatabase(connection);
-        if (!valid)
-            return entry.type == Type::StarMap
-                ? tr("The archive does not contain a readable star catalog.")
-                : tr("The download does not contain a readable raster map.");
-    } else if (entry.type == Type::Weather) {
-        const auto connection = QUuid::createUuid().toString();
-        bool valid = false;
-        {
-            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
-            db.setDatabaseName(stagedPath);
-            db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
-            if (db.open()) {
-                QSqlQuery query(db);
-                if (query.exec(QStringLiteral(
-                    "SELECT image FROM tiles WHERE z=4 AND x BETWEEN 0 AND 15 AND y BETWEEN 0 AND 15 "
-                    "AND typeof(time)='integer' AND typeof(forecastdate)='integer' AND forecastdate>0 "
-                    "AND forecastdate%3600000=0 AND typeof(image)='blob' "
-                    "AND length(image) BETWEEN 1 AND 16777216 LIMIT 64"))) {
-                    static std::once_flag registered;
-                    std::call_once(registered, [] { GDALAllRegister(); });
-                    while (query.next() && !valid) {
-                        auto image = query.value(0).toByteArray();
-                        const auto virtualPath = QByteArray("/vsimem/osmlin-weather-")
-                            + QUuid::createUuid().toByteArray() + QByteArray(".tif");
-                        auto *memory = VSIFileFromMemBuffer(virtualPath.constData(),
-                            reinterpret_cast<GByte *>(image.data()), image.size(), FALSE);
-                        if (!memory)
-                            continue;
-                        VSIFCloseL(memory);
-                        const char *drivers[] = {"GTiff", nullptr};
-                        auto *tile = static_cast<GDALDataset *>(GDALOpenEx(
-                            virtualPath.constData(), GDAL_OF_RASTER, drivers, nullptr, nullptr));
-                        if (tile) {
-                            valid = tile->GetRasterXSize() > 0 && tile->GetRasterXSize() <= 4096
-                                && tile->GetRasterYSize() > 0 && tile->GetRasterYSize() <= 4096
-                                && tile->GetRasterCount() > 0;
-                            GDALClose(tile);
-                        }
-                        VSIUnlink(virtualPath.constData());
-                    }
-                }
-            }
-        }
-        QSqlDatabase::removeDatabase(connection);
-        if (!valid)
-            return tr("The archive does not contain a readable weather forecast.");
-    } else if (entry.type == Type::GeoTiff) {
-        if (!validElevationFile(stagedPath))
-            return tr("The download does not contain a readable Web Mercator elevation GeoTIFF.");
-    } else if (entry.type == Type::Gpx) {
-        QFile xmlFile(stagedPath);
-        if (!xmlFile.open(QIODevice::ReadOnly))
-            return tr("The download does not contain a readable GPX track.");
-        QXmlStreamReader xml(&xmlFile);
-        if (!xml.readNextStartElement() || xml.name() != QLatin1String("gpx"))
-            return tr("The download does not contain a readable GPX track.");
-        while (!xml.atEnd())
-            xml.readNext();
-        if (xml.hasError())
-            return tr("The download does not contain a readable GPX track.");
-        const auto gpx = OsmAnd::GpxDocument::loadFrom(stagedPath);
-        bool content = gpx && !gpx->points.isEmpty();
-        if (gpx) {
-            for (const auto &route : gpx->routes)
-                content |= route && !route->points.isEmpty();
-            for (const auto &track : gpx->tracks)
-                if (track)
-                    for (const auto &segment : track->segments)
-                        content |= segment && !segment->points.isEmpty();
-        }
-        if (!content)
-            return tr("The download does not contain a readable GPX track.");
-    } else if (entry.type == Type::Font) {
-        if (!OsmAnd::ITypefaceFinder::Typeface::fromFile(QFile::encodeName(stagedPath).constData()))
-            return tr("The archive does not contain a readable font.");
-    } else if (!entry.incremental && installedTimestamp(stagedPath) <= 0)
-        return tr("The archive does not contain a readable OsmAnd map.");
-
+    const auto validationError = validatePayload(stagedPath, entry, raster);
+    if (validationError)
+        return *validationError;
     if (control && control->validateStaged) {
         const auto error = control->validateStaged(stagedPath);
         if (!error.isEmpty())
             return error;
     }
-    // Both files live in the same directory. Linux rename replaces the target atomically.
-    const auto targetPath = destination.filePath(entry.fileName);
-    std::unique_lock<std::mutex> lock;
-    if (control) {
-        lock = std::unique_lock<std::mutex>(control->mutex);
-        if (control->cancelled)
-            return tr("Installation cancelled.");
-    }
-    if (control && control->protectTrack) {
-        // Tracks are editable outside this process. A digest check followed by
-        // rename cannot protect an edit made between those two operations.
-        // Require an explicit move of the old track before installing another.
-        int directoryFd = AT_FDCWD;
-        if (!entry.subfolder.isEmpty()) {
-            // Create and walk the subfolder relative to handles without following links, then rename
-            // relative to the final handle, so a swapped component cannot redirect the install.
-            directoryFd = open(QFile::encodeName(directory).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-            for (const auto &part : entry.subfolder.split(u'/')) {
-                if (directoryFd < 0)
-                    break;
-                const auto name = QFile::encodeName(part);
-                if (mkdirat(directoryFd, name.constData(), 0755) != 0 && errno != EEXIST) {
-                    close(directoryFd);
-                    directoryFd = -1;
-                    break;
-                }
-                const int next = openat(directoryFd, name.constData(),
-                                        O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-                close(directoryFd);
-                directoryFd = next;
-            }
-            if (directoryFd < 0)
-                return tr("The track subfolder is not a plain directory.");
-        }
-        const auto targetName = QFile::encodeName(directoryFd == AT_FDCWD ? targetPath : entry.fileName);
-        const int renamed = syscall(SYS_renameat2, AT_FDCWD, QFile::encodeName(stagedPath).constData(),
-                                    directoryFd, targetName.constData(), RENAME_NOREPLACE);
-        if (directoryFd != AT_FDCWD)
-            close(directoryFd);
-        if (renamed != 0)
-            return tr("The track could not be installed without replacing an existing file.");
-        control->committed = true;
-        return {};
-    }
-    if (std::rename(QFile::encodeName(stagedPath).constData(), QFile::encodeName(targetPath).constData()) != 0) {
-        const auto error = std::error_code(errno, std::generic_category());
-        return tr("Could not install %1: %2").arg(entry.fileName, QString::fromStdString(error.message()));
-    }
-    if (control)
-        control->committed = true;
-    return {};
+    return publishDownload(stagedPath, entry, destination, directory, control);
 }
