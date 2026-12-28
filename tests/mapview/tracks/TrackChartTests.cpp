@@ -356,12 +356,18 @@ static void checkTrailingMissingTime(Tracks &tracks, const QTemporaryDir &direct
             <trkpt lat="0" lon="0.002"><ele>3</ele></trkpt>
         </trkseg></trk>)"));
     const auto trailing = tracks.chart(tracks.rowForFile(QStringLiteral("trailing-missing.gpx")));
-    const auto trailingPoints = trailing.value(QStringLiteral("elevation")).toList().first().toList();
+    const auto trailingPointsSections = trailing.value(QStringLiteral("elevation")).toList();
+    QVERIFY(!trailingPointsSections.isEmpty());
+    const auto trailingPoints = trailingPointsSections.first().toList();
+    QCOMPARE(trailingPoints.size(), 3);
     QCOMPARE(trailingPoints.last().toMap().value(QStringLiteral("timestamp")).toLongLong(),
              trailingPoints.at(1).toMap().value(QStringLiteral("timestamp")).toLongLong());
     QCOMPARE(trailing.value(QStringLiteral("endTimestamp")).toLongLong(),
              trailingPoints.last().toMap().value(QStringLiteral("timestamp")).toLongLong());
-    const auto trailingSlope = trailing.value(QStringLiteral("slope")).toList().first().toList();
+    const auto trailingSlopeSections = trailing.value(QStringLiteral("slope")).toList();
+    QVERIFY(!trailingSlopeSections.isEmpty());
+    const auto trailingSlope = trailingSlopeSections.first().toList();
+    QVERIFY(!trailingSlope.isEmpty());
     const auto trailingOrigin = trailing.value(QStringLiteral("startTimestamp")).toLongLong();
     for (qsizetype i = 0; i < trailingSlope.size(); ++i) {
         const double offset = 60000.0 * i / trailingSlope.size();
@@ -382,7 +388,9 @@ static void checkResumedTime(Tracks &tracks, const QTemporaryDir &directory)
             <trkpt lat="0" lon="0.004"><ele>5</ele><time>2026-12-01T01:12:00Z</time></trkpt>
         </trkseg></trk>)"));
     const auto resumed = tracks.chart(tracks.rowForFile(QStringLiteral("resumed-time.gpx")));
-    const auto resumedPoints = resumed.value(QStringLiteral("elevation")).toList().first().toList();
+    const auto resumedPointsSections = resumed.value(QStringLiteral("elevation")).toList();
+    QVERIFY(!resumedPointsSections.isEmpty());
+    const auto resumedPoints = resumedPointsSections.first().toList();
     const auto resumedOrigin = resumed.value(QStringLiteral("startTimestamp")).toLongLong();
     QCOMPARE(resumedPoints.size(), 5);
     QCOMPARE(resumedPoints.at(1).toMap().value(QStringLiteral("timestamp")).toLongLong(), resumedOrigin + 60000);
@@ -392,6 +400,7 @@ static void checkResumedTime(Tracks &tracks, const QTemporaryDir &directory)
     QCOMPARE(resumed.value(QStringLiteral("endTimestamp")).toLongLong(), resumedOrigin + 180000);
     const auto resumedSpeeds = resumed.value(QStringLiteral("speed")).toList();
     QCOMPARE(resumedSpeeds.size(), 2);
+    QVERIFY(!resumedSpeeds.last().toList().isEmpty());
     QCOMPARE(resumedSpeeds.last().toList().last().toMap().value(QStringLiteral("timestamp")).toLongLong(),
              resumedOrigin + 180000);
 }
@@ -412,12 +421,14 @@ static void checkSegmentClocks(Tracks &tracks, const QTemporaryDir &directory)
     const auto clockSections = clock.value(QStringLiteral("elevation")).toList();
     QCOMPARE(clockSections.size(), 2);
     const auto firstClock = clockSections.first().toList();
+    QCOMPARE(firstClock.size(), 3);
     QVERIFY(!firstClock.at(1).toMap().contains(QStringLiteral("timestamp")));
     const auto clockSlope = clock.value(QStringLiteral("slope")).toList();
     QCOMPARE(clockSlope.size(), 1);
     QCOMPARE(firstClock.at(2).toMap().value(QStringLiteral("timestamp")).toLongLong()
                  - firstClock.at(0).toMap().value(QStringLiteral("timestamp")).toLongLong(), 0);
     const auto secondClock = clockSections.last().toList();
+    QCOMPARE(secondClock.size(), 2);
     QCOMPARE(secondClock.first().toMap().value(QStringLiteral("timestamp")).toLongLong()
                  - firstClock.last().toMap().value(QStringLiteral("timestamp")).toLongLong(), 3540000);
     QCOMPARE(clock.value(QStringLiteral("endTimestamp")).toLongLong()
