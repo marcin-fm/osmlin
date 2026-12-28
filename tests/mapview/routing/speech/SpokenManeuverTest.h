@@ -6,6 +6,9 @@ class SpokenManeuverTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void recordedGpsStatus();
+    void disablesSpeechDuringLoss();
+    void newerFixDuringRecovery();
     void deviationDelivery_data();
     void deviationDelivery();
     void deviationResetOrder();

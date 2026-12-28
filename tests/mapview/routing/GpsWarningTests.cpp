@@ -1,4 +1,5 @@
 #include "MapViewTest.h"
+#include "speech/SpokenManeuverTest.h"
 #include "routing/RoutePlanner.h"
 
 #include <QDateTime>
@@ -90,6 +91,31 @@ void MapViewTest::managesGpsLossWarningLifecycle()
     QVERIFY(!gps.m_gpsObservation.lossCheckScheduled());
     QVERIFY(!gps.m_gpsObservation.observedTime().isValid());
 
+    // A loss observer can synchronously supply a recovery fix before the
+    // original loss callback evaluates and delivers its announcement.
+    {
+        RoutePlanner planner;
+        planner.m_result.m_route.points = {{0, 0}, {0.01, 0}};
+        planner.m_state = RoutePlanner::Ready;
+        planner.startGuidance();
+        planner.updatePosition(gpsFix);
+        QStringList events;
+        connect(&planner, &RoutePlanner::gpsLocationLost, &planner, [&] {
+            events << QStringLiteral("loss-signal");
+            planner.updatePosition(gpsFix);
+        });
+        connect(&planner, &RoutePlanner::speak, &planner, [&](const QString &text) { events << text; });
+        QVERIFY(QMetaObject::invokeMethod(&planner.m_gpsObservation.m_timer, "timeout", Qt::DirectConnection));
+        QCOMPARE(events, (QStringList{QStringLiteral("loss-signal"), QStringLiteral("GPS signal recovered."),
+                                     QStringLiteral("GPS signal lost.")}));
+        QVERIFY(!planner.m_gpsObservation.lost());
+        QVERIFY(planner.m_gpsObservation.lossCheckScheduled());
+    }
+}
+
+void SpokenManeuverTest::recordedGpsStatus()
+{
+    const QGeoPositionInfo gpsFix({0, 0.001}, QDateTime::currentDateTimeUtc());
     RoutePlanner recordedGps;
     recordedGps.m_result.m_route.points = {{0, 0}, {0.01, 0}};
     recordedGps.m_state = RoutePlanner::Ready;
@@ -114,78 +140,61 @@ void MapViewTest::managesGpsLossWarningLifecycle()
     recordedGps.updatePosition(gpsFix);
     QVERIFY(gpsCommands.isEmpty());
     QVERIFY(recordedGpsText.isEmpty());
+}
 
+void SpokenManeuverTest::disablesSpeechDuringLoss()
+{
+    const QGeoPositionInfo gpsFix({0, 0.001}, QDateTime::currentDateTimeUtc());
     // A loss observer can change voice settings before the loss announcement
     // checks them. Loss state is already visible inside that observer.
-    {
-        RoutePlanner planner;
-        planner.m_result.m_route.points = {{0, 0}, {0.01, 0}};
-        planner.m_state = RoutePlanner::Ready;
-        planner.startGuidance();
-        planner.updatePosition(gpsFix);
-        QStringList events;
-        connect(&planner, &RoutePlanner::gpsLocationLost, &planner, [&] {
-            events << (planner.m_gpsObservation.lost() ? QStringLiteral("lost-state") : QStringLiteral("not-lost"));
-            planner.setSpeakGpsStatus(false);
-        });
-        connect(&planner, &RoutePlanner::speak, &planner, [&](const QString &text) { events << text; });
-        planner.m_gpsObservation.lossCheckExpired();
-        QCOMPARE(events, QStringList{QStringLiteral("lost-state")});
-        QVERIFY(planner.m_gpsObservation.lost());
-        QVERIFY(!planner.speakGpsStatus());
-    }
+    RoutePlanner planner;
+    planner.m_result.m_route.points = {{0, 0}, {0.01, 0}};
+    planner.m_state = RoutePlanner::Ready;
+    planner.startGuidance();
+    planner.updatePosition(gpsFix);
+    QStringList events;
+    connect(&planner, &RoutePlanner::gpsLocationLost, &planner, [&] {
+        events << (planner.m_gpsObservation.lost() ? QStringLiteral("lost-state") : QStringLiteral("not-lost"));
+        planner.setSpeakGpsStatus(false);
+    });
+    connect(&planner, &RoutePlanner::speak, &planner, [&](const QString &text) { events << text; });
+    planner.m_gpsObservation.lossCheckExpired();
+    QCOMPARE(events, QStringList{QStringLiteral("lost-state")});
+    QVERIFY(planner.m_gpsObservation.lost());
+    QVERIFY(!planner.speakGpsStatus());
+}
 
-    // A loss observer can synchronously supply a recovery fix before the
-    // original loss callback evaluates and delivers its announcement.
-    {
-        RoutePlanner planner;
-        planner.m_result.m_route.points = {{0, 0}, {0.01, 0}};
-        planner.m_state = RoutePlanner::Ready;
-        planner.startGuidance();
-        planner.updatePosition(gpsFix);
-        QStringList events;
-        connect(&planner, &RoutePlanner::gpsLocationLost, &planner, [&] {
-            events << QStringLiteral("loss-signal");
-            planner.updatePosition(gpsFix);
-        });
-        connect(&planner, &RoutePlanner::speak, &planner, [&](const QString &text) { events << text; });
-        QVERIFY(QMetaObject::invokeMethod(&planner.m_gpsObservation.m_timer, "timeout", Qt::DirectConnection));
-        QCOMPARE(events, (QStringList{QStringLiteral("loss-signal"), QStringLiteral("GPS signal recovered."),
-                                     QStringLiteral("GPS signal lost.")}));
-        QVERIFY(!planner.m_gpsObservation.lost());
-        QVERIFY(planner.m_gpsObservation.lossCheckScheduled());
-    }
-
+void SpokenManeuverTest::newerFixDuringRecovery()
+{
+    const QGeoPositionInfo gpsFix({0, 0.001}, QDateTime::currentDateTimeUtc());
     // Recovery speech precedes timer restart. A nested newer fix owns the
     // schedule, so the superseded outer fix must not overwrite its timestamp.
-    {
-        RoutePlanner planner;
-        planner.m_result.m_route.points = {{0, 0}, {0.01, 0}};
-        planner.m_state = RoutePlanner::Ready;
-        planner.startGuidance();
-        planner.updatePosition(gpsFix);
-        planner.m_gpsObservation.lossCheckExpired();
+    RoutePlanner planner;
+    planner.m_result.m_route.points = {{0, 0}, {0.01, 0}};
+    planner.m_state = RoutePlanner::Ready;
+    planner.startGuidance();
+    planner.updatePosition(gpsFix);
+    planner.m_gpsObservation.lossCheckExpired();
 
-        const auto outer = QGeoPositionInfo(gpsFix.coordinate(), gpsFix.timestamp().addSecs(1));
-        const auto nested = QGeoPositionInfo(gpsFix.coordinate(), gpsFix.timestamp().addSecs(2));
-        QStringList events;
-        connect(&planner, &RoutePlanner::speak, &planner, [&](const QString &text) {
-            if (text != QStringLiteral("GPS signal recovered."))
-                return;
-            events << (planner.m_gpsObservation.lost() ? QStringLiteral("still-lost") : QStringLiteral("recovered"));
-            events << (planner.m_gpsObservation.lossCheckScheduled() ? QStringLiteral("timer-active") : QStringLiteral("timer-stopped"));
-            planner.updatePosition(nested);
-            events << (planner.m_gpsObservation.lossCheckScheduled() ? QStringLiteral("nested-started") : QStringLiteral("nested-stopped"));
-        });
-        planner.updatePosition(outer);
-        QCOMPARE(events, (QStringList{QStringLiteral("recovered"), QStringLiteral("timer-stopped"),
-                                     QStringLiteral("nested-started")}));
-        QVERIFY(planner.m_gpsObservation.lossCheckScheduled());
-        QCOMPARE(planner.m_gpsObservation.observedTime(), nested.timestamp());
-        QCOMPARE(planner.m_gpsObservation.scheduledTime(), nested.timestamp());
-        QSignalSpy loss(&planner, &RoutePlanner::gpsLocationLost);
-        planner.m_gpsObservation.lossCheckExpired();
-        QCOMPARE(loss.size(), 1);
-        QVERIFY(planner.m_gpsObservation.lost());
-    }
+    const auto outer = QGeoPositionInfo(gpsFix.coordinate(), gpsFix.timestamp().addSecs(1));
+    const auto nested = QGeoPositionInfo(gpsFix.coordinate(), gpsFix.timestamp().addSecs(2));
+    QStringList events;
+    connect(&planner, &RoutePlanner::speak, &planner, [&](const QString &text) {
+        if (text != QStringLiteral("GPS signal recovered."))
+            return;
+        events << (planner.m_gpsObservation.lost() ? QStringLiteral("still-lost") : QStringLiteral("recovered"));
+        events << (planner.m_gpsObservation.lossCheckScheduled() ? QStringLiteral("timer-active") : QStringLiteral("timer-stopped"));
+        planner.updatePosition(nested);
+        events << (planner.m_gpsObservation.lossCheckScheduled() ? QStringLiteral("nested-started") : QStringLiteral("nested-stopped"));
+    });
+    planner.updatePosition(outer);
+    QCOMPARE(events, (QStringList{QStringLiteral("recovered"), QStringLiteral("timer-stopped"),
+                                 QStringLiteral("nested-started")}));
+    QVERIFY(planner.m_gpsObservation.lossCheckScheduled());
+    QCOMPARE(planner.m_gpsObservation.observedTime(), nested.timestamp());
+    QCOMPARE(planner.m_gpsObservation.scheduledTime(), nested.timestamp());
+    QSignalSpy loss(&planner, &RoutePlanner::gpsLocationLost);
+    planner.m_gpsObservation.lossCheckExpired();
+    QCOMPARE(loss.size(), 1);
+    QVERIFY(planner.m_gpsObservation.lost());
 }
