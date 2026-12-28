@@ -362,6 +362,66 @@ void LocationTest::hudStatusAndOverlapTouch_data()
     QTest::newRow("desktop") << false;
 }
 
+template<typename Item, typename Tap>
+static void checkOverlappingMapControls(MapView *map, ApplicationProfiles &profiles,
+                                        QQuickItem *ruler, bool compact, const Item &item, const Tap &tap)
+{
+    auto *compass = item("mapCompass");
+    QVERIFY(compass && compass->isVisible());
+    auto *zoomPanel = item("mapZoomPanel");
+    auto *zoomIn = item("mapZoomIn");
+    QVERIFY(zoomPanel && zoomIn && zoomIn->isVisible());
+    QQmlExpression clearRight(qmlContext(zoomPanel), zoomPanel, QStringLiteral("anchors.right = undefined"));
+    clearRight.evaluate();
+    QVERIFY2(!clearRight.hasError(), qPrintable(clearRight.error().toString()));
+    auto *page = item("mainMapPage");
+    QVERIFY(page);
+    QCOMPARE(page->property("compactMapChrome").toBool(), compact);
+    if (compact) {
+        const auto compassPosition = compass->position();
+        compass->setPosition(compass->parentItem()->mapFromScene(ruler->mapToScene(QPointF())));
+        QVERIFY(ruler->contains(ruler->mapFromScene(sceneCenter(compass))));
+        map->setOrientation(MapView::ManualRotation);
+        QSignalSpy rotationReset(map, &MapView::orientationChanged);
+        QVERIFY(tap(compass));
+        QTRY_COMPARE(rotationReset.count(), 1);
+        QCOMPARE(map->orientation(), MapView::ManualRotation);
+        QCOMPARE(profiles.radiusRulerMode(), 1);
+        compass->setPosition(compassPosition);
+    } else {
+        const auto compassOffset = compass->mapToItem(zoomPanel, QPointF());
+        zoomPanel->setPosition(zoomPanel->parentItem()->mapFromScene(ruler->mapToScene(QPointF())) - compassOffset);
+        QTRY_VERIFY(ruler->contains(ruler->mapFromScene(sceneCenter(compass))));
+        map->setOrientation(MapView::ManualRotation);
+        QSignalSpy rotationReset(map, &MapView::orientationChanged);
+        QVERIFY(tap(compass));
+        QTRY_COMPARE(profiles.radiusRulerMode(), 2);
+        QCOMPARE(rotationReset.count(), 0);
+    }
+    const auto offset = zoomIn->mapToItem(zoomPanel, QPointF());
+    zoomPanel->setPosition(zoomPanel->parentItem()->mapFromScene(ruler->mapToScene(QPointF())) - offset);
+    QTRY_VERIFY(ruler->contains(ruler->mapFromScene(sceneCenter(zoomIn))));
+    const auto oldZoom = map->zoom();
+    QVERIFY(tap(zoomIn));
+    QTRY_COMPARE(profiles.radiusRulerMode(), compact ? 2 : 0);
+    QCOMPARE(map->zoom(), oldZoom);
+}
+
+template<typename Tap>
+static void checkStatusWidgetTaps(QQuickItem *coordinate, QQuickItem *status, QQuickItem *ruler,
+                                  ApplicationProfiles &profiles, const Tap &tap)
+{
+    QTRY_VERIFY(coordinate->mapToScene(QPointF()).y()
+                >= status->mapToScene(QPointF(0, status->height())).y());
+    QGuiApplication::clipboard()->clear();
+    QVERIFY(tap(coordinate));
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), coordinate->property("text").toString());
+    QVERIFY(status->isVisible());
+    QVERIFY(tap(ruler));
+    QTRY_COMPARE(profiles.radiusRulerMode(), 1);
+    QVERIFY(status->isVisible());
+}
+
 void LocationTest::hudStatusAndOverlapTouch()
 {
     QFETCH(bool, compact);
@@ -411,55 +471,12 @@ void LocationTest::hudStatusAndOverlapTouch()
     QTRY_COMPARE(articleReturn->y(), status->y() + status->height() + largeSpacing);
     QVERIFY(QMetaObject::invokeMethod(articleWorkflow, "cancelTravel"));
     QTRY_VERIFY(!articleReturn->isVisible());
-    QTRY_VERIFY(coordinate->mapToScene(QPointF()).y()
-                >= status->mapToScene(QPointF(0, status->height())).y());
-    QGuiApplication::clipboard()->clear();
-    QVERIFY(tap(coordinate));
-    QTRY_COMPARE(QGuiApplication::clipboard()->text(), coordinate->property("text").toString());
-    QVERIFY(status->isVisible());
-    QVERIFY(tap(ruler));
-    QTRY_COMPARE(profiles.radiusRulerMode(), 1);
-    QVERIFY(status->isVisible());
-
-    auto *compass = item("mapCompass");
-    QVERIFY(compass && compass->isVisible());
-    auto *zoomPanel = item("mapZoomPanel");
-    auto *zoomIn = item("mapZoomIn");
-    QVERIFY(zoomPanel && zoomIn && zoomIn->isVisible());
-    QQmlExpression clearRight(qmlContext(zoomPanel), zoomPanel, QStringLiteral("anchors.right = undefined"));
-    clearRight.evaluate();
-    QVERIFY2(!clearRight.hasError(), qPrintable(clearRight.error().toString()));
-    auto *page = item("mainMapPage");
-    QVERIFY(page);
-    QCOMPARE(page->property("compactMapChrome").toBool(), compact);
-    if (compact) {
-        const auto compassPosition = compass->position();
-        compass->setPosition(compass->parentItem()->mapFromScene(ruler->mapToScene(QPointF())));
-        QVERIFY(ruler->contains(ruler->mapFromScene(sceneCenter(compass))));
-        map->setOrientation(MapView::ManualRotation);
-        QSignalSpy rotationReset(map, &MapView::orientationChanged);
-        QVERIFY(tap(compass));
-        QTRY_COMPARE(rotationReset.count(), 1);
-        QCOMPARE(map->orientation(), MapView::ManualRotation);
-        QCOMPARE(profiles.radiusRulerMode(), 1);
-        compass->setPosition(compassPosition);
-    } else {
-        const auto compassOffset = compass->mapToItem(zoomPanel, QPointF());
-        zoomPanel->setPosition(zoomPanel->parentItem()->mapFromScene(ruler->mapToScene(QPointF())) - compassOffset);
-        QTRY_VERIFY(ruler->contains(ruler->mapFromScene(sceneCenter(compass))));
-        map->setOrientation(MapView::ManualRotation);
-        QSignalSpy rotationReset(map, &MapView::orientationChanged);
-        QVERIFY(tap(compass));
-        QTRY_COMPARE(profiles.radiusRulerMode(), 2);
-        QCOMPARE(rotationReset.count(), 0);
-    }
-    const auto offset = zoomIn->mapToItem(zoomPanel, QPointF());
-    zoomPanel->setPosition(zoomPanel->parentItem()->mapFromScene(ruler->mapToScene(QPointF())) - offset);
-    QTRY_VERIFY(ruler->contains(ruler->mapFromScene(sceneCenter(zoomIn))));
-    const auto oldZoom = map->zoom();
-    QVERIFY(tap(zoomIn));
-    QTRY_COMPARE(profiles.radiusRulerMode(), compact ? 2 : 0);
-    QCOMPARE(map->zoom(), oldZoom);
+    checkStatusWidgetTaps(coordinate, status, ruler, profiles, tap);
+    if (QTest::currentTestFailed())
+        return;
+    checkOverlappingMapControls(map, profiles, ruler, compact, item, tap);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(status->isVisible());
     source->report({24.159547, 56.92607}, 120);
     QTRY_VERIFY(!status->isVisible());
