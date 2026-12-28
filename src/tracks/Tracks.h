@@ -1,7 +1,7 @@
 #pragma once
 #include <atomic>
 
-#include "SmartTrackFolders.h"
+#include "tracks/filter/SmartTrackFolders.h"
 #include "route-info/RouteInfoRange.h"
 
 #include <QAbstractListModel>

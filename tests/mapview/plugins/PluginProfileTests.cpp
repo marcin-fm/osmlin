@@ -12,7 +12,7 @@
 #include "map/MapView.h"
 #include "plugins/BundledPlugins.h"
 #include "plugins/PluginPackages.h"
-#include "routing/MeasureRoute.h"
+#include "routing/measurement/MeasureRoute.h"
 #include "routing/RoutePlanner.h"
 #include "routing/RouteProvider.h"
 #include "search/MapSearch.h"

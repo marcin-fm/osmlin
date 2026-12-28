@@ -4,7 +4,7 @@
 #include "map/MapView.h"
 #include "mapview/TestSupport.h"
 #include "routing/RouteGeometry.h"
-#include "routing/MeasureRoute.h"
+#include "routing/measurement/MeasureRoute.h"
 #include "routing/RouteProvider.h"
 
 #include <QQmlComponent>

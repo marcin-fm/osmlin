@@ -21,7 +21,7 @@
 #include "sensors/AntHeartRateSensor.h"
 #include "marine/AisReceiver.h"
 #include "sensors/CyclingSensor.h"
-#include "tracks/LiveMonitoring.h"
+#include "tracks/recording/LiveMonitoring.h"
 #include "sensors/Obd2Adapter.h"
 #include "map/MapSession.h"
 #include "map/OnlineRasterSources.h"
@@ -64,7 +64,7 @@
 #include <QMediaPlayer>
 #include <QAudioOutput>
 #include "routing/announcements/NavigationSpeech.h"
-#include "routing/PointCuePlayer.h"
+#include "routing/announcements/PointCuePlayer.h"
 #include <QTranslator>
 #include "desktop/ScreenWake.h"
 #include "desktop/BackgroundNotifications.h"

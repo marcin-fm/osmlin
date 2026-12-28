@@ -1,7 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "TrackGpsFilterTransaction.h"
-#include "tracks/TrackFilter.h"
+#include "tracks/filter/TrackFilter.h"
 #include "tracks/Tracks.h"
 #include "tracks/rendering/TrackDisplayCoordinator.h"
 

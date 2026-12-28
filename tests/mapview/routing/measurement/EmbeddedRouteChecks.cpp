@@ -1,7 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "EmbeddedRouteChecks.h"
-#include "routing/MeasureRoute.h"
+#include "routing/measurement/MeasureRoute.h"
 #include "tracks/Tracks.h"
 
 #include <QTemporaryDir>

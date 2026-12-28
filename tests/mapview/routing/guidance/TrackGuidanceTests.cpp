@@ -8,7 +8,7 @@
 #include "offline-maps/MapCatalog.h"
 #include "routing/RouteProvider.h"
 #include "routing/RouteProgress.h"
-#include "routing/RecordedVoice.h"
+#include "routing/announcements/RecordedVoice.h"
 #include "settings/ApplicationProfiles.h"
 #include "tracks/TrackStartPointFinder.h"
 #include "mapview/routing/TimedGpxFixture.h"

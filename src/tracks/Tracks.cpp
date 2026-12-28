@@ -10,7 +10,7 @@
 #include "library/GpxEdit.h"
 #include "library/TrackSegmentEditor.h"
 #include "waypoint-workflow/TrackWaypointWorkflow.h"
-#include "TrackFilter.h"
+#include "tracks/filter/TrackFilter.h"
 #include "rendering/TrackDisplayCoordinator.h"
 #include "analysis/TrackAnalysisService.h"
 #include "appearance/TrackAppearancePolicy.h"

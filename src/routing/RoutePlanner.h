@@ -7,7 +7,7 @@
 #include "presentation/NavigationPresentation.h"
 #include "settings/UnitFormatter.h"
 #include "gps/GpsObservation.h"
-#include "RouteAnnouncements.h"
+#include "routing/announcements/RouteAnnouncements.h"
 #include "announcements/VoicePreferences.h"
 #include "announcements/RouteAlarmGuidance.h"
 #include "announcements/RouteDeviationAnnouncements.h"

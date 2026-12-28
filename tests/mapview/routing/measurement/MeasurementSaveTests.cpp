@@ -5,7 +5,7 @@
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
-#include "routing/MeasureRoute.h"
+#include "routing/measurement/MeasureRoute.h"
 #include "tracks/Tracks.h"
 
 #include <OsmAndCore/GpxDocument.h>

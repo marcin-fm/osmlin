@@ -1,6 +1,6 @@
 #pragma once
 
-#include "routing/RecordedVoice.h"
+#include "routing/announcements/RecordedVoice.h"
 
 #include <QObject>
 #include <memory>

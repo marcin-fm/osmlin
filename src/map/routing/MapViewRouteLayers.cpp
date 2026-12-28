@@ -1,7 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "map/MapView.h"
-#include "routing/RouteLayers.h"
+#include "routing/rendering/RouteLayers.h"
 
 #include <OsmAndCore/Map/IMapStyle.h>
 

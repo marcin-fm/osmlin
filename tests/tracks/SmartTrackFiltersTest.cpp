@@ -1,6 +1,6 @@
-#include "tracks/AndroidTrackFilters.h"
-#include "tracks/SmartTrackFolders.h"
-#include "tracks/TrackFilters.h"
+#include "tracks/filter/AndroidTrackFilters.h"
+#include "tracks/filter/SmartTrackFolders.h"
+#include "tracks/filter/TrackFilters.h"
 
 #include <QJsonObject>
 #include <QTemporaryDir>

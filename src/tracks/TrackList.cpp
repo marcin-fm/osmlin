@@ -1,6 +1,6 @@
 #include "grouping/NearestTrackCities.h"
 #include "TrackList.h"
-#include "TrackFilters.h"
+#include "tracks/filter/TrackFilters.h"
 #include "TrackActivity.h"
 #include "TrackOrganization.h"
 

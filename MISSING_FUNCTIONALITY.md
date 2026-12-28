@@ -90,7 +90,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Verify online GPX road approximation against an offline map.
     - [ ] Test an online provider configuration with an example route and report the result from its settings.
     - [ ] Select a derived routing profile for online GPX road approximation.
-- [ ] **Finish guidance interactions** — Android [RoutingHelper](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/RoutingHelper.java), [VoiceRouter](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/VoiceRouter.java); osmlin [RouteProgress](src/routing/RouteProgress.cpp), [RouteAnnouncements](src/routing/RouteAnnouncements.cpp).
+- [ ] **Finish guidance interactions** — Android [RoutingHelper](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/RoutingHelper.java), [VoiceRouter](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/VoiceRouter.java); osmlin [RouteProgress](src/routing/RouteProgress.cpp), [RouteAnnouncements](src/routing/announcements/RouteAnnouncements.cpp).
   - [x] Set off-route and wrong-direction recalculation independently and retain the recalculation distance by routing profile.
   - [x] Hide the location accuracy circle while the position marker is snapped to the route and restore it for a valid unsnapped fix.
   - [x] Complete arrival and continuation actions for intermediate and final destinations.
@@ -378,7 +378,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Complete travel-guide search history.
     - [ ] Reopen recently read articles in their last-used languages.
     - [ ] Clear article history from travel-guide options without removing saved articles.
-- [ ] **Extend route measurement** — Android [measurement tool](../OsmAnd/OsmAnd/src/net/osmand/plus/measurementtool/); osmlin [MeasureRoute](src/routing/MeasureRoute.cpp).
+- [ ] **Extend route measurement** — Android [measurement tool](../OsmAnd/OsmAnd/src/net/osmand/plus/measurementtool/); osmlin [MeasureRoute](src/routing/measurement/MeasureRoute.cpp).
   - [x] Port GPX approximation and snap-to-road controls for route measurement.
     - [x] Allow progress and cancellation without damaging the original track.
     - [x] Preserve control points and route information when saving the result.

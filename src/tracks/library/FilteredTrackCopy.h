@@ -1,6 +1,6 @@
 #pragma once
 
-#include "tracks/TrackFilter.h"
+#include "tracks/filter/TrackFilter.h"
 #include "tracks/Tracks.h"
 
 #include <functional>

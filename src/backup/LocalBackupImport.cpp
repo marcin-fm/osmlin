@@ -12,7 +12,7 @@
 #include "search/SearchHistory.h"
 #include "routing/RoutePlanner.h"
 #include "tracks/Tracks.h"
-#include "tracks/SmartTrackFolders.h"
+#include "tracks/filter/SmartTrackFolders.h"
 #include "tracks/appearance/TrackAppearancePolicy.h"
 #include "ProfileArchive.h"
 

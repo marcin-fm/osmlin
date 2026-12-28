@@ -1,8 +1,8 @@
 #pragma once
 
-#include "RouteProvider.h"
-#include "measurement/MeasurementApproximation.h"
-#include "measurement/MeasurementEditState.h"
+#include "routing/RouteProvider.h"
+#include "MeasurementApproximation.h"
+#include "MeasurementEditState.h"
 
 #include <QFutureWatcher>
 #include <QObject>

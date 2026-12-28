@@ -1,4 +1,4 @@
-#include "tracks/RecordingSplit.h"
+#include "tracks/recording/RecordingSplit.h"
 
 #include <QTimeZone>
 #include <QtTest>

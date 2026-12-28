@@ -7,8 +7,8 @@
 #include "map/MapView.h"
 #include "backup/PlaceBackup.h"
 #include "tracks/TrackList.h"
-#include "tracks/TrackFilters.h"
-#include "tracks/AndroidTrackFilters.h"
+#include "tracks/filter/TrackFilters.h"
+#include "tracks/filter/AndroidTrackFilters.h"
 #include "fixtures/MapDownloadFixtures.h"
 
 #include <QAccessible>

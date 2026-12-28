@@ -1,7 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "settings/ApplicationProfiles.h"
-#include "tracks/LiveMonitoring.h"
+#include "tracks/recording/LiveMonitoring.h"
 #include <QAccessible>
 #include "location/MapLocation.h"
 #include "MapViewTest.h"

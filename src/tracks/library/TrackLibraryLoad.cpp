@@ -2,7 +2,7 @@
 
 #include "GpxTrackLoader.h"
 #include "TrackFolderLifecycle.h"
-#include "tracks/TrackFilter.h"
+#include "tracks/filter/TrackFilter.h"
 #include "tracks/appearance/TrackAppearancePolicy.h"
 #include "tracks/appearance/TrackPathName.h"
 

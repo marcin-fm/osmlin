@@ -2,7 +2,7 @@
 
 #include "RecordingAssembly.h"
 #include "RecordingMetrics.h"
-#include "tracks/RecordingSplit.h"
+#include "tracks/recording/RecordingSplit.h"
 
 #include <QLockFile>
 #include <QSqlDatabase>

@@ -6,7 +6,7 @@
 #include "map/appearance/MapAppearance.h"
 #include "map/coordinate-grid/CoordinateGrid.h"
 #include "map/poi/PoiOverlayConfiguration.h"
-#include "routing/RouteLayers.h"
+#include "routing/rendering/RouteLayers.h"
 #include <QGeoCoordinate>
 #include <QLightSensor>
 #include <QTimer>

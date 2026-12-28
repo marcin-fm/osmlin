@@ -1,6 +1,6 @@
 #include "routing/RoutePlanner.h"
 
-#include "routing/RouteAnnouncements.h"
+#include "routing/announcements/RouteAnnouncements.h"
 #include "routing/RouteProvider.h"
 #include "routing/presentation/RouteDuration.h"
 #include "settings/UnitFormatter.h"

@@ -1,7 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
-#include "routing/RouteAnnouncements.h"
+#include "routing/announcements/RouteAnnouncements.h"
 #include "routing/RoutePlanner.h"
 
 #include <QPointer>

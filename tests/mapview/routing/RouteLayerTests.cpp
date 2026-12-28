@@ -9,7 +9,7 @@
 #include "settings/ApplicationProfiles.h"
 #include "map/MapSession.h"
 #include "map/MapView.h"
-#include "routing/RouteLayers.h"
+#include "routing/rendering/RouteLayers.h"
 
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>

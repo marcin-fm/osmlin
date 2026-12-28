@@ -1,6 +1,6 @@
 #include "MapViewTest.h"
 #include "mapview/routing/progress/StopProgressTestAccess.h"
-#include "routing/RouteAnnouncements.h"
+#include "routing/announcements/RouteAnnouncements.h"
 #include "routing/RoutePlanner.h"
 #include "routing/RouteProgress.h"
 #include "routing/RouteProvider.h"

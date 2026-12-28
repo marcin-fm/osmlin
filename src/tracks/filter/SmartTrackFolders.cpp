@@ -1,7 +1,7 @@
 #include "SmartTrackFolders.h"
 #include "AndroidTrackFilters.h"
 #include "TrackFilters.h"
-#include "TrackOrganization.h"
+#include "tracks/TrackOrganization.h"
 
 #include <QDateTime>
 #include <QDir>

@@ -1,7 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MeasureRoute.h"
-#include "measurement/MeasurementGpx.h"
+#include "MeasurementGpx.h"
 #include "map/MapView.h"
 #include "plugins/PluginPackages.h"
 #include "settings/ApplicationProfiles.h"

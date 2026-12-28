@@ -6,7 +6,7 @@
 #include "map/marker-artwork/MarkerArtwork.h"
 #include "map/render-support/MapRenderPrimitives.h"
 #include "tracks/route-info/RouteInfoClassifier.h"
-#include "routing/RouteLayers.h"
+#include "routing/rendering/RouteLayers.h"
 
 #include <OsmAndCore/Map/MapStyleBuiltinValueDefinitions.h>
 #include <OsmAndCore/Map/MapStyleEvaluationResult.h>

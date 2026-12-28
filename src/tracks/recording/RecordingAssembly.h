@@ -1,7 +1,7 @@
 #pragma once
 
 #include "RecordingMetrics.h"
-#include "tracks/RecordingSplit.h"
+#include "tracks/recording/RecordingSplit.h"
 
 #include <QDate>
 #include <QDateTime>

@@ -17,7 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
-#include "tracks/RecordingSplit.h"
+#include "tracks/recording/RecordingSplit.h"
 #include "RecordingAssembly.h"
 
 namespace {

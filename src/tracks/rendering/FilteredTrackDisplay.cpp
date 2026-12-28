@@ -1,7 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "FilteredTrackDisplay.h"
-#include "tracks/TrackFilter.h"
+#include "tracks/filter/TrackFilter.h"
 #include "TrackRenderGeometry.h"
 #include "tracks/analysis/TrackAnalysis.h"
 #include "tracks/appearance/TrackPathName.h"

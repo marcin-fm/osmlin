@@ -104,10 +104,10 @@ set(osmlin_shared_sources
     src/map/appearance/MapAppearanceView.h
     src/map/appearance/MapViewAppearance.cpp
     src/map/appearance/MapAppearance.h
-    src/routing/RouteLayers.cpp
-    src/routing/RouteLayers.h
-    src/routing/RecordedVoice.cpp src/routing/RecordedVoice.h src/routing/announcements/NavigationSpeech.cpp
-    src/routing/announcements/NavigationSpeech.h src/routing/PointCuePlayer.h
+    src/routing/rendering/RouteLayers.cpp
+    src/routing/rendering/RouteLayers.h
+    src/routing/announcements/RecordedVoice.cpp src/routing/announcements/RecordedVoice.h src/routing/announcements/NavigationSpeech.cpp
+    src/routing/announcements/NavigationSpeech.h src/routing/announcements/PointCuePlayer.h
     src/map/MapRenderAttributes.cpp
     src/map/MapRenderAttributes.h
     src/map/MapStyles.cpp
@@ -160,8 +160,8 @@ set(osmlin_shared_sources
     src/routing/measurement/MeasurementEditState.h
     src/routing/measurement/MeasurementGpx.cpp
     src/routing/measurement/MeasurementGpx.h
-    src/routing/MeasureRoute.cpp
-    src/routing/MeasureRoute.h
+    src/routing/measurement/MeasureRoute.cpp
+    src/routing/measurement/MeasureRoute.h
     src/map/MapSession.cpp
     src/map/MapSession.h
     src/desktop/MapCoreSession.cpp
@@ -424,8 +424,8 @@ set(osmlin_shared_sources
     src/tracks/TrackStartPointFinder.h
     src/routing/RouteSimulation.cpp
     src/routing/RouteSimulation.h
-    src/routing/RouteAnnouncements.cpp
-    src/routing/RouteAnnouncements.h
+    src/routing/announcements/RouteAnnouncements.cpp
+    src/routing/announcements/RouteAnnouncements.h
     src/places/Favorites.cpp
     src/places/ParkingReminderIcs.cpp
     src/places/ParkingReminderIcs.h
@@ -500,22 +500,22 @@ set(osmlin_shared_sources
     src/tracks/TrackWaypoints.h
     src/tracks/TrackSegments.cpp
     src/tracks/TrackSegments.h
-    src/tracks/TrackFilter.cpp
+    src/tracks/filter/TrackFilter.cpp
     src/tracks/rendering/FilteredTrackDisplay.cpp
     src/tracks/rendering/TrackRenderGeometry.cpp
-    src/tracks/TrackFilter.h
+    src/tracks/filter/TrackFilter.h
     src/tracks/TrackList.cpp
     src/tracks/TrackList.h
     src/tracks/TrackOrganization.cpp
     src/tracks/grouping/TrackOrganizationPolicy.cpp
     src/tracks/grouping/NearestTrackCities.cpp src/tracks/grouping/NearestTrackCities.h
     src/tracks/TrackOrganization.h
-    src/tracks/TrackFilters.cpp
-    src/tracks/TrackFilters.h
-    src/tracks/SmartTrackFolders.cpp
-    src/tracks/SmartTrackFolders.h
-    src/tracks/AndroidTrackFilters.cpp
-    src/tracks/AndroidTrackFilters.h
+    src/tracks/filter/TrackFilters.cpp
+    src/tracks/filter/TrackFilters.h
+    src/tracks/filter/SmartTrackFolders.cpp
+    src/tracks/filter/SmartTrackFolders.h
+    src/tracks/filter/AndroidTrackFilters.cpp
+    src/tracks/filter/AndroidTrackFilters.h
     src/tracks/recording/RecordingDraftStore.cpp
     src/tracks/recording/RecordingDraftStore.h
     src/tracks/recording/TrackRecorder.cpp
@@ -523,8 +523,8 @@ set(osmlin_shared_sources
     src/tracks/recording/TrackRecorder.h
     src/tracks/recording/RecordingMetrics.cpp
     src/tracks/recording/RecordingMetrics.h
-    src/tracks/LiveMonitoring.cpp
-    src/tracks/LiveMonitoring.h
+    src/tracks/recording/LiveMonitoring.cpp
+    src/tracks/recording/LiveMonitoring.h
     src/widgets/DeviceBattery.cpp
     src/widgets/DeviceBattery.h
     src/widgets/ProcessMemory.cpp
@@ -1182,8 +1182,8 @@ if(BUILD_TESTING)
 
     add_executable(osmlin-track-smart-filters-test
         tests/tracks/SmartTrackFiltersTest.cpp
-        src/tracks/SmartTrackFolders.cpp src/tracks/SmartTrackFolders.h
-        src/tracks/AndroidTrackFilters.cpp src/tracks/TrackFilters.cpp
+        src/tracks/filter/SmartTrackFolders.cpp src/tracks/filter/SmartTrackFolders.h
+        src/tracks/filter/AndroidTrackFilters.cpp src/tracks/filter/TrackFilters.cpp
         src/tracks/grouping/TrackOrganizationPolicy.cpp)
     target_include_directories(osmlin-track-smart-filters-test PRIVATE src)
     target_link_libraries(osmlin-track-smart-filters-test PRIVATE Qt6::Core Qt6::Test Qt6::Positioning Qt6::Qml)
@@ -1789,7 +1789,7 @@ if(BUILD_TESTING)
     )
     add_test(NAME map-downloads COMMAND osmlin-download-test)
     add_executable(osmlin-recorded-voice-test tests/routing/RecordedVoiceTest.cpp
-        src/routing/RecordedVoice.cpp src/routing/RecordedVoice.h)
+        src/routing/announcements/RecordedVoice.cpp src/routing/announcements/RecordedVoice.h)
     target_include_directories(osmlin-recorded-voice-test PRIVATE src tests)
     target_link_libraries(osmlin-recorded-voice-test PRIVATE Qt6::Qml Qt6::Test Qt6::Multimedia LibArchive::LibArchive)
     target_compile_definitions(osmlin-recorded-voice-test PRIVATE

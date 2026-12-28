@@ -9,7 +9,7 @@
 #include "weather/WeatherForecast.h"
 #include "plugins/PluginPackages.h"
 #include "mapview/plugins/PluginPackageTestSupport.h"
-#include "routing/RecordedVoice.h"
+#include "routing/announcements/RecordedVoice.h"
 
 #include <QCryptographicHash>
 #include <QDir>

@@ -12,7 +12,7 @@
 #include "map/LocalRasterSource.h"
 #include "map/OnlineRasterSources.h"
 #include "plugins/PluginPackages.h"
-#include "routing/RecordedVoice.h"
+#include "routing/announcements/RecordedVoice.h"
 #include "tracks/Tracks.h"
 #include "places/MapMarkers.h"
 #include "weather/WeatherForecast.h"
