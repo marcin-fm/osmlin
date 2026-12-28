@@ -7,6 +7,7 @@ class TrackLibraryChangeTest : public QObject
     Q_OBJECT
 private slots:
     void downloadedReplacementNotifiesIdentityChange();
+    void importsPastDanglingLinkWithSourceTime();
     void destroysNearestCityOwnerDuringNotification();
     void replacesNearestCityCollectionDuringClear();
     void staleTrackAppearanceDoesNotChangeNextTrack();

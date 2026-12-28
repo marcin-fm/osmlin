@@ -1,6 +1,7 @@
 #include <OsmAndCore/GpxDocument.h>
 
 #include "MapViewTest.h"
+#include "library/TrackLibraryChangeTest.h"
 #include "backup/OsfArchive.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "tracks/library/GpxTrackLoader.h"
@@ -15,40 +16,40 @@
 #include <QtTest>
 #include <unistd.h>
 
-void MapViewTest::importsKmlAndKmzTracks()
+void TrackLibraryChangeTest::importsPastDanglingLinkWithSourceTime()
 {
-    {
-        const QTemporaryDir directory;
-        QVERIFY(directory.isValid());
-        const auto source = directory.filePath(QStringLiteral("source.gpx"));
-        QVERIFY(MapDownloadFixtures::writeFile(source, QByteArrayLiteral(
-            "<gpx version=\"1.1\" creator=\"test\"><wpt lat=\"1\" lon=\"2\"/></gpx>")));
-        const auto root = directory.filePath(QStringLiteral("tracks"));
-        Tracks tracks(root);
-        QVERIFY(QDir().mkpath(root));
-        QCOMPARE(::symlink("missing", QFile::encodeName(root + QStringLiteral("/source.gpx")).constData()), 0);
-        bool timeSaved = false;
-        QString imported;
-        const qint64 sourceTime = 1600000000000;
-        QSignalSpy inserted(&tracks, &QAbstractItemModel::rowsInserted);
-        QVERIFY(tracks.importGpxWithSourceTime(QUrl::fromLocalFile(source), {}, sourceTime, timeSaved, &imported));
-        QVERIFY(timeSaved);
-        QCOMPARE(imported, QStringLiteral("source (2).gpx"));
-        QCOMPARE(QFileInfo(root + u'/' + imported).lastModified().toMSecsSinceEpoch(), sourceTime);
-        QCOMPARE(inserted.size(), 1);
-        QCOMPARE(tracks.rowForFile(imported), 0);
-
-        timeSaved = true;
-        imported = QStringLiteral("unchanged");
-        QVERIFY(!tracks.importGpxWithSourceTime(QUrl::fromLocalFile(directory.filePath("missing.gpx")),
-                                               QStringLiteral("../invalid"), sourceTime, timeSaved, &imported));
-        QCOMPARE(tracks.error(), QStringLiteral("The GPX file contains no valid waypoints or track geometry."));
-        QVERIFY(timeSaved);
-        QCOMPARE(imported, QStringLiteral("unchanged"));
-        QCOMPARE(inserted.size(), 1);
-    }
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    const auto source = directory.filePath(QStringLiteral("source.gpx"));
+    QVERIFY(MapDownloadFixtures::writeFile(source, QByteArrayLiteral(
+        "<gpx version=\"1.1\" creator=\"test\"><wpt lat=\"1\" lon=\"2\"/></gpx>")));
+    const auto root = directory.filePath(QStringLiteral("tracks"));
+    Tracks tracks(root);
+    QVERIFY(QDir().mkpath(root));
+    QCOMPARE(::symlink("missing", QFile::encodeName(root + QStringLiteral("/source.gpx")).constData()), 0);
+    bool timeSaved = false;
+    QString imported;
+    const qint64 sourceTime = 1600000000000;
+    QSignalSpy inserted(&tracks, &QAbstractItemModel::rowsInserted);
+    QVERIFY(tracks.importGpxWithSourceTime(QUrl::fromLocalFile(source), {}, sourceTime, timeSaved, &imported));
+    QVERIFY(timeSaved);
+    QCOMPARE(imported, QStringLiteral("source (2).gpx"));
+    QCOMPARE(QFileInfo(root + u'/' + imported).lastModified().toMSecsSinceEpoch(), sourceTime);
+    QCOMPARE(inserted.size(), 1);
+    QCOMPARE(tracks.rowForFile(imported), 0);
+
+    timeSaved = true;
+    imported = QStringLiteral("unchanged");
+    QVERIFY(!tracks.importGpxWithSourceTime(QUrl::fromLocalFile(directory.filePath("missing.gpx")),
+                                           QStringLiteral("../invalid"), sourceTime, timeSaved, &imported));
+    QCOMPARE(tracks.error(), QStringLiteral("The GPX file contains no valid waypoints or track geometry."));
+    QVERIFY(timeSaved);
+    QCOMPARE(imported, QStringLiteral("unchanged"));
+    QCOMPARE(inserted.size(), 1);
+}
+
+static void writeWeekendTracks(const QString &kmlPath, const QString &kmzPath)
+{
     const QByteArray kml = R"(<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:g="http://www.google.com/kml/ext/2.2">
         <Document><name>Weekend</name><Folder><name>Trips</name>
           <Placemark><name>Cabin</name><description>Near the lake &amp; forest</description>
@@ -59,9 +60,7 @@ void MapViewTest::importsKmlAndKmzTracks()
               <g:coord>24.2 57 16</g:coord><g:coord>24.3 57.1 18</g:coord></g:Track>
           </MultiGeometry></Placemark>
         </Folder></Document></kml>)";
-    const auto kmlPath = directory.filePath(QStringLiteral("Weekend.KML"));
     QVERIFY(MapDownloadFixtures::writeFile(kmlPath, kml));
-    const auto kmzPath = directory.filePath(QStringLiteral("Weekend.kmz"));
     {
         QFile output(kmzPath);
         QVERIFY(output.open(QIODevice::WriteOnly));
@@ -73,7 +72,17 @@ void MapViewTest::importsKmlAndKmzTracks()
         QVERIFY(OsfArchive::writeEntry(zip.get(), QStringLiteral("doc.kml"), input));
         QCOMPARE(archive_write_close(zip.get()), ARCHIVE_OK);
     }
+}
 
+void MapViewTest::importsKmlAndKmzTracks()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto kmlPath = directory.filePath(QStringLiteral("Weekend.KML"));
+    const auto kmzPath = directory.filePath(QStringLiteral("Weekend.kmz"));
+    writeWeekendTracks(kmlPath, kmzPath);
+    if (QTest::currentTestFailed())
+        return;
     const auto library = directory.filePath(QStringLiteral("tracks"));
     Tracks tracks(library);
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(kmlPath)));
