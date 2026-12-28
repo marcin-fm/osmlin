@@ -53,6 +53,7 @@ public:
 
 private:
     friend class MapViewTest;
+    friend class AvoidedRoadRestoreTest;
     friend class TrackTargetTest;
     struct Plan {
         QMap<QString, QList<RouteProvider::Road>> additions;

@@ -1,4 +1,5 @@
 #include "MapViewTest.h"
+#include "mapview/backup/roads/AvoidedRoadRestoreTest.h"
 #include "backup/OsfArchive.h"
 #include "backup/PlaceBackup.h"
 #include "fixtures/MapDownloadFixtures.h"
@@ -111,19 +112,18 @@ void MapViewTest::avoidsRestoreDuringRoadLookupCompletion()
 }
 
 
-void MapViewTest::roundTripsAvoidedRoadsBackup()
+namespace {
+constexpr auto avoidedRoadsJson = R"({"items":[{"latitude":56.9,"longitude":24.1,"roadId":123,"name":"A","appModeKey":"car"},{"latitude":57.1,"longitude":24.3,"roadId":456,"name":"B","appModeKey":"bicycle"},{"latitude":1,"longitude":2,"roadId":789,"name":"C","appModeKey":"custom"},{"latitude":1,"longitude":2,"roadId":790,"name":"D","appModeKey":"car","direction":1.5}]})";
+}
+
+void AvoidedRoadRestoreTest::rejectsUnsafeAvoidedRoadPlans()
 {
-    using namespace MapDownloadFixtures;
-    using PlaceBackupFixtures::androidFavoriteGpx;
     const QTemporaryDir directory;
-    const auto source = directory.filePath("android.osf");
-    const auto manifest = R"({"version":3,"items":[{"type":"AVOID_ROADS","file":"avoid_roads.json"},{"type":"FAVOURITES","file":"favorites.gpx"}]})";
-    const auto roads = R"({"items":[{"latitude":56.9,"longitude":24.1,"roadId":123,"name":"A","appModeKey":"car"},{"latitude":57.1,"longitude":24.3,"roadId":456,"name":"B","appModeKey":"bicycle"},{"latitude":1,"longitude":2,"roadId":789,"name":"C","appModeKey":"custom"},{"latitude":1,"longitude":2,"roadId":790,"name":"D","appModeKey":"car","direction":1.5}]})";
-    QVERIFY(writeFile(source, archiveBytes({{"items.json", manifest}, {"avoid_roads.json", roads}, {"favorites.gpx", androidFavoriteGpx}})));
+    QVERIFY(directory.isValid());
     QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
     RoutePlanner planner;
     planner.setSettings(settings);
-    const auto input = QJsonDocument::fromJson(roads).object().value("items").toArray();
+    const auto input = QJsonDocument::fromJson(avoidedRoadsJson).object().value("items").toArray();
     auto duplicate = input.at(1).toObject();
     duplicate.insert("roadId", input.first().toObject().value("roadId"));
     duplicate.insert("appModeKey", QStringLiteral("car"));
@@ -170,6 +170,20 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
     QVERIFY(!settings.contains(QStringLiteral("routing/avoidedRoads/car")));
     QVERIFY(planner.avoidedRoadsForBackup().isEmpty());
     QCOMPARE(plan.updates.value(QStringLiteral("routing/avoidedRoads/car")).first().toMap().value("location").toPointF(), QPointF(24.1, 56.9));
+}
+
+void MapViewTest::roundTripsAvoidedRoadsBackup()
+{
+    using namespace MapDownloadFixtures;
+    using PlaceBackupFixtures::androidFavoriteGpx;
+    const QTemporaryDir directory;
+    const auto source = directory.filePath("android.osf");
+    const auto manifest = R"({"version":3,"items":[{"type":"AVOID_ROADS","file":"avoid_roads.json"},{"type":"FAVOURITES","file":"favorites.gpx"}]})";
+    const auto roads = avoidedRoadsJson;
+    QVERIFY(writeFile(source, archiveBytes({{"items.json", manifest}, {"avoid_roads.json", roads}, {"favorites.gpx", androidFavoriteGpx}})));
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
     Favorites favorites(directory.filePath("favorites.gpx"));
     Tracks tracks(directory.filePath("tracks"));
     PlaceBackup backup(favorites, tracks);

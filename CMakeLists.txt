@@ -1540,6 +1540,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/PlaceBackupTests.cpp
         tests/mapview/backup/manifest/PlaceBackupConflictRestoreTests.cpp
         tests/mapview/backup/roads/AvoidedRoadsBackupTests.cpp
+        tests/mapview/backup/roads/AvoidedRoadRestoreTest.h
         tests/mapview/backup/manifest/BackupManifestTests.cpp
         tests/mapview/backup/PlaceBackupInvalidProfileTests.cpp
         tests/mapview/backup/PlaceBackupDialogTests.cpp
@@ -1747,6 +1748,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(favorite-appearance-gui places)
     add_map_gui_suite(history-import-gui backup)
     add_map_gui_suite(profile-archive-gui backup)
+    add_map_gui_suite(avoided-road-restore-gui backup)
     add_map_gui_suite(cloud-reconciliation-gui backup)
     add_map_gui_suite(cloud-navigation-history-gui backup)
     add_map_gui_suite(map-marker-gui places)

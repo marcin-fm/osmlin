@@ -12,6 +12,7 @@
 #include "mapview/astronomy/AstronomyTest.h"
 #include "mapview/backup/history/HistoryImportTest.h"
 #include "mapview/backup/ProfileArchiveGuiTest.h"
+#include "mapview/backup/roads/AvoidedRoadRestoreTest.h"
 #include "mapview/backup/navigation/CloudNavigationHistoryTest.h"
 #include "mapview/backup/cloud/CloudReconciliationTest.h"
 #include "mapview/editing/OsmEditingTest.h"
@@ -353,6 +354,9 @@ int main(int argc, char **argv)
              return std::make_unique<FavoriteAppearanceTest>();
          }},
         {"history-import-gui", []() -> std::unique_ptr<QObject> { return std::make_unique<HistoryImportTest>(); }},
+        {"avoided-road-restore-gui", []() -> std::unique_ptr<QObject> {
+             return std::make_unique<AvoidedRoadRestoreTest>();
+         }},
         {"profile-archive-gui", []() -> std::unique_ptr<QObject> {
              return std::make_unique<ProfileArchiveGuiTest>();
          }},

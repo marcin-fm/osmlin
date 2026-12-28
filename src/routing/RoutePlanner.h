@@ -1,8 +1,8 @@
+#pragma once
+
 #include "options/RoutingOptionStore.h"
 #include "options/AvoidedRoads.h"
 #include "options/RoutingProfileTransaction.h"
-#pragma once
-
 #include "NavigationZoom.h"
 #include "presentation/NavigationPresentation.h"
 #include "settings/UnitFormatter.h"
@@ -27,7 +27,6 @@
 
 class NavigationDisplayPreferences;
 class RecalculationPreferences;
-class ApplicationProfiles;
 struct NavigationLink;
 
 class RoutePlanner : public QObject
@@ -438,6 +437,7 @@ private:
     bool canEditRouteTargets() const;
     friend class RouteQuickActionTransaction;
     friend class MapViewTest;
+    friend class AvoidedRoadRestoreTest;
     friend class OnlineEngineTest;
     friend class PublicTransportTest;
     friend class TrackTargetTest;
