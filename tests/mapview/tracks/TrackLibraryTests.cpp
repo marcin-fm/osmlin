@@ -68,17 +68,22 @@ void MapViewTest::rendersRaisedTrackAndRestoresFlatLine()
     QTRY_VERIFY_WITH_TIMEOUT(redPixels() < flatRed + 1000, 10000);
 }
 
-void MapViewTest::elevationGradientPersistence()
+static QByteArray elevationGradientTrack()
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const QByteArray gpx = "<gpx version=\"1.1\"><trk><trkseg>"
+    return "<gpx version=\"1.1\"><trk><trkseg>"
         "<trkpt lat=\"56\" lon=\"24\"><ele>-10</ele></trkpt>"
         "<trkpt lat=\"56\" lon=\"24.001\"/>"
         "<trkpt lat=\"56\" lon=\"24.002\"><ele>15</ele></trkpt>"
         "<trkpt lat=\"56\" lon=\"24.003\"><ele>40</ele></trkpt>"
         "</trkseg><trkseg><trkpt lat=\"57\" lon=\"24\"/>"
         "<trkpt lat=\"57\" lon=\"24.001\"/></trkseg></trk></gpx>";
+}
+
+void MapViewTest::elevationGradientPersistence()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto gpx = elevationGradientTrack();
     QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("elevation.gpx"), gpx));
     Tracks tracks(directory.path());
     const int row = tracks.rowForFile("elevation.gpx");
@@ -95,6 +100,37 @@ void MapViewTest::elevationGradientPersistence()
     const auto restoredSegments = reopened.visibleSegments();
     QVERIFY(!restoredSegments.isEmpty());
     QCOMPARE(restoredSegments[0].colors, segments[0].colors);
+    QVERIFY(reopened.setBatchAppearance({"elevation.gpx"}, {{"coloring", "elevation"}}));
+    QFile file(directory.filePath("elevation.gpx"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), gpx);
+    const QByteArray flat = "<gpx version=\"1.1\"><trk><trkseg>"
+        "<trkpt lat=\"56\" lon=\"24\"><ele>100</ele></trkpt>"
+        "<trkpt lat=\"56\" lon=\"24.001\"><ele>125</ele></trkpt>"
+        "</trkseg></trk></gpx>";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("flat.gpx"), flat));
+    Tracks flatTracks(directory.path());
+    const int flatRow = flatTracks.rowForFile("flat.gpx");
+    QVERIFY(flatRow >= 0);
+    QVERIFY(flatTracks.setShown(flatRow, true));
+    QVERIFY(flatTracks.setGradientAppearance(flatRow, {}, {}, "elevation"));
+    bool foundFlat = false;
+    for (const auto &segment : flatTracks.visibleSegments()) {
+        if (segment.points.size() == 2 && !segment.elevations.isEmpty()
+            && segment.points.first().x() == 24 && segment.elevations.first() == 100) {
+            QVERIFY(!segment.colors.isEmpty());
+            QCOMPARE(segment.colors.last(), quint32(0xffd4ef32));
+            foundFlat = true;
+        }
+    }
+    QVERIFY(foundFlat);
+}
+
+void TrackLibraryChangeTest::persistsBatchPaletteWithoutChangingTracks()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto gpx = elevationGradientTrack();
     QVERIFY(QDir().mkpath(directory.filePath("palette-data/color-palette")));
     QVERIFY(QDir().mkpath(directory.filePath("palette-data/tracks")));
     QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("palette-data/color-palette/route_elevation_test.txt"),
@@ -129,30 +165,6 @@ void MapViewTest::elevationGradientPersistence()
     QCOMPARE(batchReopened.appearance(batchReopened.rowForFile("unselected.gpx")), untouched);
     QVERIFY(original.open(QIODevice::ReadOnly));
     QCOMPARE(original.readAll(), originalBytes);
-    QVERIFY(reopened.setBatchAppearance({"elevation.gpx"}, {{"coloring", "elevation"}}));
-    QFile file(directory.filePath("elevation.gpx"));
-    QVERIFY(file.open(QIODevice::ReadOnly));
-    QCOMPARE(file.readAll(), gpx);
-    const QByteArray flat = "<gpx version=\"1.1\"><trk><trkseg>"
-        "<trkpt lat=\"56\" lon=\"24\"><ele>100</ele></trkpt>"
-        "<trkpt lat=\"56\" lon=\"24.001\"><ele>125</ele></trkpt>"
-        "</trkseg></trk></gpx>";
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("flat.gpx"), flat));
-    Tracks flatTracks(directory.path());
-    const int flatRow = flatTracks.rowForFile("flat.gpx");
-    QVERIFY(flatRow >= 0);
-    QVERIFY(flatTracks.setShown(flatRow, true));
-    QVERIFY(flatTracks.setGradientAppearance(flatRow, {}, {}, "elevation"));
-    bool foundFlat = false;
-    for (const auto &segment : flatTracks.visibleSegments()) {
-        if (segment.points.size() == 2 && !segment.elevations.isEmpty()
-            && segment.points.first().x() == 24 && segment.elevations.first() == 100) {
-            QVERIFY(!segment.colors.isEmpty());
-            QCOMPARE(segment.colors.last(), quint32(0xffd4ef32));
-            foundFlat = true;
-        }
-    }
-    QVERIFY(foundFlat);
 }
 
 

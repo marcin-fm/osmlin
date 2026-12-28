@@ -11,6 +11,7 @@ private slots:
     void destroysNearestCityOwnerDuringNotification();
     void replacesNearestCityCollectionDuringClear();
     void staleTrackAppearanceDoesNotChangeNextTrack();
+    void persistsBatchPaletteWithoutChangingTracks();
     void trackIdentityFollowsMovesAndRejectsReplacements();
     void reportsRemovedFolderWhenSelectionSaveFails();
     void retainsFolderFailureAcrossErrorCallbacks();
