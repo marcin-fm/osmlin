@@ -13,6 +13,7 @@ private slots:
     void storesSearchHistory();
     void ranksAndFiltersCombinedHistory();
     void groupsFutureHistoryByStandaloneMonth();
+    void recordsAlternateNamesFromIndexedPoiSearch();
     void retainsRecordedPoiMetadataUntilMoved();
     void resolvesHistoryAddressTypes();
     void sortsHistoryByAnalyzedTrackStart();

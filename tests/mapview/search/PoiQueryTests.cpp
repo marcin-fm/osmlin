@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "SearchTestSupport.h"
+#include "history/SearchHistoryTest.h"
 #include "places/Favorites.h"
 #include "routing/RoutePoiCorridor.h"
 #include "routing/places/RoutePlaces.h"
@@ -25,62 +26,10 @@
 #include <algorithm>
 #include <memory>
 
-void MapViewTest::searchesNamedPointsOfInterest()
+void SearchHistoryTest::recordsAlternateNamesFromIndexedPoiSearch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    const auto file = searchMap(QStringLiteral("poi_biergarten"), directory);
-    QVERIFY(file.isLocalFile());
-
-    auto collection = std::make_shared<OsmAnd::ObfsCollection>();
-    collection->addFile(QFileInfo(file.toLocalFile()));
-    MapSearch search;
-    QCOMPARE(search.historyPoiCategory(QStringLiteral("sustenance"), QStringLiteral("parking")),
-             QStringLiteral("sustenance"));
-    QCOMPARE(search.historyPoiCategory(QStringLiteral("not_a_category"), QStringLiteral("sustenance")),
-             QStringLiteral("sustenance"));
-    QVERIFY(!search.historyPoiCategory({}, QStringLiteral("parking")).isEmpty());
-    QVERIFY(search.historyPoiCategory({}, QStringLiteral("not_a_known_poi_type")).isEmpty());
-    const auto parking = search.poiQuery(QStringLiteral("parking"));
-    QVERIFY(parking);
-    QVERIFY(std::any_of(parking->categories.cbegin(), parking->categories.cend(),
-                        [](const auto &types) { return types.contains(QStringLiteral("parking")); }));
-    search.setCenter(QPointF(13.73815, 51.04933));
-    search.setCollection(collection);
-    search.setQuery(QStringLiteral("unsupported previous query"));
-    search.setQuery(QStringLiteral("Biergarten"));
-    QTRY_VERIFY(!search.busy());
-    const auto role = search.roleNames().key("placeTitle");
-    QVERIFY(search.rowCount() > 0);
-    bool foundPoi = false;
-    for (int row = 0; row < search.rowCount(); ++row)
-        foundPoi |= search.data(search.index(row), role).toString().startsWith(QStringLiteral("Biergarten"))
-            && !search.data(search.index(row), search.roleNames().key("categorySuggestion")).toBool();
-    QVERIFY(foundPoi);
-    const auto accessibleBiergartens = MapSearch::readPluginFilters(QStringLiteral("search-test"),
-        QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("accessible-biergartens")},
-                               {QStringLiteral("name"), QStringLiteral("Accessible beer gardens")},
-                               {QStringLiteral("acceptedTypes"), QStringLiteral("{\"sustenance\":[\"biergarten\"]}")},
-                               {QStringLiteral("filterByName"), QStringLiteral("wheelchair:yes")}}});
-    QVERIFY(accessibleBiergartens && accessibleBiergartens->size() == 1);
-    QVERIFY(accessibleBiergartens->first().name.isEmpty());
-    MapSearch filteredSearch;
-    filteredSearch.setCenter(QPointF(13.73815, 51.04933));
-    filteredSearch.setCollection(collection);
-    filteredSearch.setPluginFilters(QStringLiteral("search-test"), *accessibleBiergartens);
-    filteredSearch.setCategory(accessibleBiergartens->firstKey());
-    QTRY_VERIFY(!filteredSearch.busy());
-    // The accessible Stausee result is 49 km from the fixture's search origin.
-    while (filteredSearch.searchRadius() < 60'000) {
-        QVERIFY(filteredSearch.canSearchMore());
-        filteredSearch.searchMore();
-        QTRY_VERIFY(!filteredSearch.busy());
-    }
-    QStringList accessibleNames;
-    for (int row = 0; row < filteredSearch.rowCount(); ++row)
-        accessibleNames.append(filteredSearch.data(filteredSearch.index(row), role).toString());
-    QVERIFY(accessibleNames.contains(QStringLiteral("Biergarten am Stausee")));
-    QVERIFY(!accessibleNames.contains(QStringLiteral("Biergarten Elbsegler")));
     // Eiffel's English name is in the OBF name index, not its French native
     // name. This exercises retrieval, rather than only ranking a found POI.
     const auto eiffel = searchMap(QStringLiteral("eiffel"), directory);
@@ -88,6 +37,7 @@ void MapViewTest::searchesNamedPointsOfInterest()
     auto paris = std::make_shared<OsmAnd::ObfsCollection>();
     paris->addFile(QFileInfo(eiffel.toLocalFile()));
     MapSearch multilingual;
+    const auto role = multilingual.roleNames().key("placeTitle");
     multilingual.setCenter(QPointF(2.2945, 48.8584));
     multilingual.setCollection(paris);
     multilingual.setQuery(QStringLiteral("Eiffel Tower"));
@@ -179,6 +129,64 @@ void MapViewTest::searchesNamedPointsOfInterest()
         const auto names = multilingual.osmPoi(row).value(QStringLiteral("names")).toMap();
         QVERIFY(names.value(QString()).toString() != QLatin1String("Tour Eiffel"));
     }
+}
+
+void MapViewTest::searchesNamedPointsOfInterest()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto file = searchMap(QStringLiteral("poi_biergarten"), directory);
+    QVERIFY(file.isLocalFile());
+
+    auto collection = std::make_shared<OsmAnd::ObfsCollection>();
+    collection->addFile(QFileInfo(file.toLocalFile()));
+    MapSearch search;
+    QCOMPARE(search.historyPoiCategory(QStringLiteral("sustenance"), QStringLiteral("parking")),
+             QStringLiteral("sustenance"));
+    QCOMPARE(search.historyPoiCategory(QStringLiteral("not_a_category"), QStringLiteral("sustenance")),
+             QStringLiteral("sustenance"));
+    QVERIFY(!search.historyPoiCategory({}, QStringLiteral("parking")).isEmpty());
+    QVERIFY(search.historyPoiCategory({}, QStringLiteral("not_a_known_poi_type")).isEmpty());
+    const auto parking = search.poiQuery(QStringLiteral("parking"));
+    QVERIFY(parking);
+    QVERIFY(std::any_of(parking->categories.cbegin(), parking->categories.cend(),
+                        [](const auto &types) { return types.contains(QStringLiteral("parking")); }));
+    search.setCenter(QPointF(13.73815, 51.04933));
+    search.setCollection(collection);
+    search.setQuery(QStringLiteral("unsupported previous query"));
+    search.setQuery(QStringLiteral("Biergarten"));
+    QTRY_VERIFY(!search.busy());
+    const auto role = search.roleNames().key("placeTitle");
+    QVERIFY(search.rowCount() > 0);
+    bool foundPoi = false;
+    for (int row = 0; row < search.rowCount(); ++row)
+        foundPoi |= search.data(search.index(row), role).toString().startsWith(QStringLiteral("Biergarten"))
+            && !search.data(search.index(row), search.roleNames().key("categorySuggestion")).toBool();
+    QVERIFY(foundPoi);
+    const auto accessibleBiergartens = MapSearch::readPluginFilters(QStringLiteral("search-test"),
+        QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("accessible-biergartens")},
+                               {QStringLiteral("name"), QStringLiteral("Accessible beer gardens")},
+                               {QStringLiteral("acceptedTypes"), QStringLiteral("{\"sustenance\":[\"biergarten\"]}")},
+                               {QStringLiteral("filterByName"), QStringLiteral("wheelchair:yes")}}});
+    QVERIFY(accessibleBiergartens && accessibleBiergartens->size() == 1);
+    QVERIFY(accessibleBiergartens->first().name.isEmpty());
+    MapSearch filteredSearch;
+    filteredSearch.setCenter(QPointF(13.73815, 51.04933));
+    filteredSearch.setCollection(collection);
+    filteredSearch.setPluginFilters(QStringLiteral("search-test"), *accessibleBiergartens);
+    filteredSearch.setCategory(accessibleBiergartens->firstKey());
+    QTRY_VERIFY(!filteredSearch.busy());
+    // The accessible Stausee result is 49 km from the fixture's search origin.
+    while (filteredSearch.searchRadius() < 60'000) {
+        QVERIFY(filteredSearch.canSearchMore());
+        filteredSearch.searchMore();
+        QTRY_VERIFY(!filteredSearch.busy());
+    }
+    QStringList accessibleNames;
+    for (int row = 0; row < filteredSearch.rowCount(); ++row)
+        accessibleNames.append(filteredSearch.data(filteredSearch.index(row), role).toString());
+    QVERIFY(accessibleNames.contains(QStringLiteral("Biergarten am Stausee")));
+    QVERIFY(!accessibleNames.contains(QStringLiteral("Biergarten Elbsegler")));
     QVERIFY(search.canSearchMore());
     const auto namedCount = search.rowCount();
     search.searchMore();
