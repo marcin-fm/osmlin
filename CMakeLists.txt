@@ -379,6 +379,7 @@ set(osmlin_shared_sources
     src/routing/presentation/RouteDuration.cpp
     src/routing/presentation/RouteDuration.h
     src/routing/presentation/RouteOverview.cpp
+    src/routing/presentation/RoutePlanOutput.cpp
     src/routing/presentation/RouteOverview.h
     src/routing/presentation/DirectionsPdfExport.cpp
     src/routing/presentation/DirectionsPdfExport.h

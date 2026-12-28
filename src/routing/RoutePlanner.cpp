@@ -12,12 +12,8 @@
 #include "presentation/RouteDuration.h"
 #include "presentation/RouteOverview.h"
 #include "presentation/NavigationPresentation.h"
-#include "presentation/DirectionsPdfExport.h"
 #include "provider/TrackReverseDestination.h"
 #include "calculation/SimulationSpeedPolicy.h"
-
-#include "tracks/Tracks.h"
-#include "tracks/analysis/TrackAnalysisService.h"
 
 #include <QDateTime>
 #include <QLocale>
@@ -93,13 +89,6 @@ RoutePlanner::~RoutePlanner()
     m_avoidedRoads.discardLookup();
     m_avoidedRoads.waitForFinished();
     m_calculationLifecycle.scheduler.waitForFinished();
-}
-
-QVariantMap RoutePlanner::elevationChart() const
-{
-    if (m_state != Ready || !m_result.m_route.error.isEmpty() || publicTransport())
-        return {};
-    return TrackAnalysisService::routeChart(m_result.m_route.gpx.get());
 }
 
 ApplicationProfiles *RoutePlanner::applicationProfiles() const
@@ -740,23 +729,6 @@ void RoutePlanner::setTrackRouteConnections(bool enabled)
     emit trackRouteConnectionsChanged();
     if (followingTrack())
         calculate();
-}
-
-bool RoutePlanner::canSaveTrack() const
-{
-    return m_state == Ready && bool(m_result.m_route.gpx);
-}
-
-bool RoutePlanner::saveTrack(Tracks *tracks, const QString &name, bool shown)
-{
-    return tracks && canSaveTrack() && tracks->saveRoute(*m_result.m_route.gpx, name, shown);
-}
-
-bool RoutePlanner::exportDirections(const QUrl &file) const
-{
-    const auto directions = steps();
-    return DirectionsPdfExport::save(file, directions, [this] { return publicTransport(); },
-                                   [this] { return summary(); });
 }
 
 QGeoPositionInfo RoutePlanner::estimateTunnelPosition(qint64 elapsedMs) const
