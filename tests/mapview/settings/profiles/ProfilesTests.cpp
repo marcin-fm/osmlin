@@ -189,6 +189,63 @@ void ProfilesTest::changesAccessibilitySpeechRateWithTouch()
 
 
 
+namespace {
+class NavigationMenuTouch
+{
+public:
+    explicit NavigationMenuTouch(QQuickWindow *window)
+        : window(window), menu(window->findChild<QObject *>(QStringLiteral("quickActionsMenu"))) {}
+
+    void tap(QQuickItem *target) const
+    {
+        QVERIFY(target && target->isVisible() && target->window());
+        auto *targetWindow = target->window();
+        const auto point = sceneCenter(target);
+        QTest::touchEvent(targetWindow, touch).press(0, point, targetWindow);
+        QTest::touchEvent(targetWindow, touch).release(0, point, targetWindow);
+    }
+
+    void runAction(const QString &id) const
+    {
+        QVERIFY(menu);
+        QTRY_VERIFY(menu && !menu->property("opened").toBool());
+        // Guidance and profile changes can move the map controls during polish.
+        QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
+        const auto button = [&] {
+            return sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
+        };
+        QTRY_VERIFY(button() && button()->isVisible() && button()->isEnabled()
+                    && window->contentItem()->contains(sceneCenter(button())));
+        tap(button());
+        if (QTest::currentTestFailed())
+            return;
+        QTRY_VERIFY(menu && menu->property("opened").toBool());
+        auto *content = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content);
+        const auto action = [&] { return sceneItem(content, QStringLiteral("quickActionRun-") + id); };
+        QTRY_VERIFY(action() && action()->isVisible());
+        auto *scrollView = sceneItem(window->contentItem(), QStringLiteral("quickActionsScroll"));
+        QVERIFY(scrollView);
+        auto *flickable = scrollView->property("contentItem").value<QQuickItem *>();
+        QVERIFY(flickable);
+        auto *scrollContent = flickable->property("contentItem").value<QQuickItem *>();
+        QVERIFY(scrollContent);
+        const auto origin = flickable->property("originY").toReal();
+        const auto overflow = qMax(0.0, flickable->property("contentHeight").toReal() - flickable->height());
+        const auto y = action()->mapToItem(scrollContent, QPointF(0, action()->height() / 2)).y();
+        QVERIFY(flickable->setProperty("contentY", qBound(origin, y - flickable->height() / 2, origin + overflow)));
+        QTRY_VERIFY(flickable->contains(flickable->mapFromScene(sceneCenter(action()))));
+        QVERIFY(window->contentItem()->contains(sceneCenter(action())));
+        tap(action());
+    }
+
+private:
+    QQuickWindow *window;
+    QPointer<QObject> menu;
+    QPointingDevice *touch = QTest::createTouchDevice();
+};
+}
+
 void ProfilesTest::pausesAndResumesNavigationWithTouch()
 {
     QTemporaryDir directory;
@@ -241,45 +298,7 @@ void ProfilesTest::pausesAndResumesNavigationWithTouch()
     const QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
     planner->beginTo({0.02, 0}, fix);
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
-    auto *touch = QTest::createTouchDevice();
-    const auto tap = [touch](QQuickItem *target) {
-        QVERIFY(target && target->isVisible() && target->window());
-        auto *targetWindow = target->window();
-        const auto point = sceneCenter(target);
-        QTest::touchEvent(targetWindow, touch).press(0, point, targetWindow);
-        QTest::touchEvent(targetWindow, touch).release(0, point, targetWindow);
-    };
-    auto *menu = window->findChild<QObject *>(QStringLiteral("quickActionsMenu"));
-    QVERIFY(menu);
-    const auto runAction = [&](const QString &id) {
-        QTRY_VERIFY(!menu->property("opened").toBool());
-        // Guidance and profile changes can move the map controls during polish.
-        QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
-        const auto button = [&] {
-            return sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
-        };
-        QTRY_VERIFY(button() && button()->isVisible() && button()->isEnabled()
-                    && window->contentItem()->contains(sceneCenter(button())));
-        tap(button());
-        QTRY_VERIFY(menu->property("opened").toBool());
-        auto *content = menu->property("contentItem").value<QQuickItem *>();
-        QVERIFY(content);
-        const auto action = [&] { return sceneItem(content, QStringLiteral("quickActionRun-") + id); };
-        QTRY_VERIFY(action() && action()->isVisible());
-        auto *scrollView = sceneItem(window->contentItem(), QStringLiteral("quickActionsScroll"));
-        QVERIFY(scrollView);
-        auto *flickable = scrollView->property("contentItem").value<QQuickItem *>();
-        QVERIFY(flickable);
-        auto *scrollContent = flickable->property("contentItem").value<QQuickItem *>();
-        QVERIFY(scrollContent);
-        const auto origin = flickable->property("originY").toReal();
-        const auto overflow = qMax(0.0, flickable->property("contentHeight").toReal() - flickable->height());
-        const auto y = action()->mapToItem(scrollContent, QPointF(0, action()->height() / 2)).y();
-        QVERIFY(flickable->setProperty("contentY", qBound(origin, y - flickable->height() / 2, origin + overflow)));
-        QTRY_VERIFY(flickable->contains(flickable->mapFromScene(sceneCenter(action()))));
-        QVERIFY(window->contentItem()->contains(sceneCenter(action())));
-        tap(action());
-    };
+    const NavigationMenuTouch menu(window);
     const auto simulationPath = directory.filePath(QStringLiteral("quick-simulation.gpx"));
     QFile simulation(simulationPath);
     QVERIFY(simulation.open(QIODevice::WriteOnly));
@@ -289,10 +308,14 @@ void ProfilesTest::pausesAndResumesNavigationWithTouch()
                                           {QStringLiteral("file"), simulationPath},
                                           {QStringLiteral("speedup"), 1.0},
                                           {QStringLiteral("cutoff"), 0}});
-    runAction(QStringLiteral("location.simulation"));
+    menu.runAction(QStringLiteral("location.simulation"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(map->gpxSimulationActive());
     saveScreenshot(window, QStringLiteral("phone-quick-gpx-simulation.png"));
-    runAction(QStringLiteral("location.simulation"));
+    menu.runAction(QStringLiteral("location.simulation"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(!map->gpxSimulationActive());
     QVERIFY(profiles.removeQuickAction(QStringLiteral("location.simulation")));
 
@@ -300,44 +323,62 @@ void ProfilesTest::pausesAndResumesNavigationWithTouch()
     map->showPlace({0.03, 0.01});
     QTRY_VERIFY(std::abs(map->center().x() - 0.03) < 0.001);
     const auto center = map->center();
-    runAction(QStringLiteral("nav.destination.replace"));
+    menu.runAction(QStringLiteral("nav.destination.replace"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(planner->nextTarget(), QGeoCoordinate(center.y(), center.x()));
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     planner->beginTo({0.02, 0}, fix);
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
 
     // A calculated route in planning mode can be started by Resume as on Android.
-    runAction(QStringLiteral("navigationPauseResume"));
+    menu.runAction(QStringLiteral("navigationPauseResume"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(planner->guiding());
     planner->updatePosition(fix);
     planner->setAutoZoomScale(RoutePlanner::ZoomFarthest);
-    runAction(QStringLiteral("nav.autozoom"));
+    menu.runAction(QStringLiteral("nav.autozoom"));
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(planner->autoZoomScale(), RoutePlanner::ZoomOff);
-    runAction(QStringLiteral("nav.autozoom"));
+    menu.runAction(QStringLiteral("nav.autozoom"));
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(planner->autoZoomScale(), RoutePlanner::ZoomFarthest);
     map->showPlace({0.04, 0});
     QTRY_VERIFY(std::abs(map->center().x() - 0.04) < 0.001);
     const auto guidanceCenter = map->center();
-    runAction(QStringLiteral("nav.destination.replace"));
+    menu.runAction(QStringLiteral("nav.destination.replace"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     QVERIFY(planner->guiding());
     QCOMPARE(planner->nextTarget(), QGeoCoordinate(guidanceCenter.y(), guidanceCenter.x()));
     map->showPlace({0.01, 0.01});
     QTRY_VERIFY(std::abs(map->center().x() - 0.01) < 0.001);
     const auto intermediate = map->center();
-    runAction(QStringLiteral("nav.intermediate.add"));
+    menu.runAction(QStringLiteral("nav.intermediate.add"));
+    if (QTest::currentTestFailed())
+        return;
     auto *confirmPoint = sceneItem(window->contentItem(), QStringLiteral("navigationPointConfirm"));
     QTRY_VERIFY(confirmPoint && confirmPoint->isVisible());
-    tap(confirmPoint);
+    menu.tap(confirmPoint);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     QVERIFY(planner->guiding());
     QCOMPARE(planner->nextTarget(), QGeoCoordinate(intermediate.y(), intermediate.x()));
-    runAction(QStringLiteral("nav.destination.remove"));
+    menu.runAction(QStringLiteral("nav.destination.remove"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     QVERIFY(planner->guiding());
     QCOMPARE(planner->nextTarget(), QGeoCoordinate(guidanceCenter.y(), guidanceCenter.x()));
     const auto points = planner->points();
-    runAction(QStringLiteral("navigationPauseResume"));
+    menu.runAction(QStringLiteral("navigationPauseResume"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(planner->guidancePaused());
     QVERIFY(!planner->guiding());
     QCOMPARE(planner->points(), points);
@@ -360,12 +401,16 @@ void ProfilesTest::pausesAndResumesNavigationWithTouch()
     profiles.setActive(RouteProvider::aircraftProfile);
     QTRY_VERIFY(profiles.quickActionsEnabled());
     QTRY_VERIFY(profiles.quickActions().contains(QStringLiteral("navigationPauseResume")));
-    runAction(QStringLiteral("navigationPauseResume"));
+    menu.runAction(QStringLiteral("navigationPauseResume"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(planner->guiding());
     QVERIFY(!planner->guidancePaused());
     QCOMPARE(planner->points(), points);
     profiles.setNavigationQuickActionConfirmStop(true);
-    runAction(QStringLiteral("navigationStartStop"));
+    menu.runAction(QStringLiteral("navigationStartStop"));
+    if (QTest::currentTestFailed())
+        return;
     auto *dialog = window->findChild<QObject *>(QStringLiteral("stopNavigationQuickAction"));
     QTRY_VERIFY(dialog && dialog->property("opened").toBool());
     QVERIFY(planner->guiding());
@@ -373,7 +418,9 @@ void ProfilesTest::pausesAndResumesNavigationWithTouch()
     QTRY_VERIFY(!dialog->property("opened").toBool());
     QVERIFY(planner->guiding());
     profiles.setNavigationQuickActionConfirmStop(false);
-    runAction(QStringLiteral("navigationStartStop"));
+    menu.runAction(QStringLiteral("navigationStartStop"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(planner->state(), RoutePlanner::Idle);
     QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
 
@@ -392,7 +439,9 @@ void ProfilesTest::pausesAndResumesNavigationWithTouch()
     QVERIFY(planner->quickActionPoint({0.01, 0}, 3));
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     QCOMPARE(planner->stops().size(), 1);
-    runAction(QStringLiteral("nav.destination.remove"));
+    menu.runAction(QStringLiteral("nav.destination.remove"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     QVERIFY(planner->stops().isEmpty());
     saveScreenshot(window, QStringLiteral("phone-follow-track-remove-next.png"));
