@@ -657,6 +657,29 @@ static void prepareSavedRoute(const std::shared_ptr<Document::Route> &gpxRoute,
     segment->points = gpxRoute->points;
 }
 
+static void verifyReverseBypassesOnlineProvider(const OfflineJourney &journey,
+                                                const RouteProvider::TrackSelection &reversedAttached,
+                                                const RouteProvider::Route &recalculated)
+{
+    const auto &fixture = journey.fixture;
+    const auto &start = journey.start;
+    const auto &middle = journey.middle;
+    const auto &end = journey.end;
+    // The ordinary equivalent must contact its own loopback provider.
+    const auto [normalOnline, controlConnections] = observeRouting([&](const auto &options) {
+        return RouteProvider::calculate({fixture}, end, start, QStringLiteral("car"), {middle}, options);
+    });
+    QCOMPARE(controlConnections, 1);
+    QVERIFY(!normalOnline.error.isEmpty());
+    const auto [recalculatedOffline, reverseConnections] = observeRouting([&](const auto &options) {
+        return RouteProvider::followTrack(reversedAttached, {fixture}, QStringLiteral("car"), {}, options);
+    });
+    QCOMPARE(reverseConnections, 0);
+    QVERIFY2(recalculatedOffline.error.isEmpty(), qPrintable(recalculatedOffline.error));
+    QCOMPARE(recalculatedOffline.points, recalculated.points);
+    QVERIFY(recalculatedOffline.stopIndices.isEmpty());
+}
+
 void TrackTargetTest::recalculatesReversedSavedRoute()
 {
     OfflineJourney journey;
@@ -678,19 +701,9 @@ void TrackTargetTest::recalculatesReversedSavedRoute()
     QVERIFY(recalculated.stopIndices.isEmpty());
     QVERIFY(QLineF(recalculated.points.first(), end).length() < 0.001);
     QVERIFY(QLineF(recalculated.points.last(), start).length() < 0.001);
-    // The ordinary equivalent must contact its own loopback provider.
-    const auto [normalOnline, controlConnections] = observeRouting([&](const auto &options) {
-        return RouteProvider::calculate({fixture}, end, start, QStringLiteral("car"), {middle}, options);
-    });
-    QCOMPARE(controlConnections, 1);
-    QVERIFY(!normalOnline.error.isEmpty());
-    const auto [recalculatedOffline, reverseConnections] = observeRouting([&](const auto &options) {
-        return RouteProvider::followTrack(reversedAttached, {fixture}, QStringLiteral("car"), {}, options);
-    });
-    QCOMPARE(reverseConnections, 0);
-    QVERIFY2(recalculatedOffline.error.isEmpty(), qPrintable(recalculatedOffline.error));
-    QCOMPARE(recalculatedOffline.points, recalculated.points);
-    QVERIFY(recalculatedOffline.stopIndices.isEmpty());
+    verifyReverseBypassesOnlineProvider(journey, reversedAttached, recalculated);
+    if (QTest::currentTestFailed())
+        return;
     const auto missingOffline = RouteProvider::followTrack(
         reversedAttached, {}, QStringLiteral("car"), {}, onlineOptions);
     QVERIFY(!missingOffline.error.isEmpty());
