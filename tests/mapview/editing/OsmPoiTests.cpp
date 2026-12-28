@@ -530,6 +530,47 @@ void OsmEditingTest::publishesOsmPoiDrafts()
 #endif
 }
 
+#ifdef OSMLIN_OSM_OAUTH
+struct BulkPoiDrafts
+{
+    BulkPoiDrafts(const QTemporaryDir &directory, PoiServer &server, OsmAccount &account)
+        : settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat),
+          notes(directory.filePath(QStringLiteral("notes.json")), settings),
+          pois(directory.filePath(QStringLiteral("poi.sqlite")), &account,
+               server.url(QStringLiteral("/api/0.6/"))),
+          bulk(notes, pois)
+    {}
+
+    QSettings settings;
+    OsmNotes notes;
+    OsmPoiEdits pois;
+    OsmBulkUpload bulk;
+};
+
+static void checkConcurrentDraftEdit(const QTemporaryDir &directory, PoiServer &server,
+                                     OsmAccount &account, BulkPoiDrafts &drafts)
+{
+    auto &pois = drafts.pois;
+    auto &bulk = drafts.bulk;
+    // Another process may edit the database without updating this object's cached draft.
+    QVERIFY(pois.save({{"location", QPointF(0, 0)}},
+                      {{"amenity", QStringLiteral("cafe")}, {"name", QStringLiteral("Original")}}));
+    const auto stale = pois.drafts().constLast().toMap();
+    const auto staleId = stale.value(QStringLiteral("id")).toString();
+    OsmPoiEdits other(directory.filePath(QStringLiteral("poi.sqlite")), &account,
+                      server.url(QStringLiteral("/api/0.6/")));
+    QVERIFY(other.save(stale, {{"amenity", QStringLiteral("cafe")}, {"name", QStringLiteral("Changed elsewhere")}}));
+    const QVariantMap staleItem{{QStringLiteral("kind"), QStringLiteral("poi")}, {QStringLiteral("id"), staleId}};
+    QVERIFY(bulk.start({staleItem}, QStringLiteral("Survey")));
+    QTRY_VERIFY(!bulk.running());
+    QCOMPARE(server.requests.size(), 12);
+    QCOMPARE(bulk.results().size(), 1);
+    QVERIFY(bulk.results().first().toMap().value(QStringLiteral("error")).toString().contains(QStringLiteral("changed")));
+    QCOMPARE(pois.draft(staleId).value(QStringLiteral("tags")).toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("Changed elsewhere"));
+}
+#endif
+
 void OsmEditingTest::publishesOsmBulkPoiDrafts()
 {
 #ifndef OSMLIN_OSM_OAUTH
@@ -541,11 +582,11 @@ void OsmEditingTest::publishesOsmBulkPoiDrafts()
     QVERIFY(server.listen(QHostAddress::LocalHost));
     auto account = server.makeAccount();
     server.signIn(account);
-    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings);
-    OsmPoiEdits pois(directory.filePath(QStringLiteral("poi.sqlite")), &account,
-                     server.url(QStringLiteral("/api/0.6/")));
-    OsmBulkUpload bulk(notes, pois);
+    if (QTest::currentTestFailed())
+        return;
+    BulkPoiDrafts drafts(directory, server, account);
+    auto &pois = drafts.pois;
+    auto &bulk = drafts.bulk;
     QVERIFY(pois.save({{"location", QPointF(0, 0)}},
                       {{"amenity", QStringLiteral("cafe")}, {"name", QStringLiteral("River Café")}}));
     const auto id = pois.drafts().constFirst().toMap().value(QStringLiteral("id")).toString();
@@ -606,22 +647,7 @@ void OsmEditingTest::publishesOsmBulkPoiDrafts()
     QVERIFY(server.requests.at(7).body.contains("Rejected POI"));
     QVERIFY(server.requests.at(10).body.contains("Accepted POI"));
 
-    // Another process may edit the database without updating this object's cached draft.
-    QVERIFY(pois.save({{"location", QPointF(0, 0)}},
-                      {{"amenity", QStringLiteral("cafe")}, {"name", QStringLiteral("Original")}}));
-    const auto stale = pois.drafts().constLast().toMap();
-    const auto staleId = stale.value(QStringLiteral("id")).toString();
-    OsmPoiEdits other(directory.filePath(QStringLiteral("poi.sqlite")), &account,
-                      server.url(QStringLiteral("/api/0.6/")));
-    QVERIFY(other.save(stale, {{"amenity", QStringLiteral("cafe")}, {"name", QStringLiteral("Changed elsewhere")}}));
-    const QVariantMap staleItem{{QStringLiteral("kind"), QStringLiteral("poi")}, {QStringLiteral("id"), staleId}};
-    QVERIFY(bulk.start({staleItem}, QStringLiteral("Survey")));
-    QTRY_VERIFY(!bulk.running());
-    QCOMPARE(server.requests.size(), 12);
-    QCOMPARE(bulk.results().size(), 1);
-    QVERIFY(bulk.results().first().toMap().value(QStringLiteral("error")).toString().contains(QStringLiteral("changed")));
-    QCOMPARE(pois.draft(staleId).value(QStringLiteral("tags")).toMap().value(QStringLiteral("name")).toString(),
-             QStringLiteral("Changed elsewhere"));
+    checkConcurrentDraftEdit(directory, server, account, drafts);
 #endif
 }
 
