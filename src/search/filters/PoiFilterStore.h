@@ -1,8 +1,8 @@
 #pragma once
 
-#include "search/MapSearch.h"
 #include "PoiFilterRules.h"
 
+#include <QMap>
 #include <QObject>
 
 class QSettings;
@@ -16,7 +16,7 @@ public:
     explicit PoiFilterStore(const PoiFilterRules &rules);
 
     void setSettings(QSettings &settings);
-    const QMap<QString, MapSearch::CustomFilter> &filters() const { return m_filters; }
+    const QMap<QString, PoiFilterDefinition> &filters() const { return m_filters; }
     const QStringList &recent() const { return m_recent; }
     quint64 recentRevision() const { return m_recentRevision; }
     void setLoadedRecent(const QStringList &recent);
@@ -38,7 +38,7 @@ private:
 
     const PoiFilterRules &m_rules;
     QSettings *m_settings = nullptr;
-    QMap<QString, MapSearch::CustomFilter> m_filters;
+    QMap<QString, PoiFilterDefinition> m_filters;
     QStringList m_recent;
     quint64 m_recentRevision = 0;
     QString m_error;

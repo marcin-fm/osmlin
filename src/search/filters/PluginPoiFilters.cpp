@@ -96,7 +96,7 @@ bool PluginPoiFilters::replace(const QString &owner, Filters filters, const QStr
     return active;
 }
 
-const PluginPoiFilter *PluginPoiFilters::find(const QString &key) const
+const PoiFilterDefinition *PluginPoiFilters::find(const QString &key) const
 {
     for (auto owner = m_owners.cbegin(); owner != m_owners.cend(); ++owner) {
         const auto filter = owner->constFind(key);

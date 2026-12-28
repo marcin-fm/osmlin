@@ -54,7 +54,7 @@ class MapSearch : public QAbstractListModel
 
 public:
     static QString structuredHouseIdentity(const QString &street, const QString &number, const QString &settlement);
-    using CustomFilter = PluginPoiFilter;
+    using CustomFilter = PoiFilterDefinition;
 
     static std::optional<QMap<QString, CustomFilter>> readPluginFilters(const QString &owner,
                                                                         const QJsonArray &items);

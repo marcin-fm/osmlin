@@ -8,18 +8,11 @@
 
 #include <optional>
 
-struct PluginPoiFilter {
-    QString title;
-    QString name;
-    PoiCategories categories;
-    PoiConditions conditions;
-};
-
 // Owns parsed plugin POI filters and their per-plugin replacement lifecycle.
 class PluginPoiFilters
 {
 public:
-    using Filters = QMap<QString, PluginPoiFilter>;
+    using Filters = QMap<QString, PoiFilterDefinition>;
 
     explicit PluginPoiFilters(const PoiFilterRules &rules,
                               const QHash<QString, QList<PoiCondition>> &conditions);
@@ -27,7 +20,7 @@ public:
     std::optional<Filters> read(const QString &owner, const QJsonArray &items) const;
     bool replace(const QString &owner, Filters filters, const QString &selectedKey);
     const QMap<QString, Filters> &owners() const { return m_owners; }
-    const PluginPoiFilter *find(const QString &key) const;
+    const PoiFilterDefinition *find(const QString &key) const;
 
 private:
     const PoiFilterRules &m_rules;

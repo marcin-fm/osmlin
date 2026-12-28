@@ -7,6 +7,13 @@
 
 using PoiCategories = QHash<QString, QStringList>;
 
+struct PoiFilterDefinition {
+    QString title;
+    QString name;
+    PoiCategories categories;
+    PoiConditions conditions;
+};
+
 // Search populates this catalogue; these rules do not load native resources.
 class PoiFilterRules {
 public:
