@@ -7,6 +7,7 @@ class TrackTargetTest : public QObject
     Q_OBJECT
 
 private slots:
+    void exportsLoopUntilDestinationChanges();
     void savedRouteGapThreshold_data();
     void savedRouteGapThreshold();
     void routesExplicitGpxStops();

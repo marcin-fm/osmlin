@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "TrackTargetTest.h"
 #include "routing/RouteProvider.h"
 
 #include <OsmAndCore/GpxDocument.h>
@@ -39,16 +40,85 @@ static void selectsGpxSegmentsAcrossTracks()
     QVERIFY(!RouteProvider::followTrack(selection, {}, QStringLiteral("car"), approach).error.isEmpty());
 }
 
+static void compareExport(const std::shared_ptr<OsmAnd::GpxDocument> &actual,
+                          const std::shared_ptr<OsmAnd::GpxDocument> &expected)
+{
+    QVERIFY(actual);
+    QVERIFY(expected);
+    QCOMPARE(actual->creator, expected->creator);
+    QCOMPARE(actual->points.size(), expected->points.size());
+    for (qsizetype i = 0; i < actual->points.size(); ++i) {
+        const auto &a = actual->points.at(i);
+        const auto &e = expected->points.at(i);
+        QVERIFY(a);
+        QVERIFY(e);
+        QCOMPARE(a->position.latitude, e->position.latitude);
+        QCOMPARE(a->position.longitude, e->position.longitude);
+        QCOMPARE(a->name, e->name);
+        QCOMPARE(a->description, e->description);
+    }
+    QCOMPARE(actual->tracks.size(), expected->tracks.size());
+    for (qsizetype i = 0; i < actual->tracks.size(); ++i) {
+        const auto &a = actual->tracks.at(i);
+        const auto &e = expected->tracks.at(i);
+        QCOMPARE(a->segments.size(), e->segments.size());
+        for (qsizetype j = 0; j < a->segments.size(); ++j) {
+            const auto &ap = a->segments.at(j)->points;
+            const auto &ep = e->segments.at(j)->points;
+            QCOMPARE(ap.size(), ep.size());
+            for (qsizetype k = 0; k < ap.size(); ++k) {
+                QCOMPARE(ap.at(k)->position.latitude, ep.at(k)->position.latitude);
+                QCOMPARE(ap.at(k)->position.longitude, ep.at(k)->position.longitude);
+                QCOMPARE(ap.at(k)->name, ep.at(k)->name);
+                QCOMPARE(ap.at(k)->description, ep.at(k)->description);
+            }
+        }
+    }
+}
+
+static void checkDefault(const RouteProvider::TrackSelection &selected, const QList<QUrl> &maps,
+                         const RouteProvider::TrackApproach &position, const QPointF &destination,
+                         bool requireExport = true)
+{
+    const auto expected = RouteProvider::followTrack(selected, maps, QStringLiteral("car"), position);
+    const auto actual = RouteProvider::followTrackWithTargets(
+        selected, maps, QStringLiteral("car"), position, {}, destination, {});
+    if (requireExport) {
+        QVERIFY2(expected.error.isEmpty(), qPrintable(expected.error));
+        QVERIFY(expected.gpx);
+    }
+    QCOMPARE(actual.error, expected.error);
+    QCOMPARE(actual.points, expected.points);
+    QCOMPARE(actual.stopIndices, expected.stopIndices);
+    if (expected.gpx)
+        compareExport(actual.gpx, expected.gpx);
+    else
+        QVERIFY(!actual.gpx);
+}
+
+struct ExportRoute {
+    const QPointF start{24.159547, 56.92607};
+    const QPointF end{24.169659, 56.923128};
+    const QUrl fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    QPointF middle;
+
+    void calculate()
+    {
+        const auto base = RouteProvider::calculate({fixture}, start, end, QStringLiteral("car"));
+        QVERIFY2(base.error.isEmpty(), qPrintable(base.error));
+        QVERIFY(base.points.size() > 2);
+        middle = base.points.at(base.points.size() / 2);
+    }
+};
+
 void MapViewTest::preservesGpxRouteExport()
 {
     selectsGpxSegmentsAcrossTracks();
-    const QPointF start(24.159547, 56.92607);
-    const QPointF end(24.169659, 56.923128);
-    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
-    const auto base = RouteProvider::calculate({fixture}, start, end, QStringLiteral("car"));
-    QVERIFY2(base.error.isEmpty(), qPrintable(base.error));
-    QVERIFY(base.points.size() > 2);
-    const auto middle = base.points.at(base.points.size() / 2);
+    ExportRoute routeData;
+    routeData.calculate();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &[start, end, fixture, middle] = routeData;
     const QPointF offRoute(middle.x(), middle.y() + 0.02);
     auto document = std::make_shared<OsmAnd::GpxDocument>();
     auto route = std::make_shared<OsmAnd::GpxDocument::Route>();
@@ -62,56 +132,6 @@ void MapViewTest::preservesGpxRouteExport()
     selection.connectRoutePointsStraight = true;
     RouteProvider::TrackApproach approach;
     approach.position = {{start.y(), start.x()}, QDateTime::currentDateTimeUtc()};
-    const auto compareExport = [](const auto &actual, const auto &expected) {
-        QVERIFY(actual);
-        QVERIFY(expected);
-        QCOMPARE(actual->creator, expected->creator);
-        QCOMPARE(actual->points.size(), expected->points.size());
-        for (qsizetype i = 0; i < actual->points.size(); ++i) {
-            const auto &a = actual->points.at(i);
-            const auto &e = expected->points.at(i);
-            QVERIFY(a);
-            QVERIFY(e);
-            QCOMPARE(a->position.latitude, e->position.latitude);
-            QCOMPARE(a->position.longitude, e->position.longitude);
-            QCOMPARE(a->name, e->name);
-            QCOMPARE(a->description, e->description);
-        }
-        QCOMPARE(actual->tracks.size(), expected->tracks.size());
-        for (qsizetype i = 0; i < actual->tracks.size(); ++i) {
-            const auto &a = actual->tracks.at(i);
-            const auto &e = expected->tracks.at(i);
-            QCOMPARE(a->segments.size(), e->segments.size());
-            for (qsizetype j = 0; j < a->segments.size(); ++j) {
-                const auto &ap = a->segments.at(j)->points;
-                const auto &ep = e->segments.at(j)->points;
-                QCOMPARE(ap.size(), ep.size());
-                for (qsizetype k = 0; k < ap.size(); ++k) {
-                    QCOMPARE(ap.at(k)->position.latitude, ep.at(k)->position.latitude);
-                    QCOMPARE(ap.at(k)->position.longitude, ep.at(k)->position.longitude);
-                    QCOMPARE(ap.at(k)->name, ep.at(k)->name);
-                    QCOMPARE(ap.at(k)->description, ep.at(k)->description);
-                }
-            }
-        }
-    };
-    const auto checkDefault = [&](const auto &selected, const auto &maps, const auto &position,
-                                  const QPointF &destination, bool requireExport = true) {
-        const auto expected = RouteProvider::followTrack(selected, maps, QStringLiteral("car"), position);
-        const auto actual = RouteProvider::followTrackWithTargets(
-            selected, maps, QStringLiteral("car"), position, {}, destination, {});
-        if (requireExport) {
-            QVERIFY2(expected.error.isEmpty(), qPrintable(expected.error));
-            QVERIFY(expected.gpx);
-        }
-        QCOMPARE(actual.error, expected.error);
-        QCOMPARE(actual.points, expected.points);
-        QCOMPARE(actual.stopIndices, expected.stopIndices);
-        if (expected.gpx)
-            compareExport(actual.gpx, expected.gpx);
-        else
-            QVERIFY(!actual.gpx);
-    };
     checkDefault(selection, QList<QUrl>{}, approach, end);
     auto roadSelection = selection;
     roadSelection.connectRoutePointsStraight = false;
@@ -140,6 +160,17 @@ void MapViewTest::preservesGpxRouteExport()
     QCOMPARE(duplicateStops.points, (QList<QPointF>{start, offRoute, end}));
     QCOMPARE(duplicateStops.stopIndices, (QList<qsizetype>{0, 0, 1, 1, 2}));
     QVERIFY(!duplicateStops.gpx);
+}
+
+void TrackTargetTest::exportsLoopUntilDestinationChanges()
+{
+    ExportRoute routeData;
+    routeData.calculate();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &[start, end, fixture, middle] = routeData;
+    RouteProvider::TrackApproach approach;
+    approach.position = {{start.y(), start.x()}, QDateTime::currentDateTimeUtc()};
     auto loopDocument = std::make_shared<OsmAnd::GpxDocument>();
     auto loopRoute = std::make_shared<OsmAnd::GpxDocument::Route>();
     for (const auto &coordinate : {start, middle, end, middle}) {
