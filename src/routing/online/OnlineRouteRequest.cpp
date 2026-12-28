@@ -26,6 +26,52 @@ OnlineRouteRequest::Response fail(const QString &message)
     return {{}, message};
 }
 
+OnlineRouteRequest::Response transfer(const QUrl &base, const QJsonArray &requestPoints,
+                                      const RouteProvider::Options &options)
+{
+    QNetworkAccessManager manager;
+    QNetworkRequest request(base);
+    request.setTransferTimeout(15000);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    QNetworkReply *reply;
+    if (options.onlineProvider == QLatin1String("ors")) {
+        request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+        if (!options.onlineApiKey.isEmpty())
+            request.setRawHeader("Authorization", options.onlineApiKey.toUtf8());
+        reply = manager.post(request, QJsonDocument(QJsonObject{{QStringLiteral("coordinates"), requestPoints}})
+                                           .toJson(QJsonDocument::Compact));
+    } else {
+        reply = manager.get(request);
+    }
+
+    QEventLoop loop;
+    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+    // The GUI thread may already be joining us. Abort in the reply's own thread.
+    QTimer cancellation;
+    if (options.progress) {
+        QObject::connect(&cancellation, &QTimer::timeout, &loop, [&] {
+            if (options.progress->cancelled)
+                reply->abort();
+        });
+        cancellation.start(20);
+    }
+    if (!reply->isFinished())
+        loop.exec();
+    cancellation.stop();
+    if (options.progress && options.progress->cancelled)
+        return {};
+    const auto payload = reply->readAll();
+    const auto networkError = reply->error();
+    const auto networkMessage = reply->errorString();
+    const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    delete reply;
+    if (networkError != QNetworkReply::NoError)
+        return fail(translated(QT_TRANSLATE_NOOP("RouteProvider", "Online routing failed: %1")).arg(networkMessage));
+    if (httpStatus < 200 || httpStatus >= 300)
+        return fail(translated(QT_TRANSLATE_NOOP("RouteProvider", "Online routing failed (HTTP %1).")).arg(httpStatus));
+    return {payload, {}};
+}
+
 } // namespace
 
 OnlineRouteRequest::Response OnlineRouteRequest::fetch(
@@ -91,45 +137,5 @@ OnlineRouteRequest::Response OnlineRouteRequest::fetch(
     if (!query.isEmpty())
         base.setQuery(query);
 
-    QNetworkAccessManager manager;
-    QNetworkRequest request(base);
-    request.setTransferTimeout(15000);
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    QNetworkReply *reply;
-    if (provider == QLatin1String("ors")) {
-        request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-        if (!options.onlineApiKey.isEmpty())
-            request.setRawHeader("Authorization", options.onlineApiKey.toUtf8());
-        reply = manager.post(request, QJsonDocument(QJsonObject{{QStringLiteral("coordinates"), requestPoints}})
-                                           .toJson(QJsonDocument::Compact));
-    } else {
-        reply = manager.get(request);
-    }
-
-    QEventLoop loop;
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    // The GUI thread may already be joining us. Abort in the reply's own thread.
-    QTimer cancellation;
-    if (options.progress) {
-        QObject::connect(&cancellation, &QTimer::timeout, &loop, [&] {
-            if (options.progress->cancelled)
-                reply->abort();
-        });
-        cancellation.start(20);
-    }
-    if (!reply->isFinished())
-        loop.exec();
-    cancellation.stop();
-    if (options.progress && options.progress->cancelled)
-        return {};
-    const auto payload = reply->readAll();
-    const auto networkError = reply->error();
-    const auto networkMessage = reply->errorString();
-    const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    delete reply;
-    if (networkError != QNetworkReply::NoError)
-        return fail(translated(QT_TRANSLATE_NOOP("RouteProvider", "Online routing failed: %1")).arg(networkMessage));
-    if (httpStatus < 200 || httpStatus >= 300)
-        return fail(translated(QT_TRANSLATE_NOOP("RouteProvider", "Online routing failed (HTTP %1).")).arg(httpStatus));
-    return {payload, {}};
+    return transfer(base, requestPoints, options);
 }
