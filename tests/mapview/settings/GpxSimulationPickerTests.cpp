@@ -25,6 +25,18 @@ bool touchTargetReady(QQuickWindow *window, QQuickItem *target)
         && QRectF(QPointF(), QSizeF(window->size())).contains(center);
 }
 
+bool waitForPickerFrame(QQuickWindow *window)
+{
+    // frameSwapped may originate on the render thread. Deliver on the test
+    // thread and discard any queued notifications before the flag expires.
+    bool presented = false;
+    QObject context;
+    QObject::connect(window, &QQuickWindow::frameSwapped, &context,
+                     [&presented] { presented = true; }, Qt::QueuedConnection);
+    window->update();
+    return QTest::qWaitFor([&presented] { return presented; });
+}
+
 struct SimulationPickerUi {
     QSettings settings;
     ApplicationProfiles profiles{settings};
@@ -63,12 +75,39 @@ struct SimulationPickerUi {
 
     void runSimulation()
     {
-        QPointer<QQuickItem> button = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
-        QTRY_VERIFY(touchTargetReady(window, button));
+        // Both maximization and closing the file dialog can leave a frame pending.
+        // Resolve the button again after the map window has presented its layout.
+        // Touch is directed to this window. After Cancel it must be exposed
+        // and unblocked, even if the compositor has not restored keyboard focus.
+        QTRY_VERIFY(window->isExposed() && !QGuiApplication::modalWindow());
+        const auto quickButton = [this] {
+            return sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
+        };
+        QTRY_VERIFY(touchTargetReady(window, quickButton()));
+        QVERIFY(waitForPickerFrame(window));
+        QPointer<QQuickItem> button = quickButton();
+        QVERIFY(touchTargetReady(window, button));
+        const auto bounds = button->mapRectToScene(button->boundingRect());
+        QVERIFY(waitForPickerFrame(window));
+        QVERIFY(button && button == quickButton());
+        QVERIFY(touchTargetReady(window, button));
+        QCOMPARE(button->mapRectToScene(button->boundingRect()), bounds);
+        QVERIFY(window->isExposed() && !QGuiApplication::modalWindow());
         QSignalSpy buttonClicked(button, SIGNAL(clicked()));
         QVERIFY(buttonClicked.isValid());
-        tap(button);
-        if (QTest::currentTestFailed()) return;
+        const auto center = sceneCenter(button);
+        const auto trace = [&](const char *phase) {
+            auto *current = quickButton();
+            qInfo() << "GPX simulation quick action" << phase << button.data() << current
+                    << center << (current ? current->mapRectToScene(current->boundingRect()) : QRectF())
+                    << window->size() << window->isActive() << window->isExposed()
+                    << (QGuiApplication::modalWindow() != nullptr);
+        };
+        trace("before press");
+        QTest::touchEvent(window, touch).press(0, center, window);
+        trace("after press");
+        QTest::touchEvent(window, touch).release(0, center, window);
+        trace("after release");
         QTRY_COMPARE(buttonClicked.size(), 1);
 
         QPointer<QObject> menu = window->findChild<QObject *>(QStringLiteral("quickActionsMenu"));
@@ -106,9 +145,7 @@ struct SimulationPickerUi {
         QPointer<QQuickItem> chooseTrack = sceneItem(page, QStringLiteral("quickActionSimulationChooseTrack"));
         QVERIFY(chooseTrack);
         revealControl(chooseTrack);
-        QSignalSpy frame(window, &QQuickWindow::frameSwapped);
-        window->update();
-        QTRY_VERIFY(!frame.isEmpty());
+        QVERIFY(waitForPickerFrame(window));
         QVERIFY(page && scroll);
         QTRY_VERIFY(touchTargetReady(window, chooseTrack));
         QSignalSpy clicked(chooseTrack, SIGNAL(clicked()));
@@ -198,6 +235,7 @@ void MapActionTest::opensAndAcceptsGpxSimulationPickerFromQuickAction()
     QVERIFY(cancel);
     QTest::mouseClick(dialog, Qt::LeftButton, Qt::NoModifier, sceneCenter(cancel));
     QTRY_VERIFY(!picker->property("visible").toBool());
+    QTRY_VERIFY(!dialog || !dialog->isVisible());
     QVERIFY(!ui.map->gpxSimulationActive());
     ui.runSimulation();
     if (QTest::currentTestFailed()) return;
