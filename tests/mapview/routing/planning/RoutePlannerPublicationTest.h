@@ -9,6 +9,7 @@ class RoutePlannerPublicationTest : public QObject
 private slots:
     void settingsReplacedDuringSelection();
     void beginToConfirmsProfile();
+    void selectsCoincidentStopAndDestination();
     void choiceConfirmsProfile();
     void rejectsQuickActionDuringChoice();
     void nestedChoiceDuringQuickAction();

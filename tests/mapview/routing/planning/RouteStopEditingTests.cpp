@@ -55,6 +55,24 @@ void MapViewTest::editsRouteStopDraft()
     QCOMPARE(draft.points().first(), start);
     QCOMPARE(draft.points().last(), final);
 
+    draft.beginStopEdit();
+    draft.removeStop(0);
+    QVERIFY(draft.quickActionPoint(QPointF(6, 0), 0));
+    QVERIFY(!draft.applyStopEdit());
+    QCOMPARE(draft.stops(), (QList<QPointF>{last, late, destination}));
+    draft.cancelStopEdit();
+    QTRY_COMPARE(draft.state(), RoutePlanner::Ready);
+    draft.beginStopEdit();
+    draft.removeStop(0);
+    QVERIFY(draft.quickActionPoint(QPointF(7, 0), 1));
+    QVERIFY(!draft.applyStopEdit());
+    draft.cancelStopEdit();
+    QCOMPARE(draft.stops(), (QList<QPointF>{last, late, destination}));
+}
+
+void RoutePlannerPublicationTest::selectsCoincidentStopAndDestination()
+{
+    const QPointF start(0, 0), destination(2, 0), last(4, 0);
     // A replacement destination can coincide with a newly added stop.
     // Their independently selected address metadata must remain distinct.
     RoutePlanner coincident;
@@ -69,20 +87,6 @@ void MapViewTest::editsRouteStopDraft()
     QCOMPARE(coincidentTargets.size(), 2);
     QCOMPARE(coincidentTargets.at(0), (QList<QVariant>{last, QStringLiteral("Coordinate destination"), false}));
     QCOMPARE(coincidentTargets.at(1), (QList<QVariant>{last, QStringLiteral("Address stop"), true}));
-
-    draft.beginStopEdit();
-    draft.removeStop(0);
-    QVERIFY(draft.quickActionPoint(QPointF(6, 0), 0));
-    QVERIFY(!draft.applyStopEdit());
-    QCOMPARE(draft.stops(), (QList<QPointF>{last, late, destination}));
-    draft.cancelStopEdit();
-    QTRY_COMPARE(draft.state(), RoutePlanner::Ready);
-    draft.beginStopEdit();
-    draft.removeStop(0);
-    QVERIFY(draft.quickActionPoint(QPointF(7, 0), 1));
-    QVERIFY(!draft.applyStopEdit());
-    draft.cancelStopEdit();
-    QCOMPARE(draft.stops(), (QList<QPointF>{last, late, destination}));
 }
 
 void RoutePlannerPublicationTest::routePlannerSelectionPublicationClear()
