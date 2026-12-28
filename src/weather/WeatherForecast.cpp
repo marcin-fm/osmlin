@@ -78,103 +78,8 @@ WeatherForecast::WeatherForecast(QSettings &settings, const QString &downloadDir
     const auto currentEntry = m_installedRegions.value(legacyRegion).toMap();
     if (!legacyRegion.isEmpty() && !currentEntry.isEmpty())
         path = currentEntry.value(QStringLiteral("path")).toString();
-    connect(&m_import, &QFutureWatcher<Forecast>::finished, this, [this] {
-        QPointer<WeatherForecast> guard(this);
-        auto forecast = m_import.result();
-        const auto oldPath = m_settings.value(QStringLiteral("weather/file")).toString();
-        const auto oldRegion = m_regionId;
-        const auto clock = m_clock;
-        const auto time = m_download ? (*clock)()
-                                     : m_settings.value(QStringLiteral("weather/time")).toLongLong();
-        if (!guard)
-            return;
-        auto entry = m_installedRegions.value(m_requestedRegion).toMap();
-        const auto replacedPath = entry.value(QStringLiteral("path")).toString();
-        // Different models and geographic coverage must never be mixed.
-        if (m_download && forecast.resources && !replacedPath.isEmpty()) {
-            const auto candidatePath = forecast.path;
-            const bool compatible = entry.value(QStringLiteral("ecmwf")).toBool() == forecast.ecmwf
-                && entry.value(QStringLiteral("bounds")).toList() == m_requestedBounds;
-            const bool incomplete = forecast.times.size() < forecast.requestedTimes;
-            if ((!compatible && incomplete)
-                || (compatible && !WeatherForecastStorage::retainFutureFrames(
-                    candidatePath, replacedPath, forecast.ecmwf, time))) {
-                removeManagedFile(candidatePath);
-                forecast = {};
-            } else if (compatible) {
-                const int requested = forecast.requestedTimes;
-                forecast = WeatherForecastStorage::load(candidatePath, forecast.ecmwf);
-                forecast.requestedTimes = requested;
-                if (!forecast.resources)
-                    removeManagedFile(candidatePath);
-            }
-        }
-        if (m_download && m_download->load()) {
-            removeManagedFile(forecast.path);
-        } else if (!forecast.resources && m_download) {
-            setError(tr("No forecast was saved for this area. Check your connection or try the other forecast model."));
-        } else if (!forecast.resources) {
-            setError(tr("This file has no readable weather tiles for the selected forecast model."));
-        } else {
-            if (m_download && !m_requestedRegion.isEmpty()) {
-                entry.insert(QStringLiteral("path"), forecast.path);
-                if (!m_requestedTitle.isEmpty())
-                    entry.insert(QStringLiteral("title"), m_requestedTitle);
-                entry.insert(QStringLiteral("bounds"), m_requestedBounds);
-                entry.insert(QStringLiteral("ecmwf"), forecast.ecmwf);
-                entry.insert(QStringLiteral("requestedTimes"), forecast.requestedTimes);
-                entry.insert(QStringLiteral("lastRefresh"), time);
-                m_installedRegions.insert(m_requestedRegion, entry);
-                m_retryRefreshAfter.remove(m_requestedRegion);
-            }
-            const auto newPath = forecast.path;
-            if (!m_backgroundRefresh) {
-                stopPlayback();
-                m_forecast = std::move(forecast);
-                applyUnits();
-                m_selectedTime = qMax(0, m_forecast.times.indexOf(time));
-                if (m_download) {
-                    const auto next = std::lower_bound(m_forecast.times.cbegin(), m_forecast.times.cend(), time);
-                    m_selectedTime = qMin(next - m_forecast.times.cbegin(), m_forecast.times.size() - 1);
-                    m_settings.setValue(QStringLiteral("weather/time"), m_forecast.times.at(m_selectedTime));
-                }
-                m_regionId = m_requestedRegion;
-                m_settings.setValue(QStringLiteral("weather/currentRegion"), m_regionId);
-                m_settings.setValue(QStringLiteral("weather/currentBounds"), entry.value(QStringLiteral("bounds")));
-                m_settings.setValue(QStringLiteral("weather/lastRefresh"), entry.value(QStringLiteral("lastRefresh")));
-                if (!m_settings.contains(bandKey()))
-                    setBand(Temperature);
-                m_settings.setValue(QStringLiteral("weather/file"), m_forecast.path);
-                m_settings.setValue(QStringLiteral("weather/ecmwf"), m_forecast.ecmwf);
-                m_settings.setValue(QStringLiteral("weather/requestedTimes"), m_forecast.requestedTimes);
-            }
-            m_settings.setValue(QStringLiteral("weatherRegions/installed"), m_installedRegions);
-            m_settings.sync();
-            if (m_settings.status() != QSettings::NoError)
-                setError(tr("The forecast is available now, but the settings could not be saved."));
-            else {
-                if (!m_backgroundRefresh && oldRegion.isEmpty() && oldPath != newPath)
-                    removeManagedFile(oldPath);
-                if (m_download && replacedPath != newPath)
-                    removeManagedFile(replacedPath);
-            }
-            if (!m_backgroundRefresh) {
-                emit forecastChanged();
-                emit selectionChanged();
-                emit updatesChanged();
-            } else {
-                emit forecastChanged();
-            }
-        }
-        m_download.reset();
-        m_requestedRegion.clear();
-        m_requestedTitle.clear();
-        m_requestedBounds.clear();
-        m_backgroundRefresh = false;
-        m_busy = false;
-        emit busyChanged();
-        QTimer::singleShot(0, this, &WeatherForecast::refreshRegionIfDue);
-    });
+    connect(&m_import, &QFutureWatcher<Forecast>::finished, this, &WeatherForecast::finishImport);
+
     if (path.isEmpty()
         || !startImport(QUrl::fromLocalFile(path),
                         currentEntry.value(QStringLiteral("ecmwf"), settings.value(QStringLiteral("weather/ecmwf"))).toBool(),
@@ -182,6 +87,111 @@ WeatherForecast::WeatherForecast(QSettings &settings, const QString &downloadDir
                         legacyRegion)) {
         QTimer::singleShot(0, this, &WeatherForecast::refreshRegionIfDue);
     }
+}
+
+void WeatherForecast::mergeDownloadedFrames(Forecast &forecast, const QVariantMap &entry,
+                                            const QString &replacedPath, qint64 time)
+{
+    // Different models and geographic coverage must never be mixed.
+    if (m_download && forecast.resources && !replacedPath.isEmpty()) {
+        const auto candidatePath = forecast.path;
+        const bool compatible = entry.value(QStringLiteral("ecmwf")).toBool() == forecast.ecmwf
+            && entry.value(QStringLiteral("bounds")).toList() == m_requestedBounds;
+        const bool incomplete = forecast.times.size() < forecast.requestedTimes;
+        if ((!compatible && incomplete)
+            || (compatible && !WeatherForecastStorage::retainFutureFrames(
+                candidatePath, replacedPath, forecast.ecmwf, time))) {
+            removeManagedFile(candidatePath);
+            forecast = {};
+        } else if (compatible) {
+            const int requested = forecast.requestedTimes;
+            forecast = WeatherForecastStorage::load(candidatePath, forecast.ecmwf);
+            forecast.requestedTimes = requested;
+            if (!forecast.resources)
+                removeManagedFile(candidatePath);
+        }
+    }
+}
+
+void WeatherForecast::finishImport()
+{
+    QPointer<WeatherForecast> guard(this);
+    auto forecast = m_import.result();
+    const auto oldPath = m_settings.value(QStringLiteral("weather/file")).toString();
+    const auto oldRegion = m_regionId;
+    const auto clock = m_clock;
+    const auto time = m_download ? (*clock)()
+                                 : m_settings.value(QStringLiteral("weather/time")).toLongLong();
+    if (!guard)
+        return;
+    auto entry = m_installedRegions.value(m_requestedRegion).toMap();
+    const auto replacedPath = entry.value(QStringLiteral("path")).toString();
+    mergeDownloadedFrames(forecast, entry, replacedPath, time);
+    if (m_download && m_download->load()) {
+        removeManagedFile(forecast.path);
+    } else if (!forecast.resources && m_download) {
+        setError(tr("No forecast was saved for this area. Check your connection or try the other forecast model."));
+    } else if (!forecast.resources) {
+        setError(tr("This file has no readable weather tiles for the selected forecast model."));
+    } else {
+        if (m_download && !m_requestedRegion.isEmpty()) {
+            entry.insert(QStringLiteral("path"), forecast.path);
+            if (!m_requestedTitle.isEmpty())
+                entry.insert(QStringLiteral("title"), m_requestedTitle);
+            entry.insert(QStringLiteral("bounds"), m_requestedBounds);
+            entry.insert(QStringLiteral("ecmwf"), forecast.ecmwf);
+            entry.insert(QStringLiteral("requestedTimes"), forecast.requestedTimes);
+            entry.insert(QStringLiteral("lastRefresh"), time);
+            m_installedRegions.insert(m_requestedRegion, entry);
+            m_retryRefreshAfter.remove(m_requestedRegion);
+        }
+        const auto newPath = forecast.path;
+        if (!m_backgroundRefresh) {
+            stopPlayback();
+            m_forecast = std::move(forecast);
+            applyUnits();
+            m_selectedTime = qMax(0, m_forecast.times.indexOf(time));
+            if (m_download) {
+                const auto next = std::lower_bound(m_forecast.times.cbegin(), m_forecast.times.cend(), time);
+                m_selectedTime = qMin(next - m_forecast.times.cbegin(), m_forecast.times.size() - 1);
+                m_settings.setValue(QStringLiteral("weather/time"), m_forecast.times.at(m_selectedTime));
+            }
+            m_regionId = m_requestedRegion;
+            m_settings.setValue(QStringLiteral("weather/currentRegion"), m_regionId);
+            m_settings.setValue(QStringLiteral("weather/currentBounds"), entry.value(QStringLiteral("bounds")));
+            m_settings.setValue(QStringLiteral("weather/lastRefresh"), entry.value(QStringLiteral("lastRefresh")));
+            if (!m_settings.contains(bandKey()))
+                setBand(Temperature);
+            m_settings.setValue(QStringLiteral("weather/file"), m_forecast.path);
+            m_settings.setValue(QStringLiteral("weather/ecmwf"), m_forecast.ecmwf);
+            m_settings.setValue(QStringLiteral("weather/requestedTimes"), m_forecast.requestedTimes);
+        }
+        m_settings.setValue(QStringLiteral("weatherRegions/installed"), m_installedRegions);
+        m_settings.sync();
+        if (m_settings.status() != QSettings::NoError)
+            setError(tr("The forecast is available now, but the settings could not be saved."));
+        else {
+            if (!m_backgroundRefresh && oldRegion.isEmpty() && oldPath != newPath)
+                removeManagedFile(oldPath);
+            if (m_download && replacedPath != newPath)
+                removeManagedFile(replacedPath);
+        }
+        if (!m_backgroundRefresh) {
+            emit forecastChanged();
+            emit selectionChanged();
+            emit updatesChanged();
+        } else {
+            emit forecastChanged();
+        }
+    }
+    m_download.reset();
+    m_requestedRegion.clear();
+    m_requestedTitle.clear();
+    m_requestedBounds.clear();
+    m_backgroundRefresh = false;
+    m_busy = false;
+    emit busyChanged();
+    QTimer::singleShot(0, this, &WeatherForecast::refreshRegionIfDue);
 }
 
 WeatherForecast::~WeatherForecast()

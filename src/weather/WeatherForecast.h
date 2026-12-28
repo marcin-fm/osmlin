@@ -157,6 +157,9 @@ private:
                        std::optional<AutomaticRefresh> automaticRefresh = std::nullopt);
     bool automaticRefreshEligible(const QString &region, const AutomaticRefresh &refresh) const;
     bool startImport(const QUrl &file, bool ecmwf, int requestedTimes, const QString &region = {});
+    void finishImport();
+    void mergeDownloadedFrames(Forecast &forecast, const QVariantMap &entry,
+                               const QString &replacedPath, qint64 time);
     void removeManagedFile(const QString &path) const;
     void applyUnits();
     void applyOpacity();
