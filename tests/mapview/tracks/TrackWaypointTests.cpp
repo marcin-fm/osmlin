@@ -756,6 +756,71 @@ void MapViewTest::addsTrackWaypointWithTouch()
     QVERIFY(QLineF(location, stored).length() < 1e-7);
 }
 
+static void checkSavedPinActions(QQuickWindow *window, QPointingDevice *touch, QQuickItem *panel)
+{
+    QTRY_VERIFY(panel && panel->isVisible());
+    QCOMPARE(sceneItem(panel, QStringLiteral("placeName"))->property("text").toString(),
+             QStringLiteral("Bridge"));
+    QCOMPARE(panel->property("waypointFile").toString(), trackName);
+    QCOMPARE(panel->property("trackWaypoint").toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("Bridge"));
+    openPlaceActions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
+    auto *edit = sceneItem(window->contentItem(), QStringLiteral("saveWaypointAtPlace"));
+    QVERIFY(edit && edit->isVisible() && edit->isEnabled());
+    QCOMPARE(edit->property("text").toString(), QStringLiteral("Edit waypoint"));
+    QVERIFY(QMetaObject::invokeMethod(panel, "dismiss"));
+}
+
+template<typename Tap>
+static void editDraftPin(QQuickWindow *window, QPointingDevice *touch, QQuickItem *panel,
+                         TrackRecorder &recorder, const Tap &tap)
+{
+    QTRY_VERIFY(panel->isVisible());
+    openPlaceActions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
+    auto *edit = sceneItem(window->contentItem(), QStringLiteral("saveWaypointAtPlace"));
+    QVERIFY(edit && edit->isVisible() && edit->isEnabled());
+    window->grabWindow();
+    edit = sceneItem(window->contentItem(), QStringLiteral("saveWaypointAtPlace"));
+    QVERIFY(edit && edit->isVisible() && edit->isEnabled());
+    tap(sceneCenter(edit));
+    auto *name = sceneItem(window->contentItem(), QStringLiteral("trackWaypointName"));
+    QTRY_VERIFY(name && name->isVisible());
+    QCOMPARE(name->property("text").toString(), QStringLiteral("Draft bridge"));
+    saveScreenshot(window, QStringLiteral("phone-edit-waypoint-pin.png"));
+    tap(sceneCenter(name));
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    for (const char key : QByteArray("edited bridge"))
+        QTest::keyClick(window, key);
+    auto *category = sceneItem(window->contentItem(), QStringLiteral("trackWaypointCategory"));
+    QVERIFY(category && category->isVisible());
+    revealControl(category);
+    tap(sceneCenter(category));
+    for (const char key : QByteArray("hike"))
+        QTest::keyClick(window, key);
+    auto *save = sceneItem(window->contentItem(), QStringLiteral("saveTrackWaypoint"));
+    QVERIFY(save && save->isVisible());
+    auto *color = sceneItem(window->contentItem(), QStringLiteral("trackWaypointColor"));
+    QVERIFY(color);
+    QVERIFY(color->setProperty("text", QStringLiteral("invalid-color")));
+    tap(sceneCenter(save));
+    auto *error = sceneItem(window->contentItem(), QStringLiteral("trackWaypointError"));
+    QTRY_VERIFY(error && error->isVisible());
+    QVERIFY(panel->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), recorder.error());
+    QVERIFY(color->setProperty("text", QString()));
+    tap(sceneCenter(save));
+    QTRY_COMPARE(recorder.waypoints().first().toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("edited bridge"));
+    QTRY_VERIFY(!panel->isVisible());
+}
+
 void MapViewTest::selectsTrackWaypointPinsWithTouch()
 {
     QTemporaryDir directory;
@@ -796,20 +861,9 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
     QCOMPARE(selected.first().at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("Bridge"));
 
     auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
-    QTRY_VERIFY(panel && panel->isVisible());
-    QCOMPARE(sceneItem(panel, QStringLiteral("placeName"))->property("text").toString(),
-             QStringLiteral("Bridge"));
-    QCOMPARE(panel->property("waypointFile").toString(), trackName);
-    QCOMPARE(panel->property("trackWaypoint").toMap().value(QStringLiteral("name")).toString(),
-             QStringLiteral("Bridge"));
-    openPlaceActions(window, touch);
+    checkSavedPinActions(window, touch, panel);
     if (QTest::currentTestFailed())
         return;
-    auto *edit = sceneItem(window->contentItem(), QStringLiteral("saveWaypointAtPlace"));
-    QVERIFY(edit && edit->isVisible() && edit->isEnabled());
-    QCOMPARE(edit->property("text").toString(), QStringLiteral("Edit waypoint"));
-    QVERIFY(QMetaObject::invokeMethod(panel, "dismiss"));
-
     QVERIFY(tracks.setShown(tracks.rowForFile(trackName), false));
     QVERIFY(tracks.visibleWaypointPins().isEmpty());
     recorder.start();
@@ -820,48 +874,7 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
     QVERIFY(selected.last().at(0).toString().isEmpty());
     QCOMPARE(selected.last().at(1).toMap().value(QStringLiteral("name")).toString(),
              QStringLiteral("Draft bridge"));
-    QTRY_VERIFY(panel->isVisible());
-    openPlaceActions(window, touch);
-    if (QTest::currentTestFailed())
-        return;
-    edit = sceneItem(window->contentItem(), QStringLiteral("saveWaypointAtPlace"));
-    QVERIFY(edit && edit->isVisible() && edit->isEnabled());
-    window->grabWindow();
-    edit = sceneItem(window->contentItem(), QStringLiteral("saveWaypointAtPlace"));
-    QVERIFY(edit && edit->isVisible() && edit->isEnabled());
-    tap(sceneCenter(edit));
-    auto *name = sceneItem(window->contentItem(), QStringLiteral("trackWaypointName"));
-    QTRY_VERIFY(name && name->isVisible());
-    QCOMPARE(name->property("text").toString(), QStringLiteral("Draft bridge"));
-    saveScreenshot(window, QStringLiteral("phone-edit-waypoint-pin.png"));
-    tap(sceneCenter(name));
-    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
-    for (const char key : QByteArray("edited bridge"))
-        QTest::keyClick(window, key);
-    auto *category = sceneItem(window->contentItem(), QStringLiteral("trackWaypointCategory"));
-    QVERIFY(category && category->isVisible());
-    revealControl(category);
-    tap(sceneCenter(category));
-    for (const char key : QByteArray("hike"))
-        QTest::keyClick(window, key);
-    auto *save = sceneItem(window->contentItem(), QStringLiteral("saveTrackWaypoint"));
-    QVERIFY(save && save->isVisible());
-    auto *color = sceneItem(window->contentItem(), QStringLiteral("trackWaypointColor"));
-    QVERIFY(color);
-    QVERIFY(color->setProperty("text", QStringLiteral("invalid-color")));
-    tap(sceneCenter(save));
-    auto *error = sceneItem(window->contentItem(), QStringLiteral("trackWaypointError"));
-    QTRY_VERIFY(error && error->isVisible());
-    QVERIFY(panel->isVisible());
-    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
-    QVERIFY(accessibleError);
-    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
-    QCOMPARE(accessibleError->text(QAccessible::Name), recorder.error());
-    QVERIFY(color->setProperty("text", QString()));
-    tap(sceneCenter(save));
-    QTRY_COMPARE(recorder.waypoints().first().toMap().value(QStringLiteral("name")).toString(),
-                 QStringLiteral("edited bridge"));
-    QTRY_VERIFY(!panel->isVisible());
+    editDraftPin(window, touch, panel, recorder, tap);
 }
 
 void MapViewTest::hidesAndRestoresTrackWaypointInRenderedFrame()
