@@ -337,6 +337,26 @@ void MapViewTest::exportsFavoritesFromPhone()
     QCOMPARE(document->points.first()->name, QStringLiteral("River walk"));
 }
 
+static void seedLinkedFavorites(Favorites &favorites, MapMarkers &markers,
+                                const QString &group, const QString &personal)
+{
+    QVERIFY(favorites.add(QStringLiteral("Bridge"), group, {24.15, 56.93}));
+    QVERIFY(favorites.add(QStringLiteral("Harbor"), group, {24.17, 56.94}));
+    QVERIFY(favorites.add(QStringLiteral("Shop"), personal, {24.16, 56.95}));
+    QVERIFY(favorites.setParking({24.16, 56.94}, 0));
+    QVERIFY(markers.setFavoriteGroupEnabled(group, true));
+}
+
+static bool obstructGroupStore(const QString &path)
+{
+    return QFile::rename(path, path + QStringLiteral(".saved")) && QDir().mkdir(path);
+}
+
+static bool restoreGroupStore(const QString &path)
+{
+    return QDir().rmdir(path) && QFile::rename(path + QStringLiteral(".saved"), path);
+}
+
 void MapViewTest::deletesFavoriteGroupsWithTouch()
 {
     const QTemporaryDir directory;
@@ -347,12 +367,9 @@ void MapViewTest::deletesFavoriteGroupsWithTouch()
     const QString personal = QStringLiteral("personal");
     Favorites favorites(favoritesPath);
     MapMarkers markers(markersPath, &favorites);
-    QVERIFY(favorites.add(QStringLiteral("Bridge"), group, {24.15, 56.93}));
-    QVERIFY(favorites.add(QStringLiteral("Harbor"), group, {24.17, 56.94}));
-    QVERIFY(favorites.add(QStringLiteral("Shop"), personal, {24.16, 56.95}));
-    QVERIFY(favorites.setParking({24.16, 56.94}, 0));
-    QVERIFY(markers.setFavoriteGroupEnabled(group, true));
-
+    seedLinkedFavorites(favorites, markers, group, personal);
+    if (QTest::currentTestFailed())
+        return;
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
                                           {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
@@ -383,8 +400,7 @@ void MapViewTest::deletesFavoriteGroupsWithTouch()
     auto *destination = sceneItem(window->contentItem(), QStringLiteral("favoriteDestination"));
     QVERIFY(destination);
     QVERIFY(destination->setProperty("currentIndex", favorites.groups().indexOf(personal)));
-    QVERIFY(QFile::rename(favoritesPath, favoritesPath + QStringLiteral(".saved")));
-    QVERIFY(QDir().mkdir(favoritesPath));
+    QVERIFY(obstructGroupStore(favoritesPath));
     tap("confirmFavoriteMove");
     auto *moveError = sceneItem(window->contentItem(), QStringLiteral("moveFavoriteError"));
     QTRY_VERIFY(moveError && moveError->isVisible());
@@ -394,8 +410,7 @@ void MapViewTest::deletesFavoriteGroupsWithTouch()
     QCOMPARE(accessibleMoveError->text(QAccessible::Name), favorites.error());
     QCOMPARE(favorites.favoriteDetails(0).value(QStringLiteral("group")).toString(), group);
     QCOMPARE(markers.rowCount(), 2);
-    QVERIFY(QDir().rmdir(favoritesPath));
-    QVERIFY(QFile::rename(favoritesPath + QStringLiteral(".saved"), favoritesPath));
+    QVERIFY(restoreGroupStore(favoritesPath));
     tap("confirmFavoriteMove");
     QTRY_VERIFY(!move->property("visible").toBool());
     QCOMPARE(favorites.favoriteDetails(0).value(QStringLiteral("group")).toString(), personal);
@@ -415,15 +430,13 @@ void MapViewTest::deletesFavoriteGroupsWithTouch()
     QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
     QCOMPARE(accessibleError->text(QAccessible::Name), favorites.error());
     QVERIFY(name->setProperty("text", QStringLiteral("Renamed walks")));
-    QVERIFY(QFile::rename(markersPath, markersPath + QStringLiteral(".saved")));
-    QVERIFY(QDir().mkdir(markersPath));
+    QVERIFY(obstructGroupStore(markersPath));
     tap("saveFavoriteGroup");
     QTRY_VERIFY(!edit->property("visible").toBool());
     QCOMPARE(markers.favoriteGroups(), QStringList{QStringLiteral("Renamed walks")});
     QCOMPARE(markers.rowCount(), 2);
     QVERIFY(!markers.error().isEmpty());
-    QVERIFY(QDir().rmdir(markersPath));
-    QVERIFY(QFile::rename(markersPath + QStringLiteral(".saved"), markersPath));
+    QVERIFY(restoreGroupStore(markersPath));
     {
         Favorites reopenedFavorites(favoritesPath);
         MapMarkers reopenedMarkers(markersPath, &reopenedFavorites);
@@ -443,8 +456,7 @@ void MapViewTest::deletesFavoriteGroupsWithTouch()
     QCOMPARE(markers.rowCount(), 2);
     tap("deleteFavoriteGroup");
     QTRY_VERIFY(confirm->property("opened").toBool());
-    QVERIFY(QFile::rename(favoritesPath, favoritesPath + QStringLiteral(".saved")));
-    QVERIFY(QDir().mkdir(favoritesPath));
+    QVERIFY(obstructGroupStore(favoritesPath));
     tap("confirmDeleteFavoriteGroup");
     auto *deleteError = sceneItem(window->contentItem(), QStringLiteral("deleteFavoriteGroupError"));
     QTRY_VERIFY(deleteError && deleteError->isVisible());
@@ -454,8 +466,7 @@ void MapViewTest::deletesFavoriteGroupsWithTouch()
     QCOMPARE(accessibleDeleteError->text(QAccessible::Name), favorites.error());
     QCOMPARE(favorites.removableGroupCount(QStringLiteral("Renamed walks")), 2);
     QCOMPARE(markers.rowCount(), 2);
-    QVERIFY(QDir().rmdir(favoritesPath));
-    QVERIFY(QFile::rename(favoritesPath + QStringLiteral(".saved"), favoritesPath));
+    QVERIFY(restoreGroupStore(favoritesPath));
     tap("confirmDeleteFavoriteGroup");
     QTRY_VERIFY(!edit->property("visible").toBool());
     QVERIFY(!favorites.groups().contains(QStringLiteral("Renamed walks")));
