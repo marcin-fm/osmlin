@@ -14,6 +14,7 @@ private slots:
     void nestedChoiceDuringQuickAction();
     void quickActionConfirmsProfile();
     void stopInsertionConfirmsProfile();
+    void stopEditConfirmsProfile();
     void quickActionChangesEndpoints();
     void quickActionDuringGuidance();
     void routePlannerSelectionPublicationClear();

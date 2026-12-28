@@ -9,6 +9,16 @@
 
 using namespace MapViewTestSupport;
 
+namespace {
+constexpr QPointF mappedStart(24.159547, 56.92607);
+constexpr QPointF mappedEnd(24.169659, 56.923128);
+
+QGeoPositionInfo currentRigaFix()
+{
+    return {QGeoCoordinate(mappedStart.y(), mappedStart.x()), QDateTime::currentDateTimeUtc()};
+}
+}
+
 void RoutePlannerPublicationTest::routePlannerSelectionPublicationProfileAndSettingsChanges()
 {
     const QPointF start(0, 0), first(1, 0), second(2, 0), destination(3, 0);
@@ -55,10 +65,7 @@ void RoutePlannerPublicationTest::settingsReplacedDuringSelection()
     QCOMPARE(settingsReplaced.stops(), (QList<QPointF>{first, second}));
 
     const auto map = testMap();
-    const QPointF mappedStart(24.159547, 56.92607);
-    const QPointF mappedEnd(24.169659, 56.923128);
-    const QGeoPositionInfo mappedFix(
-        QGeoCoordinate(mappedStart.y(), mappedStart.x()), QDateTime::currentDateTimeUtc());
+    const auto mappedFix = currentRigaFix();
     RoutePlanner beginToSettings;
     beginToSettings.setMaps({map});
     beginToSettings.setProfile(QStringLiteral("car"));
@@ -84,10 +91,7 @@ void RoutePlannerPublicationTest::settingsReplacedDuringSelection()
 void RoutePlannerPublicationTest::beginToConfirmsProfile()
 {
     const auto map = testMap();
-    const QPointF mappedStart(24.159547, 56.92607);
-    const QPointF mappedEnd(24.169659, 56.923128);
-    const QGeoPositionInfo mappedFix(
-        QGeoCoordinate(mappedStart.y(), mappedStart.x()), QDateTime::currentDateTimeUtc());
+    const auto mappedFix = currentRigaFix();
     RoutePlanner beginToProfile;
     beginToProfile.setMaps({map});
     beginToProfile.setProfile(QStringLiteral("car"));
@@ -114,8 +118,6 @@ void RoutePlannerPublicationTest::beginToConfirmsProfile()
 void RoutePlannerPublicationTest::choiceConfirmsProfile()
 {
     const auto map = testMap();
-    const QPointF mappedStart(24.159547, 56.92607);
-    const QPointF mappedEnd(24.169659, 56.923128);
     RoutePlanner chosen;
     chosen.setMaps({map});
     chosen.setProfile(QStringLiteral("car"));
@@ -143,8 +145,6 @@ void RoutePlannerPublicationTest::choiceConfirmsProfile()
 void RoutePlannerPublicationTest::rejectsQuickActionDuringChoice()
 {
     const auto map = testMap();
-    const QPointF mappedStart(24.159547, 56.92607);
-    const QPointF mappedEnd(24.169659, 56.923128);
     RoutePlanner rejectedQuickAction;
     rejectedQuickAction.setMaps({map});
     rejectedQuickAction.setProfile(QStringLiteral("car"));
@@ -171,8 +171,6 @@ void RoutePlannerPublicationTest::rejectsQuickActionDuringChoice()
 void RoutePlannerPublicationTest::nestedChoiceDuringQuickAction()
 {
     const auto map = testMap();
-    const QPointF mappedStart(24.159547, 56.92607);
-    const QPointF mappedEnd(24.169659, 56.923128);
     RoutePlanner nestedChoice;
     nestedChoice.setMaps({map});
     nestedChoice.setProfile(QStringLiteral("car"));
@@ -209,8 +207,6 @@ void RoutePlannerPublicationTest::nestedChoiceDuringQuickAction()
 void RoutePlannerPublicationTest::quickActionConfirmsProfile()
 {
     const auto map = testMap();
-    const QPointF mappedStart(24.159547, 56.92607);
-    const QPointF mappedEnd(24.169659, 56.923128);
     RoutePlanner quickAction;
     quickAction.setMaps({map});
     quickAction.setProfile(QStringLiteral("car"));
@@ -238,10 +234,7 @@ void RoutePlannerPublicationTest::quickActionConfirmsProfile()
 void RoutePlannerPublicationTest::stopInsertionConfirmsProfile()
 {
     const auto map = testMap();
-    const QPointF mappedStart(24.159547, 56.92607);
-    const QPointF mappedEnd(24.169659, 56.923128);
-    const QGeoPositionInfo mappedFix(
-        QGeoCoordinate(mappedStart.y(), mappedStart.x()), QDateTime::currentDateTimeUtc());
+    const auto mappedFix = currentRigaFix();
     const auto route = RouteProvider::calculate({map}, mappedStart, mappedEnd, QStringLiteral("car"));
     QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
 
@@ -273,7 +266,16 @@ void RoutePlannerPublicationTest::stopInsertionConfirmsProfile()
                 .distanceTo(QGeoCoordinate(mappedStart.y(), mappedStart.x())) < 1);
     QVERIFY(QGeoCoordinate(inserted.points().last().y(), inserted.points().last().x())
                 .distanceTo(QGeoCoordinate(mappedEnd.y(), mappedEnd.x())) < 1);
+}
 
+void RoutePlannerPublicationTest::stopEditConfirmsProfile()
+{
+    const auto map = testMap();
+    const auto mappedFix = currentRigaFix();
+    const auto route = RouteProvider::calculate({map}, mappedStart, mappedEnd, QStringLiteral("car"));
+    QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
+
+    const auto insertedStop = route.points.at(route.points.size() / 2);
     RoutePlanner edited;
     edited.setMaps({map});
     edited.setProfile(QStringLiteral("car"));
