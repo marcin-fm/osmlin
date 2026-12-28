@@ -59,10 +59,69 @@ private slots:
     void plansGroupEditWithoutChangingUnselectedPoints();
     void preservesNamespacedExtensionsOnRename();
     void rejectsStaleGpxBeforeReplacement();
+    void rejectsMalformedGroupTransactions();
+    void renamesWithoutCreatingEmptyMetadata();
     void createsGroupWithoutExtensions();
     void serializesGroupsInContainers_data();
     void serializesGroupsInContainers();
 };
+
+void TrackWaypointGroupTest::rejectsMalformedGroupTransactions()
+{
+    using namespace TrackWaypoints;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("track.gpx");
+    Point before;
+    before.location = QPointF(2, 1);
+    before.category = "Walk";
+    auto after = before;
+    after.category = "Hike";
+    const GroupEdit edit{"Walk", "Hike", {}, {{0, {before, after}}}};
+    const QByteArray start = R"(<gpx><wpt lat="1" lon="2"><type>Walk</type></wpt>)";
+    for (const auto &invalid : {start + "<extensions/>",
+                                "<!DOCTYPE gpx>" + start + "</gpx>",
+                                start + "<extensions/><extensions/></gpx>",
+                                start + "<extensions><points_groups/><points_groups/></extensions></gpx>",
+                                start + R"(<extensions><points_groups><group name="Walk"/><group name="Walk"/></points_groups></extensions></gpx>)"}) {
+        QVERIFY(writeFixture(path, invalid));
+        QCOMPARE(writeGroupEdit(path, edit), Result::Failed);
+        QCOMPARE(readTrack(path), invalid);
+        QCOMPARE(setGroupHidden(path, "Walk", true), Result::Failed);
+        QCOMPARE(readTrack(path), invalid);
+    }
+    const auto collision = start + R"(<extensions><points_groups><group name="Hike"/></points_groups></extensions></gpx>)";
+    QVERIFY(writeFixture(path, collision));
+    QCOMPARE(writeGroupEdit(path, edit), Result::Failed);
+    QCOMPARE(readTrack(path), collision);
+    auto missing = edit;
+    missing.points.insert(1, {before, after});
+    QCOMPARE(writeGroupEdit(path, missing), Result::Changed);
+    QCOMPARE(readTrack(path), collision);
+}
+
+void TrackWaypointGroupTest::renamesWithoutCreatingEmptyMetadata()
+{
+    using namespace TrackWaypoints;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("track.gpx");
+    QVERIFY(writeFixture(path, R"(<gpx><wpt lat="1" lon="2"><type>Walk</type></wpt></gpx>)"));
+    Point before;
+    before.location = QPointF(2, 1);
+    before.category = "Walk";
+    auto after = before;
+    after.category = "Hike";
+    QCOMPARE(writeGroupEdit(path, {"Walk", "Hike", {}, {{0, {before, after}}}}), Result::Saved);
+    const auto renamed = readTrack(path);
+    QVERIFY(renamed.contains("<type>Hike</type>"));
+    QVERIFY(!renamed.contains("points_groups"));
+    QCOMPARE(setGroupHidden(path, "Hike", false), Result::Saved);
+    const auto visible = readTrack(path);
+    QVERIFY(visible.contains("points_groups"));
+    QVERIFY(visible.contains("name=\"Hike\""));
+    QVERIFY(!visible.contains("hidden="));
+}
 
 void TrackWaypointGroupTest::plansGroupEditWithoutChangingUnselectedPoints()
 {

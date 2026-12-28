@@ -368,10 +368,12 @@ TrackWaypoints::Result TrackWaypoints::write(const QString &path, int index, con
     return GpxEdit::replace(path, source, result);
 }
 
-TrackWaypoints::Result TrackWaypoints::writeGroupEdit(const QString &path, const GroupEdit &edit)
+namespace {
+// A visibility update has attributes but no point edits. It must leave the
+// original name attribute untouched, even for an unnamed group.
+TrackWaypoints::Result rewriteGroup(const QString &path, const TrackWaypoints::GroupEdit &edit)
 {
-    if (edit.points.isEmpty() || edit.points.firstKey() < 0)
-        return Result::Failed;
+    using TrackWaypoints::Result;
     const auto &oldGroup = edit.originalName;
     const auto &newGroup = edit.name;
     const auto &groupAppearance = edit.appearance;
@@ -405,11 +407,12 @@ TrackWaypoints::Result TrackWaypoints::writeGroupEdit(const QString &path, const
                 if (name == oldGroup) {
                     if (oldFound) return Result::Failed;
                     oldFound = true;
-                    startGroup(reader, writer, groupAppearance, &newGroup);
+                    startGroup(reader, writer, groupAppearance, edit.points.isEmpty() ? nullptr : &newGroup);
                     ++depth;
                     continue;
                 }
-            } else if (depth == 1 && reader.namespaceUri() == ns && reader.name() == u"wpt") {
+            } else if (!edit.points.isEmpty() && depth == 1 && reader.namespaceUri() == ns
+                       && reader.name() == u"wpt") {
                 const int current = index++;
                 const auto point = edit.points.constFind(current);
                 if (point != edit.points.cend()) {
@@ -446,60 +449,19 @@ TrackWaypoints::Result TrackWaypoints::writeGroupEdit(const QString &path, const
     return GpxEdit::replace(path, source, result);
 }
 
+}
+
+TrackWaypoints::Result TrackWaypoints::writeGroupEdit(const QString &path, const GroupEdit &edit)
+{
+    if (edit.points.isEmpty() || edit.points.firstKey() < 0)
+        return Result::Failed;
+    return rewriteGroup(path, edit);
+}
+
 TrackWaypoints::Result TrackWaypoints::setGroupHidden(const QString &path, const QString &group, bool hidden)
 {
-    QByteArray source;
-    if (!readSource(path, source)) return Result::Failed;
-    QByteArray result;
-    QXmlStreamReader reader(source);
-    QXmlStreamWriter writer(&result);
-    QString ns, prefix;
-    int depth = 0;
-    bool extensions = false, groups = false, found = false, rootExtensions = false, groupsSeen = false;
     const QVariantMap attributes{{QStringLiteral("hidden"), hidden ? QStringLiteral("true") : QString()}};
-    while (!reader.atEnd()) {
-        const auto token = reader.readNext();
-        if (token == QXmlStreamReader::DTD) return Result::Failed;
-        if (token == QXmlStreamReader::StartElement) {
-            if (depth == 0) {
-                if (reader.name() != u"gpx") return Result::Failed;
-                ns = reader.namespaceUri().toString();
-                prefix = reader.prefix().toString();
-            } else if (depth == 1 && reader.namespaceUri() == ns && reader.name() == u"extensions") {
-                if (rootExtensions) return Result::Failed;
-                rootExtensions = extensions = true;
-            } else if (depth == 2 && extensions && groupElement(reader, u"points_groups", ns)) {
-                if (groupsSeen) return Result::Failed;
-                groupsSeen = groups = true;
-            } else if (depth == 3 && groups && groupElement(reader, u"group", ns)
-                       && reader.attributes().value(u"name") == group) {
-                if (found) return Result::Failed;
-                found = true;
-                startGroup(reader, writer, attributes);
-                ++depth;
-                continue;
-            }
-            ++depth;
-        } else if (token == QXmlStreamReader::EndElement) {
-            if (depth == 3 && groups) {
-                if (!found)
-                    writeGroup(writer, group, attributes);
-                groups = false;
-            } else if (depth == 2 && extensions) {
-                if (!groupsSeen)
-                    writeGroups(writer, group, attributes);
-                extensions = false;
-            } else if (depth == 1 && !rootExtensions) {
-                writer.writeStartElement(fieldName(prefix, QStringLiteral("extensions")));
-                writeGroups(writer, group, attributes);
-                writer.writeEndElement();
-            }
-            --depth;
-        }
-        if (token != QXmlStreamReader::Invalid) writer.writeCurrentToken(reader);
-    }
-    if (reader.hasError() || writer.hasError()) return Result::Failed;
-    return GpxEdit::replace(path, source, result);
+    return rewriteGroup(path, {group, group, attributes, {}});
 }
 
 namespace {
