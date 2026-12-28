@@ -728,6 +728,40 @@ void TrackLibraryChangeTest::trackIdentityFollowsMovesAndRejectsReplacements()
     QCOMPARE(replacing.rowForIdentity(source), replacing.rowForFile("b.gpx"));
 }
 
+template<typename Find, typename Tap>
+static void chooseRouteColorings(QQuickWindow *window, const Find &item, const Tap &tap)
+{
+    const QList<QPair<QString, QString>> colorings{
+        {QStringLiteral("routeInfo_surface"), QStringLiteral("track-route-surface-choice.png")},
+        {QStringLiteral("routeInfo_roadClass"), QStringLiteral("track-route-road-type-choice.png")},
+        {QStringLiteral("routeInfo_smoothness"), {}},
+        {QStringLiteral("routeInfo_tracktype"), {}},
+        {QStringLiteral("routeInfo_winter_ice_road"), {}},
+        {QStringLiteral("routeInfo_roadClass"), {}},
+    };
+    for (const auto &[value, screenshot] : colorings) {
+        QVERIFY(tap("trackColoring"));
+        const auto selector = QStringLiteral("trackColoring-") + value;
+        QTRY_VERIFY(item(selector.toLatin1().constData())
+                    && item(selector.toLatin1().constData())->isVisible()
+                    && item(selector.toLatin1().constData())->isEnabled());
+        QVERIFY(tap(selector.toLatin1().constData()));
+        QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), value);
+        if (!screenshot.isEmpty())
+            saveScreenshot(window, screenshot);
+    }
+}
+
+static void importModernSurface(const QTemporaryDir &directory, Tracks &exportedTracks, const QByteArray &gpx)
+{
+    QByteArray modern = gpx;
+    modern.replace("<trk><trkseg>", "<extensions><osmand:coloring_type>route_info_smoothness</osmand:coloring_type></extensions><trk><trkseg>");
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("modern.gpx"), modern));
+    QVERIFY(exportedTracks.importGpx(QUrl::fromLocalFile(directory.filePath("modern.gpx"))));
+    QCOMPARE(exportedTracks.appearance(exportedTracks.rowForFile("modern.gpx")).value("coloring").toString(),
+             QStringLiteral("routeInfo_smoothness"));
+}
+
 void MapViewTest::selectsRouteSurfaceWithTouch()
 {
     QTemporaryDir directory;
@@ -756,25 +790,9 @@ void MapViewTest::selectsRouteSurfaceWithTouch()
     openTrackAppearance(window, touch);
     if (QTest::currentTestFailed())
         return;
-    const QList<QPair<QString, QString>> colorings{
-        {QStringLiteral("routeInfo_surface"), QStringLiteral("track-route-surface-choice.png")},
-        {QStringLiteral("routeInfo_roadClass"), QStringLiteral("track-route-road-type-choice.png")},
-        {QStringLiteral("routeInfo_smoothness"), {}},
-        {QStringLiteral("routeInfo_tracktype"), {}},
-        {QStringLiteral("routeInfo_winter_ice_road"), {}},
-        {QStringLiteral("routeInfo_roadClass"), {}},
-    };
-    for (const auto &[value, screenshot] : colorings) {
-        QVERIFY(tap("trackColoring"));
-        const auto selector = QStringLiteral("trackColoring-") + value;
-        QTRY_VERIFY(item(selector.toLatin1().constData())
-                    && item(selector.toLatin1().constData())->isVisible()
-                    && item(selector.toLatin1().constData())->isEnabled());
-        QVERIFY(tap(selector.toLatin1().constData()));
-        QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), value);
-        if (!screenshot.isEmpty())
-            saveScreenshot(window, screenshot);
-    }
+    chooseRouteColorings(window, item, tap);
+    if (QTest::currentTestFailed())
+        return;
     auto *scroll = item("trackAppearanceScroll");
     QVERIFY(scroll);
     auto *flick = scroll->property("contentItem").value<QQuickItem *>();
@@ -795,12 +813,9 @@ void MapViewTest::selectsRouteSurfaceWithTouch()
     QVERIFY(exportedTracks.importGpx(QUrl::fromLocalFile(exported)));
     QCOMPARE(exportedTracks.appearance(exportedTracks.rowForFile("exported.gpx")).value("coloring").toString(),
              QStringLiteral("routeInfo_roadClass"));
-    QByteArray modern = gpx;
-    modern.replace("<trk><trkseg>", "<extensions><osmand:coloring_type>route_info_smoothness</osmand:coloring_type></extensions><trk><trkseg>");
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("modern.gpx"), modern));
-    QVERIFY(exportedTracks.importGpx(QUrl::fromLocalFile(directory.filePath("modern.gpx"))));
-    QCOMPARE(exportedTracks.appearance(exportedTracks.rowForFile("modern.gpx")).value("coloring").toString(),
-             QStringLiteral("routeInfo_smoothness"));
+    importModernSurface(directory, exportedTracks, gpx);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(QFile::remove(directory.filePath("tracks/selection.ini")));
     QVERIFY(QDir().mkdir(directory.filePath("tracks/selection.ini")));
     QVERIFY(!tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "speed"}}));
