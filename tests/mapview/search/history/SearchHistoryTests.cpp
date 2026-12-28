@@ -256,13 +256,43 @@ void SearchHistoryTest::storesSearchHistory()
     QCOMPARE(navigationRestored.count(), 1);
     navigationRestored.setEnabled(true);
     QCOMPARE(withSettings.matchingWithNavigation(QStringLiteral("second"), &navigationRestored).size(), 1);
+    QVERIFY(withSettings.record(QStringLiteral("Ignored"), {}, first));
+    QCOMPARE(withSettings.count(), 1);
+    SearchHistory disabled(path, &settings);
+    QVERIFY(!disabled.enabled());
+}
+
+void SearchHistoryTest::retainsNavigationAfterFailedRecord()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("history.ini")), QSettings::IniFormat);
+    SearchHistory withSettings(directory.filePath(QStringLiteral("search.json")), &settings);
+    withSettings.setEnabled(false);
+    const auto navigationPath = directory.filePath(QStringLiteral("navigation.json"));
+    const QPointF second(13.738, 51.049);
+    SearchHistory navigationRestored(navigationPath, &settings, nullptr, SearchHistory::Source::Navigation);
+    QVERIFY(navigationRestored.record(QStringLiteral("Second destination"), {}, {24.1, 56.95}));
+    const auto before = navigationRestored.backupEntries();
     BlockedHistoryFile failedRecord(navigationPath);
     QVERIFY(failedRecord.block());
     QVERIFY(!navigationRestored.record(QStringLiteral("Second failed"), {}, second));
     QCOMPARE(withSettings.matchingWithNavigation(QStringLiteral("second"), &navigationRestored).size(), 1);
     QVERIFY(failedRecord.restore());
-    QVERIFY(withSettings.record(QStringLiteral("Ignored"), {}, first));
-    QCOMPARE(withSettings.count(), 1);
+    QCOMPARE(navigationRestored.backupEntries(), before);
+    SearchHistory persisted(navigationPath, &settings, nullptr, SearchHistory::Source::Navigation);
+    QCOMPARE(persisted.backupEntries(), before);
+}
+
+void SearchHistoryTest::retriesClearWhileDisabled()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("search.json"));
+    QSettings settings(directory.filePath(QStringLiteral("history.ini")), QSettings::IniFormat);
+    SearchHistory withSettings(path, &settings);
+    QVERIFY(withSettings.record(QStringLiteral("Second"), QStringLiteral("Coordinates"), {13.738, 51.049}));
+    withSettings.setEnabled(false);
     SearchHistory disabled(path, &settings);
     QVERIFY(!disabled.enabled());
     BlockedHistoryFile failedClear(path);

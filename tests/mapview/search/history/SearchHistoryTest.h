@@ -11,6 +11,8 @@ private slots:
     void retainsImportedHistoryIdentity();
     void matchesNormalizedHistoryWords();
     void storesSearchHistory();
+    void retainsNavigationAfterFailedRecord();
+    void retriesClearWhileDisabled();
     void ranksAndFiltersCombinedHistory();
     void groupsFutureHistoryByStandaloneMonth();
     void recordsAlternateNamesFromIndexedPoiSearch();
