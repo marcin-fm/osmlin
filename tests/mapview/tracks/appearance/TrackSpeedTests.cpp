@@ -1,4 +1,6 @@
 #include "MapViewTest.h"
+#include "TrackRouteInfoTest.h"
+#include "mapview/tracks/TrackBackupExportTest.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapView.h"
 #include "mapview/MainWindow.h"
@@ -112,6 +114,15 @@ void MapViewTest::speedGradientPersistence()
     QVERIFY(reopened.visibleSegments().first().showArrows);
     QVERIFY(reopened.setBatchAppearance({"speed.gpx"}, {{"showArrows", false}}));
     QVERIFY(!Tracks(tracksPath).visibleSegments().first().showArrows);
+    QFile file(QDir(tracksPath).filePath("speed.gpx"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), gpx);
+}
+
+void TrackBackupExportTest::exportsStyledTrackWithoutChangingSource()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     const auto importedRoot = directory.filePath("imported");
     QVERIFY(QDir().mkpath(importedRoot));
     const QByteArray styledGpx = "<gpx version=\"1.1\" xmlns:custom=\"urn:custom\"><extensions>"
@@ -122,23 +133,7 @@ void MapViewTest::speedGradientPersistence()
         "<trk><trkseg><trkpt lat=\"56\" lon=\"24\"/><trkpt lat=\"56\" lon=\"24.1\"/>"
         "</trkseg></trk></gpx>";
     QVERIFY(MapDownloadFixtures::writeFile(importedRoot + "/styled.gpx", styledGpx));
-    const QByteArray routeInfoGpx = "<gpx version=\"1.1\"><extensions><coloring_type>route_info_surface</coloring_type></extensions>"
-        "<trk><trkseg><trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.01\"/></trkseg></trk></gpx>";
     Tracks imported(importedRoot);
-    const auto routeInfoRoot = directory.filePath("route-info");
-    QVERIFY(QDir().mkpath(routeInfoRoot));
-    QVERIFY(MapDownloadFixtures::writeFile(routeInfoRoot + "/route-info.gpx", routeInfoGpx));
-    Tracks routeInfoTracks(routeInfoRoot);
-    const auto routeInfoRow = routeInfoTracks.rowForFile("route-info.gpx");
-    QCOMPARE(routeInfoTracks.appearance(routeInfoRow).value("coloring").toString(), QStringLiteral("routeInfo_surface"));
-    QVERIFY(routeInfoTracks.setBatchAppearance({"route-info.gpx"}, {{"width", "thin"}}));
-    const auto routeInfoExport = directory.filePath("route-info-export.gpx");
-    QVERIFY(routeInfoTracks.exportGpx("route-info.gpx", QUrl::fromLocalFile(routeInfoExport)));
-    QFile routeInfoFile(routeInfoExport);
-    QVERIFY(routeInfoFile.open(QIODevice::ReadOnly));
-    QVERIFY(routeInfoFile.readAll().contains("route_info_surface"));
-    QVERIFY(routeInfoTracks.setBatchAppearance({"route-info.gpx"}, {{"coloring", "speed"}}));
-    QVERIFY(!routeInfoTracks.appearance(routeInfoRow).contains("unsupportedColoring"));
     const auto importedSegment = imported.visibleSegments().first();
     QVERIFY(importedSegment.showArrows);
     QVERIFY(!importedSegment.start && !importedSegment.finish);
@@ -198,9 +193,28 @@ void MapViewTest::speedGradientPersistence()
     QFile protectedOutput(protectedPath);
     QVERIFY(protectedOutput.open(QIODevice::ReadOnly));
     QCOMPARE(protectedOutput.readAll(), QByteArray("existing output"));
-    QFile file(QDir(tracksPath).filePath("speed.gpx"));
-    QVERIFY(file.open(QIODevice::ReadOnly));
-    QCOMPARE(file.readAll(), gpx);
+}
+
+void TrackRouteInfoTest::preservesSurfaceColoringAcrossWidthEditAndExport()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray routeInfoGpx = "<gpx version=\"1.1\"><extensions><coloring_type>route_info_surface</coloring_type></extensions>"
+        "<trk><trkseg><trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.01\"/></trkseg></trk></gpx>";
+    const auto routeInfoRoot = directory.filePath("route-info");
+    QVERIFY(QDir().mkpath(routeInfoRoot));
+    QVERIFY(MapDownloadFixtures::writeFile(routeInfoRoot + "/route-info.gpx", routeInfoGpx));
+    Tracks routeInfoTracks(routeInfoRoot);
+    const auto routeInfoRow = routeInfoTracks.rowForFile("route-info.gpx");
+    QCOMPARE(routeInfoTracks.appearance(routeInfoRow).value("coloring").toString(), QStringLiteral("routeInfo_surface"));
+    QVERIFY(routeInfoTracks.setBatchAppearance({"route-info.gpx"}, {{"width", "thin"}}));
+    const auto routeInfoExport = directory.filePath("route-info-export.gpx");
+    QVERIFY(routeInfoTracks.exportGpx("route-info.gpx", QUrl::fromLocalFile(routeInfoExport)));
+    QFile routeInfoFile(routeInfoExport);
+    QVERIFY(routeInfoFile.open(QIODevice::ReadOnly));
+    QVERIFY(routeInfoFile.readAll().contains("route_info_surface"));
+    QVERIFY(routeInfoTracks.setBatchAppearance({"route-info.gpx"}, {{"coloring", "speed"}}));
+    QVERIFY(!routeInfoTracks.appearance(routeInfoRow).contains("unsupportedColoring"));
 }
 
 void MapViewTest::colorsTracksBySpeedWithTouch()
