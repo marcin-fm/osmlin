@@ -10,4 +10,6 @@ private slots:
     void handlesRoutePoiSearchLifetime();
     void retainsDismissalsAcrossRejectedFilters();
     void ignoresSupersededPoiResults();
+    void ignoresReplacedPlannerPublications();
+    void destroysObserverBeforePlanner();
 };

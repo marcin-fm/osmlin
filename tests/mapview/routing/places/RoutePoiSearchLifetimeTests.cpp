@@ -6,6 +6,7 @@
 #include "routing/RouteProximity.h"
 #include "search/MapSearch.h"
 #include "RoutePoiSearchLifetimeTest.h"
+#include "RoutePlacesTestSupport.h"
 
 #include <OsmAndCore/SimpleQueryController.h>
 #include <QPromise>
@@ -229,4 +230,49 @@ void RoutePoiSearchLifetimeTest::ignoresSupersededPoiResults()
     QVERIFY(!controlled.m_announcementStates.contains(poiKey));
     QCOMPARE(controlled.m_announcementStates.value(favoriteKey), 1);
     QVERIFY(!controlled.poiBusy());
+}
+
+using namespace RoutePlacesTestSupport;
+
+void RoutePoiSearchLifetimeTest::ignoresReplacedPlannerPublications()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    RoutePlacesFixture route(directory);
+    QVERIFY(route.setCafeAndRestRoute());
+
+    RoutePlanner former;
+    former.setSettings(route.settings);
+    auto &observer = route.places;
+    observer.setPlanner(&former);
+    observer.setPlanner(&route.planner);
+    QVERIFY(route.planner.followTrack({route.document}, {}));
+    QTRY_COMPARE(route.planner.state(), RoutePlanner::Ready);
+    QVERIFY(!observer.places().isEmpty());
+    const auto published = observer.places();
+    observer.m_dismissed.append({{QStringLiteral("Rest"), {}, {0.005, 0.001}}, RoutePlaces::Waypoint, -1});
+    former.trackSelectionChanged();
+    QCOMPARE(observer.m_dismissed.size(), 1);
+    former.routeCalculationSucceeded();
+    QCOMPARE(observer.m_dismissed.size(), 1);
+    QCOMPARE(observer.places(), published);
+    route.planner.trackSelectionChanged();
+    QVERIFY(observer.m_dismissed.isEmpty());
+}
+
+void RoutePoiSearchLifetimeTest::destroysObserverBeforePlanner()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    RoutePlacesFixture route(directory);
+    QVERIFY(route.setCafeAndRestRoute());
+
+    auto observer = std::make_unique<RoutePlaces>(route.settings, route.profiles, route.favorites);
+    observer->setPlanner(&route.planner);
+    QVERIFY(route.planner.followTrack({route.document}, {}));
+    QTRY_COMPARE(route.planner.state(), RoutePlanner::Ready);
+    QVERIFY(!observer->places().isEmpty());
+    observer.reset();
+    route.planner.routeChanged();
+    QVERIFY(!route.places.places().isEmpty());
 }
