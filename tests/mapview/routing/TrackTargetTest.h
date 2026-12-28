@@ -132,6 +132,8 @@ private slots:
     void replacesRouteSearchDuringBusyNotification();
     void destroysRoutePlannerDuringBusyNotification();
     void requeriesRoutePoiDuringPublication();
+    void showsDisconnectedTrackWarning();
+    void restoresOriginalTrackAfterFailedReverse();
     void joinsTrackGapOfflineInBothDirections();
     void trackApproachModesAndStartChanges();
     void trackApproachSavedCheckpoint();

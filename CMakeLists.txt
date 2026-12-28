@@ -1439,6 +1439,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/OnlineEngineTest.h
         tests/mapview/routing/planning/RoutePlannerPublicationTest.h
         tests/mapview/tracks/TrackChartTest.h
+        tests/mapview/routing/planning/TrackFallbackTests.cpp
         tests/mapview/routing/TrackTargetTests.cpp
         tests/mapview/routing/GpxExportTests.cpp
         tests/mapview/help/HelpTests.cpp
