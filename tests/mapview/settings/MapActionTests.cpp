@@ -772,6 +772,43 @@ void MapActionTest::mapStyleQuickActionsWithTouch()
     QCOMPARE(ui.profiles.mapQuickActionChoices("mapstyle.change"), mixedStyles);
 }
 
+static bool optionVisibleInList(QQuickWindow *window, QQuickItem *flick, QQuickItem *control)
+{
+    const auto center = control->mapToScene({control->width() / 2, control->height() / 2});
+    if (!QRectF(QPointF(), QSizeF(window->size())).contains(center))
+        return false;
+    if (!flick->contains(flick->mapFromScene(center)))
+        return false;
+    for (auto *parent = control->parentItem(); parent; parent = parent->parentItem()) {
+        if (parent->clip() && !parent->contains(parent->mapFromScene(center)))
+            return false;
+    }
+    return true;
+}
+
+static void revealSkiOption(MapActionFixture &ui, QQuickItem *flick, QQuickItem *skiChoice)
+{
+    const auto initialY = flick->property("contentY").toReal();
+    const QPoint start(ui.window->width() / 2, ui.window->height() * 3 / 4);
+    const QPoint end(ui.window->width() / 2, ui.window->height() / 3);
+    for (int swipe = 0; swipe < 8 && (swipe == 0 || !optionVisibleInList(ui.window, flick, skiChoice)); ++swipe) {
+        const auto beforeSwipeY = flick->property("contentY").toReal();
+        auto sequence = QTest::touchEvent(ui.window, ui.touch);
+        sequence.press(0, start, ui.window).commit();
+        for (int step = 1; step <= 12; ++step) {
+            QTest::qWait(20);
+            sequence.move(0, start + (end - start) * step / 12, ui.window).commit();
+        }
+        sequence.release(0, end, ui.window).commit();
+        QTRY_VERIFY(flick->property("contentY").toReal() > beforeSwipeY
+                    && !flick->property("moving").toBool());
+    }
+    QTRY_VERIFY(!flick->property("moving").toBool());
+    QVERIFY(flick->property("contentY").toReal() > initialY);
+    QTRY_VERIFY(skiChoice->isVisible() && skiChoice->isEnabled());
+    QVERIFY(optionVisibleInList(ui.window, flick, skiChoice));
+}
+
 void MapActionTest::quickActionOptionsWithTouch()
 {
     QTemporaryDir directory;
@@ -804,37 +841,9 @@ void MapActionTest::quickActionOptionsWithTouch()
     while (flick && !flick->property("contentY").isValid())
         flick = flick->parentItem();
     QVERIFY(flick);
-    const auto visibleInClips = [&ui, flick](QQuickItem *control) {
-        const auto center = control->mapToScene({control->width() / 2, control->height() / 2});
-        if (!QRectF(QPointF(), QSizeF(ui.window->size())).contains(center))
-            return false;
-        if (!flick->contains(flick->mapFromScene(center)))
-            return false;
-        for (auto *parent = control->parentItem(); parent; parent = parent->parentItem()) {
-            if (parent->clip() && !parent->contains(parent->mapFromScene(center)))
-                return false;
-        }
-        return true;
-    };
-    const auto initialY = flick->property("contentY").toReal();
-    const QPoint start(ui.window->width() / 2, ui.window->height() * 3 / 4);
-    const QPoint end(ui.window->width() / 2, ui.window->height() / 3);
-    for (int swipe = 0; swipe < 8 && (swipe == 0 || !visibleInClips(skiChoice)); ++swipe) {
-        const auto beforeSwipeY = flick->property("contentY").toReal();
-        auto sequence = QTest::touchEvent(ui.window, ui.touch);
-        sequence.press(0, start, ui.window).commit();
-        for (int step = 1; step <= 12; ++step) {
-            QTest::qWait(20);
-            sequence.move(0, start + (end - start) * step / 12, ui.window).commit();
-        }
-        sequence.release(0, end, ui.window).commit();
-        QTRY_VERIFY(flick->property("contentY").toReal() > beforeSwipeY
-                    && !flick->property("moving").toBool());
-    }
-    QTRY_VERIFY(!flick->property("moving").toBool());
-    QVERIFY(flick->property("contentY").toReal() > initialY);
-    QTRY_VERIFY(skiChoice->isVisible() && skiChoice->isEnabled());
-    QVERIFY(visibleInClips(skiChoice));
+    revealSkiOption(ui, flick, skiChoice);
+    if (QTest::currentTestFailed())
+        return;
     saveScreenshot(ui.window, QStringLiteral("phone-ski-quick-action-option.png"));
     ui.tap(skiChoice);
     QTRY_VERIFY(ui.profiles.mapQuickActionChoices("mapstyle.change").contains("skimap"));
@@ -844,7 +853,7 @@ void MapActionTest::quickActionOptionsWithTouch()
     QVERIFY(savedWithSki.mapQuickActionChoices("mapstyle.change").contains("skimap"));
     skiChoice = ui.item("quickActionOption-mapstyle.change-skimap");
     QTRY_VERIFY(skiChoice && skiChoice->isVisible() && skiChoice->isEnabled()
-                && visibleInClips(skiChoice) && skiChoice->property("checked").toBool());
+                && optionVisibleInList(ui.window, flick, skiChoice) && skiChoice->property("checked").toBool());
     saveScreenshot(ui.window, QStringLiteral("phone-ski-quick-action-retained.png"));
     const auto heightWithSki = flick->property("contentHeight").toReal();
     ui.tap(skiChoice);
@@ -856,7 +865,7 @@ void MapActionTest::quickActionOptionsWithTouch()
     QTRY_VERIFY(survey());
     revealControl(survey());
     QTRY_VERIFY(!flick->property("moving").toBool() && ui.touchTargetReady(survey())
-                && visibleInClips(survey()) && survey()->property("checked").toBool());
+                && optionVisibleInList(ui.window, flick, survey()) && survey()->property("checked").toBool());
     const auto surveyYWithSelectedRow = survey()->y();
     QSignalSpy clicked(survey(), SIGNAL(clicked()));
     QVERIFY(clicked.isValid());
@@ -870,7 +879,7 @@ void MapActionTest::quickActionOptionsWithTouch()
     // Wait until that removal has moved the checkbox before aiming the next tap.
     QTRY_VERIFY(!ui.item("quickActionOptionUp-mapoverlay.change-online:Survey"));
     QTRY_VERIFY(survey() && survey()->y() < surveyYWithSelectedRow);
-    QTRY_VERIFY(ui.touchTargetReady(survey()) && visibleInClips(survey())
+    QTRY_VERIFY(ui.touchTargetReady(survey()) && optionVisibleInList(ui.window, flick, survey())
                 && !survey()->property("checked").toBool());
     QSignalSpy rechecked(survey(), SIGNAL(clicked()));
     QVERIFY(rechecked.isValid());
