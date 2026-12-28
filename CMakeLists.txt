@@ -1475,6 +1475,7 @@ if(BUILD_TESTING)
         tests/mapview/map/MapChromeTests.cpp
         tests/mapview/places/MapMarkerHistoryTests.cpp
         tests/mapview/places/MapMarkerTests.cpp
+        tests/mapview/places/MarkerJournalTests.cpp
         tests/mapview/places/PlaceSelectionOrderTests.cpp
         tests/mapview/places/MapMarkerTouchTests.cpp
         tests/mapview/places/MapMarkerOrderTests.cpp
