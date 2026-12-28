@@ -124,28 +124,33 @@ void exerciseCancelProfileImportChoice(QObject *choice, QQuickWindow *window)
 }
 }
 
+void ProfileArchiveGuiTest::skipsExistingProfileAndRestoresMissingPreferences()
+{
+    const QTemporaryDir directory;
+    const auto path = directory.filePath(QStringLiteral("reference.osf"));
+    QVERIFY(writeProfiles(path));
+    QSettings skipSettings(directory.filePath(QStringLiteral("skip.ini")), QSettings::IniFormat);
+    ApplicationProfiles skipped(skipSettings);
+    skipped.setActive(QStringLiteral("car"));
+    skipped.setDistanceUnit(UnitFormatter::KilometersMeters);
+    QVERIFY(skipped.importProfilesSkippingConflicts(QUrl::fromLocalFile(path)).isEmpty());
+    QCOMPARE(skipped.distanceUnit(), UnitFormatter::KilometersMeters);
+    QVERIFY(!skipSettings.contains(QStringLiteral("profiles/androidPreferences/car_1")));
+    QVERIFY(skipSettings.contains(QStringLiteral("profiles/androidPreferences/winter_bike")));
+    skipSettings.remove(QStringLiteral("map/appearance/winter_bike/palette"));
+    skipSettings.setValue(QStringLiteral("recording/options/winter_bike"), QVariantMap{{"accuracy", 9}});
+    skipSettings.sync();
+    ApplicationProfiles reopened(skipSettings);
+    QCOMPARE(skipSettings.value(QStringLiteral("map/appearance/winter_bike/palette")).toInt(), 4);
+    QCOMPARE(skipSettings.value(QStringLiteral("recording/options/winter_bike")).toMap().value("accuracy").toInt(), 9);
+}
+
 void ProfileArchiveGuiTest::importsAndroidProfiles()
 {
     const QTemporaryDir directory;
     const auto path = directory.filePath(QStringLiteral("reference.osf"));
     QVERIFY(writeProfiles(path));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    {
-        QSettings skipSettings(directory.filePath(QStringLiteral("skip.ini")), QSettings::IniFormat);
-        ApplicationProfiles skipped(skipSettings);
-        skipped.setActive(QStringLiteral("car"));
-        skipped.setDistanceUnit(UnitFormatter::KilometersMeters);
-        QVERIFY(skipped.importProfilesSkippingConflicts(QUrl::fromLocalFile(path)).isEmpty());
-        QCOMPARE(skipped.distanceUnit(), UnitFormatter::KilometersMeters);
-        QVERIFY(!skipSettings.contains(QStringLiteral("profiles/androidPreferences/car_1")));
-        QVERIFY(skipSettings.contains(QStringLiteral("profiles/androidPreferences/winter_bike")));
-        skipSettings.remove(QStringLiteral("map/appearance/winter_bike/palette"));
-        skipSettings.setValue(QStringLiteral("recording/options/winter_bike"), QVariantMap{{"accuracy", 9}});
-        skipSettings.sync();
-        ApplicationProfiles reopened(skipSettings);
-        QCOMPARE(skipSettings.value(QStringLiteral("map/appearance/winter_bike/palette")).toInt(), 4);
-        QCOMPARE(skipSettings.value(QStringLiteral("recording/options/winter_bike")).toMap().value("accuracy").toInt(), 9);
-    }
     {
         ApplicationProfiles profiles(settings);
         profiles.setActive(QStringLiteral("car"));

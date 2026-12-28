@@ -7,6 +7,7 @@ class ProfileArchiveGuiTest : public QObject
     Q_OBJECT
 
 private slots:
+    void skipsExistingProfileAndRestoresMissingPreferences();
     void importsAndroidProfiles();
     void preservesUnknownImportedProfileIconOnColorEdit();
     void preservesConflictingProfileCopiesAfterReopen();
