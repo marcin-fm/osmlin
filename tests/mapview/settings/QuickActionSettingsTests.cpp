@@ -8,6 +8,7 @@
 #include "mapview/FramePresentation.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "mapview/CheckedTouch.h"
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"

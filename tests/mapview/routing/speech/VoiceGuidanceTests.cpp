@@ -5,6 +5,7 @@
 #include "mapview/routing/progress/StopProgressTestAccess.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapView.h"
 #include "offline-maps/MapCatalog.h"

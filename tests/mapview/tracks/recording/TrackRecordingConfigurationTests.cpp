@@ -3,6 +3,7 @@
 #include "MapViewTest.h"
 #include "mapview/tracks/TrackRecordingFilterTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "map/MapView.h"
 #include "tracks/recording/TrackRecorder.h"
 #include "settings/ApplicationProfiles.h"

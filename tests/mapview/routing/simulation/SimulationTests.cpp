@@ -6,6 +6,7 @@
 #include "tracks/Tracks.h"
 #include "tracks/recording/TrackRecorder.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "mapview/routing/TimedGpxFixture.h"
 
 #include <QTemporaryDir>

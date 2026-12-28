@@ -1,6 +1,7 @@
 #include "MapViewTest.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "PositionedOptionTouch.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapView.h"

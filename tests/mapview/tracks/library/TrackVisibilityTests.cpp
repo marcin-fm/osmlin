@@ -1,6 +1,7 @@
 #include "TrackLibraryChangeTest.h"
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "fixtures/WaypointGroup.h"
 #include "mapview/MainWindow.h"
 #include "tracks/Tracks.h"
 #include "fixtures/MapDownloadFixtures.h"

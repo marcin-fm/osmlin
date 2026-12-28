@@ -3,6 +3,7 @@
 #include "mapview/routing/TrackTargetTest.h"
 #include "map/MapView.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "routing/RouteSimulation.h"
 
 #include <QtTest>

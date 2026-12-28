@@ -2,6 +2,7 @@
 
 #include "TrackRecordingFilterTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "location/MapLocation.h"
 #include "settings/ApplicationProfiles.h"
 #include "tracks/recording/TrackRecorder.h"

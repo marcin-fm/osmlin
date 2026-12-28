@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "map/MapView.h"
 #include "routing/RouteProvider.h"
 #include "tracks/Tracks.h"

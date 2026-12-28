@@ -1,6 +1,7 @@
 #include "MapViewTest.h"
 #include "library/TrackLibraryChangeTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "places/MapMarkers.h"
 #include "location/MapLocation.h"
 #include "map/MapView.h"

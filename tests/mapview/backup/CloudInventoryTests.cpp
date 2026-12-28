@@ -6,6 +6,7 @@
 #include "mapview/backup/CloudBackupTestSupport.h"
 #include "mapview/backup/CloudTouch.h"
 #include "mapview/TestSupport.h"
+#include "fixtures/WaypointGroup.h"
 #include "backup/CloudGpx.h"
 #include "backup/PlaceBackup.h"
 #include "places/Favorites.h"

@@ -9,6 +9,7 @@
 #include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "places/Favorites.h"
 #include "search/CoordinateFormats.h"
 #include "search/MapSearch.h"

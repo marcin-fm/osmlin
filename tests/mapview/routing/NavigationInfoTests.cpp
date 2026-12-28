@@ -5,6 +5,7 @@
 #include "map/MapView.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "plugins/BundledPlugins.h"
 #include "routing/NavigationInfo.h"
 #include "routing/RoutePlanner.h"

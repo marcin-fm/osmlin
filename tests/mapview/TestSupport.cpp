@@ -1,4 +1,5 @@
 #include "mapview/TestSupport.h"
+#include "fixtures/WaypointGroup.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/FramePresentation.h"
 

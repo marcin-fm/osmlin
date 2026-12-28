@@ -1,6 +1,7 @@
 #include "mapview/astronomy/AstronomyTest.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "settings/ApplicationProfiles.h"
 #include "map/MapSession.h"
 #include "map/MapView.h"

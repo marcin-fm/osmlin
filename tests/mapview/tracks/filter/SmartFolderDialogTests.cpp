@@ -2,6 +2,7 @@
 
 #include "mapview/tracks/SmartTrackFolderTest.h"
 #include "mapview/TestSupport.h"
+#include "fixtures/WaypointGroup.h"
 #include "mapview/CheckedTouch.h"
 #include "tracks/Tracks.h"
 #include "fixtures/MapDownloadFixtures.h"

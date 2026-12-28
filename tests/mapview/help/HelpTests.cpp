@@ -3,6 +3,7 @@
 #include "mapview/FramePresentation.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "map/MapView.h"
 #include "map/MapSession.h"
 #include "offline-maps/MapDownloads.h"

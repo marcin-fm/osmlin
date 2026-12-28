@@ -2,6 +2,7 @@
 
 #include "TrackRecoveryTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "location/MapLocation.h"
 #include "tracks/recording/TrackRecorder.h"
 #include "tracks/Tracks.h"

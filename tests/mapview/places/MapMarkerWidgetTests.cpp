@@ -6,6 +6,7 @@
 #include "map/MapSession.h"
 #include "location/MapLocation.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "mapview/MainWindow.h"
 #include "map/MapView.h"
 

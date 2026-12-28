@@ -1,5 +1,6 @@
 #include "ProfileArchiveGuiTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 
 #include "settings/ApplicationProfiles.h"
 #include "fixtures/MapDownloadFixtures.h"

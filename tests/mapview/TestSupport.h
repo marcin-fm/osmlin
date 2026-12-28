@@ -1,8 +1,5 @@
 #pragma once
 
-#include "fixtures/WaypointGroup.h"
-#include "location/TestPositionSource.h"
-
 #include <QByteArray>
 #include <QGeoPositionInfoSource>
 #include <QImage>

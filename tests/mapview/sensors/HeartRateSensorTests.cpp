@@ -1,6 +1,7 @@
 #include "RunningMeasurementTest.h"
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "mapview/MainWindow.h"
 #include "mapview/DrawerSwipe.h"
 #include "mapview/CheckedTouch.h"

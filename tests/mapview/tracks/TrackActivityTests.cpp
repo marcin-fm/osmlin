@@ -3,6 +3,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "fixtures/WaypointGroup.h"
 #include "map/MapView.h"
 #include "tracks/TrackList.h"
 #include "tracks/TrackActivity.h"

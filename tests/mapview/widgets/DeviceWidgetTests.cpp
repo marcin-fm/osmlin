@@ -11,6 +11,7 @@
 #include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 
 #include <QAccessible>
 #include <QQmlApplicationEngine>
