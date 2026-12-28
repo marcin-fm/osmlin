@@ -583,6 +583,35 @@ void MediaNotesTest::recordsSyntheticAudioNoteWithTouch()
     exerciseAudioNoteWithTouch(device);
 }
 
+static void rejectInvalidCameraInputs(MediaCapture &capture, QVideoSink &preview, bool video)
+{
+    const auto start = video ? &MediaCapture::startVideo : &MediaCapture::startPhoto;
+    (capture.*start)(QPointF(0, 91), &preview);
+    QCOMPARE(capture.state(), MediaCapture::Idle);
+    QCOMPARE(capture.error(), QStringLiteral("Choose a valid map location."));
+    (capture.*start)(QPointF(0, 0), nullptr);
+    QCOMPARE(capture.error(), QStringLiteral("The camera preview is unavailable."));
+}
+
+static void scrollVideoActions(QQuickWindow *window, QPointingDevice *touch)
+{
+    window->resize(390, 360);
+    auto *scroll = mediaItem(window, "placeActionsScroll");
+    QVERIFY(scroll);
+    QTRY_VERIFY(scroll->property("contentHeight").toReal() > scroll->height());
+    const auto start = scroll->mapToScene({scroll->width() / 2, scroll->height() - 12}).toPoint();
+    const auto end = scroll->mapToScene({scroll->width() / 2, 12}).toPoint();
+    QTest::touchEvent(window, touch).press(0, start, window);
+    for (int step = 1; step <= 8; ++step) {
+        QTest::qWait(20);
+        QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 8, window);
+    }
+    QTest::touchEvent(window, touch).release(0, end, window);
+    QTRY_VERIFY(scroll->property("atYEnd").toBool());
+    saveScreenshot(window, QStringLiteral("phone-place-actions-scrolled.png"));
+    window->resize(390, 720);
+}
+
 static void opensCameraCaptureWithoutCamera(bool video)
 {
     QTemporaryDir directory;
@@ -596,13 +625,9 @@ static void opensCameraCaptureWithoutCamera(bool video)
     MediaCapture capture(notes, [] { return std::unique_ptr<QCamera>(); });
     QSignalSpy saved(&capture, &MediaCapture::saved);
     QVideoSink preview;
-    const auto start = video ? &MediaCapture::startVideo : &MediaCapture::startPhoto;
-    (capture.*start)(QPointF(0, 91), &preview);
-    QCOMPARE(capture.state(), MediaCapture::Idle);
-    QCOMPARE(capture.error(), QStringLiteral("Choose a valid map location."));
-    (capture.*start)(QPointF(0, 0), nullptr);
-    QCOMPARE(capture.error(), QStringLiteral("The camera preview is unavailable."));
-
+    rejectInvalidCameraInputs(capture, preview, video);
+    if (QTest::currentTestFailed())
+        return;
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                            {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
@@ -630,21 +655,9 @@ static void opensCameraCaptureWithoutCamera(bool video)
     QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
     QTRY_VERIFY(item(contextAction) && item(contextAction)->isVisible());
     if (video) {
-        window->resize(390, 360);
-        auto *scroll = item("placeActionsScroll");
-        QVERIFY(scroll);
-        QTRY_VERIFY(scroll->property("contentHeight").toReal() > scroll->height());
-        const auto start = scroll->mapToScene({scroll->width() / 2, scroll->height() - 12}).toPoint();
-        const auto end = scroll->mapToScene({scroll->width() / 2, 12}).toPoint();
-        QTest::touchEvent(window, touch).press(0, start, window);
-        for (int step = 1; step <= 8; ++step) {
-            QTest::qWait(20);
-            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 8, window);
-        }
-        QTest::touchEvent(window, touch).release(0, end, window);
-        QTRY_VERIFY(scroll->property("atYEnd").toBool());
-        saveScreenshot(window, QStringLiteral("phone-place-actions-scrolled.png"));
-        window->resize(390, 720);
+        scrollVideoActions(window, touch);
+        if (QTest::currentTestFailed())
+            return;
     }
     window->grabWindow();
     auto *placePanel = window->findChild<QObject *>(QStringLiteral("placePanel"));
