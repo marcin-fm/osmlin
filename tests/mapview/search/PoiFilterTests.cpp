@@ -688,6 +688,29 @@ void PoiFilterTest::matchesCustomPoiConditions()
 
 }
 
+namespace {
+template<typename Item, typename Tap>
+void enterPoiName(QQuickWindow *window, const Item &item, const Tap &tap,
+                  MapSearch *search, const QString &filter)
+{
+    const auto name = QStringLiteral("tourist attraction q243");
+    QVERIFY(tap("customPoiNameConstraint"));
+    for (const auto key : {Qt::Key_T, Qt::Key_O, Qt::Key_U, Qt::Key_R, Qt::Key_I, Qt::Key_S, Qt::Key_T, Qt::Key_Space})
+        QTest::keyClick(window, key);
+    QTest::keyClick(window, Qt::Key_A);
+    for (const auto key : {Qt::Key_T, Qt::Key_T, Qt::Key_R, Qt::Key_A, Qt::Key_C, Qt::Key_T, Qt::Key_I,
+                           Qt::Key_O, Qt::Key_N, Qt::Key_Space})
+        QTest::keyClick(window, key);
+    QTest::keyClick(window, Qt::Key_Q);
+    for (const auto key : {Qt::Key_2, Qt::Key_4, Qt::Key_3})
+        QTest::keyClick(window, key);
+    QVERIFY(item("customPoiNameConstraint"));
+    QCOMPARE(item("customPoiNameConstraint")->property("text").toString(), name);
+    QVERIFY(tap("saveCustomPoiFilter"));
+    QTRY_COMPARE(search->customFilter(filter).value(QStringLiteral("name")).toString(), name);
+}
+}
+
 void PoiFilterTest::editsCustomPoiFiltersWithTouch()
 {
     const QTemporaryDir directory;
@@ -838,18 +861,9 @@ void PoiFilterTest::editsCustomPoiFiltersWithTouch()
     QTRY_VERIFY(item("editCustomPoiFilter-user_eiffel_lookup") && item("editCustomPoiFilter-user_eiffel_lookup")->isVisible());
     QVERIFY(tap("editCustomPoiFilter-user_eiffel_lookup"));
     QTRY_VERIFY(item("customPoiNameConstraint") && item("customPoiNameConstraint")->isVisible());
-    QVERIFY(tap("customPoiNameConstraint"));
-    for (const auto key : {Qt::Key_T, Qt::Key_O, Qt::Key_U, Qt::Key_R, Qt::Key_I, Qt::Key_S, Qt::Key_T, Qt::Key_Space})
-        QTest::keyClick(window, key);
-    QTest::keyClick(window, Qt::Key_A);
-    for (const auto key : {Qt::Key_T, Qt::Key_T, Qt::Key_R, Qt::Key_A, Qt::Key_C, Qt::Key_T, Qt::Key_I,
-                           Qt::Key_O, Qt::Key_N, Qt::Key_Space})
-        QTest::keyClick(window, key);
-    QTest::keyClick(window, Qt::Key_Q);
-    for (const auto key : {Qt::Key_2, Qt::Key_4, Qt::Key_3})
-        QTest::keyClick(window, key);
-    QCOMPARE(item("customPoiNameConstraint")->property("text").toString(), QStringLiteral("tourist attraction q243"));
-    QVERIFY(tap("saveCustomPoiFilter"));
+    enterPoiName(window, item, tap, map->search(), eiffelFilter);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(map->search()->category(), eiffelFilter);
     QTRY_VERIFY(!map->search()->busy());
     bool foundTower = false;
