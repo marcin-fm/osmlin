@@ -199,6 +199,9 @@ AisReceiver *MapView::aisReceiver() const
 MapView::~MapView()
 {
     m_wikipediaLookup->cancel();
+    // Signal all users of the routing registry before joining any of them.
+    m_routePlanner.stopWorkers();
+    m_linkedRoadSpeed->stop();
     m_linkedRoadSpeed->waitForFinished();
     m_wikipediaLookup->waitForFinished();
     m_transitStopLookup->waitForFinished();

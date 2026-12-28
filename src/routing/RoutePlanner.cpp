@@ -15,6 +15,7 @@
 #include "provider/TrackReverseDestination.h"
 #include "calculation/SimulationSpeedPolicy.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QLocale>
 #include <QSettings>
@@ -62,6 +63,8 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent),
     m_displayPreferences(std::make_unique<NavigationDisplayPreferences>()),
     m_avoidedRoads(this, avoidedRoadsContext())
 {
+    if (auto app = QCoreApplication::instance())
+        connect(app, &QCoreApplication::aboutToQuit, this, &RoutePlanner::stopWorkers);
     m_gpsObservation.connectLossClock(this, [this] {
             return m_calculationLifecycle.live().guiding() && !m_simulatedNavigation && !m_gpsObservation.tunnelEstimateActive()
                 && !(m_progressSession.measured().remaining <= 0);
@@ -82,11 +85,15 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent),
             this, &RoutePlanner::acceptCalculationResult);
 }
 
+void RoutePlanner::stopWorkers()
+{
+    m_calculationLifecycle.scheduler.stop();
+    m_avoidedRoads.stop();
+}
+
 RoutePlanner::~RoutePlanner()
 {
-    // Both workers can need the native map registry. Signal both before either join.
-    m_calculationLifecycle.scheduler.cancelPendingAndDiscard();
-    m_avoidedRoads.discardLookup();
+    stopWorkers();
     m_avoidedRoads.waitForFinished();
     m_calculationLifecycle.scheduler.waitForFinished();
 }

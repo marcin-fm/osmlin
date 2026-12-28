@@ -23,6 +23,8 @@ RouteCalculationScheduler::~RouteCalculationScheduler()
 void RouteCalculationScheduler::schedule(Request request, const Factory &factory)
 {
     // Never detach a running calculation: shutdown must join it before ReleaseCore.
+    if (m_stopped)
+        return;
     if (m_busy) {
         if (request == Request::Replan) {
             m_completion = Completion::Replace;

@@ -85,6 +85,34 @@ void TrackTargetTest::joinsOfflineWorkersBeforeCoreRelease()
     QVERIFY(routing->cancelled && lookup->cancelled);
 }
 
+void TrackTargetTest::stopsLookupDuringAvailabilityChange()
+{
+    RoutePlanner planner;
+    planner.setMaps({MapViewTestSupport::testMap()});
+    QVERIFY(planner.canAvoidRoad());
+    QSignalSpy changes(&planner, &RoutePlanner::canAvoidRoadChanged);
+    connect(&planner, &RoutePlanner::canAvoidRoadChanged, &planner, &RoutePlanner::stopWorkers);
+    planner.avoidRoad({24.159547, 56.92607}, 5);
+    QCOMPARE(changes.size(), 1);
+    auto &roads = planner.m_avoidedRoads;
+    QVERIFY(!roads.pending());
+    QVERIFY(roads.m_progress && roads.m_progress->cancelled);
+    QVERIFY(!roads.m_roadLookup.future().isValid());
+    planner.avoidRoad({24.169659, 56.923128}, 5);
+    QCOMPARE(changes.size(), 1);
+    QVERIFY(!roads.m_roadLookup.future().isValid());
+}
+
+void TrackTargetTest::destroysPlannerDuringAvailabilityChange()
+{
+    auto planner = std::make_unique<RoutePlanner>();
+    planner->setMaps({MapViewTestSupport::testMap()});
+    QVERIFY(planner->canAvoidRoad());
+    connect(planner.get(), &RoutePlanner::canAvoidRoadChanged, this, [&] { planner.reset(); });
+    planner->avoidRoad({24.159547, 56.92607}, 5);
+    QVERIFY(!planner);
+}
+
 void TrackTargetTest::discardsLateWorkerResult()
 {
     RouteCalculationScheduler scheduler;

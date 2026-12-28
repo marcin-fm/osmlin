@@ -7,6 +7,7 @@
 #include "settings/ApplicationProfiles.h"
 
 #include <OsmAndCore/GpxDocument.h>
+#include <QCoreApplication>
 #include <QGeoCoordinate>
 #include <QSet>
 #include <QtConcurrentRun>
@@ -61,6 +62,8 @@ MeasureRoute::MeasureRoute(ApproximationFunction approximation, QObject *parent)
     : QObject(parent),
       m_approximation(std::move(approximation))
 {
+    if (auto app = QCoreApplication::instance())
+        connect(app, &QCoreApplication::aboutToQuit, this, &MeasureRoute::stopWorkers);
     connect(&m_approximation, &MeasurementApproximation::progressChanged, this, &MeasureRoute::changed);
     m_routingTimer.setInterval(150);
     connect(&m_routingTimer, &QTimer::timeout, this, &MeasureRoute::changed);
@@ -160,13 +163,25 @@ void MeasureRoute::profileSourcesChanged()
     emit changed();
 }
 
-MeasureRoute::~MeasureRoute()
+void MeasureRoute::stopWorkers()
 {
+    if (m_stopped)
+        return;
+    m_stopped = true;
+    m_routingTimer.stop();
+    disconnect(&m_worker, nullptr, this, nullptr);
+    disconnect(&m_recalculationWorker, nullptr, this, nullptr);
+    disconnect(&m_approximation, nullptr, this, nullptr);
     if (m_routingControl)
         m_routingControl->cancelled.store(true);
     m_approximation.cancel();
     if (m_recalculationControl)
         m_recalculationControl->cancelled.store(true);
+}
+
+MeasureRoute::~MeasureRoute()
+{
+    stopWorkers();
     m_worker.waitForFinished();
     m_approximation.waitForFinished();
     m_recalculationWorker.waitForFinished();
@@ -388,6 +403,8 @@ void MeasureRoute::invalidateRoutes()
 
 void MeasureRoute::scheduleRoutes()
 {
+    if (m_stopped)
+        return;
     std::optional<Leg> missing;
     QSet<Leg> current;
     if (m_routingCancelled) {
@@ -485,6 +502,8 @@ void MeasureRoute::cancelRecalculation()
 
 bool MeasureRoute::recalculateAll()
 {
+    if (m_stopped)
+        return false;
     if (!canRecalculate())
         return false;
     m_recalculationError.clear();
@@ -804,6 +823,8 @@ void MeasureRoute::commit(State next)
 
 bool MeasureRoute::previewApproximation(const QString &profile, double distance)
 {
+    if (m_stopped)
+        return false;
     const auto router = resolveProfile(profile);
     if (m_approximation.running() || m_recalculating || profile.isEmpty() || !RouteProvider::usesOfflineRouter(router)
         || m_edit.view().points.size() < 2)

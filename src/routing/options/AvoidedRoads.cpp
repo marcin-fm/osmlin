@@ -2,6 +2,8 @@
 #include "routing/RoutePlanner.h"
 
 #include <QCoreApplication>
+#include <QPointer>
+#include <QScopeGuard>
 #include <QGeoCoordinate>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -19,10 +21,18 @@ AvoidedRoads::AvoidedRoads(QObject *owner, Context context)
     : m_owner(owner), m_context(std::move(context))
 {
     QObject::connect(&m_roadLookup, &QFutureWatcherBase::finished, m_owner, [this] {
-        QScopedValueRollback completing(m_completingRoadLookup, true);
+        if (m_stopped)
+            return;
+        const QPointer<QObject> alive(m_owner);
+        m_completingRoadLookup = true;
+        const auto completing = qScopeGuard([this, alive] {
+            if (alive)
+                m_completingRoadLookup = false;
+        });
         m_roadLookupPending = false;
-        m_context.availabilityChanged();
-        if (m_discardRoadLookup || !m_context.eligible())
+        const auto notify = m_context.availabilityChanged;
+        notify();
+        if (!alive || m_stopped || m_discardRoadLookup || !m_context.eligible())
             return;
         if (const auto road = m_roadLookup.result())
             add(*road);
@@ -75,7 +85,7 @@ QVariantList AvoidedRoads::rows(const QString &profile) const
 
 void AvoidedRoads::avoid(const QPointF &point, double routeSearchRadius)
 {
-    if (m_changingAvoidedRoads || m_completingRoadLookup || !m_context.eligible()
+    if (m_stopped || m_changingAvoidedRoads || m_completingRoadLookup || !m_context.eligible()
         || !QGeoCoordinate(point.y(), point.x()).isValid())
         return;
     if (const auto road = RouteProvider::roadOnRoute(m_context.route(), point, routeSearchRadius)) {
@@ -85,7 +95,11 @@ void AvoidedRoads::avoid(const QPointF &point, double routeSearchRadius)
     m_discardRoadLookup = false;
     m_progress = std::make_shared<RouteProvider::ApproximationProgress>();
     m_roadLookupPending = true;
-    m_context.availabilityChanged();
+    const QPointer<QObject> alive(m_owner);
+    const auto notify = m_context.availabilityChanged;
+    notify();
+    if (!alive || m_stopped)
+        return;
     m_roadLookup.setFuture(QtConcurrent::run(RouteProvider::nearbyRoad, m_context.maps(), point,
                                              m_context.profile(), m_progress));
 }

@@ -328,11 +328,15 @@ double RouteProvider::RoadSpeed::forBearing(double bearing) const
 }
 
 RouteProvider::RoadSpeed RouteProvider::nearbyRoadSpeed(const QList<QUrl> &maps, const QPointF &point,
-                                                      const QString &profile)
+                                                      const QString &profile, const WorkerProgress &progress)
 {
-    const QMutexLocker lock(&routingFilesMutex);
-    const RoutingFiles files(maps);
-    const auto segment = files.isEmpty() ? nullptr : findNearbySegment(point, profile);
+    const auto lock = acquireRegistry(progress);
+    if (!lock)
+        return {};
+    const RoutingFiles files(maps, progress);
+    if (files.isEmpty() || (progress && progress->cancelled))
+        return {};
+    const auto segment = findNearbySegment(point, profile, progress);
     if (!segment || !segment->road)
         return {};
 

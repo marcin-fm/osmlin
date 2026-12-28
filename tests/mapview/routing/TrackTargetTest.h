@@ -111,6 +111,8 @@ private slots:
     void joinsStalledProviderBeforeCoreRelease_data();
     void joinsStalledProviderBeforeCoreRelease();
     void joinsOfflineWorkersBeforeCoreRelease();
+    void stopsLookupDuringAvailabilityChange();
+    void destroysPlannerDuringAvailabilityChange();
     void discardsLateWorkerResult();
     void supersededCalculationAdmission();
     void calculationAdmissionReadsObserverChanges_data();

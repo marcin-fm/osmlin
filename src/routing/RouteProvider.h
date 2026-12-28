@@ -179,7 +179,8 @@ double profileSpeed(const QString &profile);
 std::optional<Road> roadOnRoute(const Route &route, const QPointF &point, double radius);
 std::optional<Road> nearbyRoad(const QList<QUrl> &maps, const QPointF &point, const QString &profile,
                                const WorkerProgress &progress = {});
-RoadSpeed nearbyRoadSpeed(const QList<QUrl> &maps, const QPointF &point, const QString &profile);
+RoadSpeed nearbyRoadSpeed(const QList<QUrl> &maps, const QPointF &point, const QString &profile,
+                          const WorkerProgress &progress = {});
 Route calculate(const QList<QUrl> &maps, const QPointF &start, const QPointF &end,
                 const QString &profile, const QList<QPointF> &stops = {},
                 const Options &options = {}, const Options &walkingOptions = {});

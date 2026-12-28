@@ -205,7 +205,7 @@ static void preservesReentrantLinkedSpeedPublication()
     input.following = true;
     input.alwaysShow = true;
     const RouteProvider::RoadSpeed road{{{24.16, 56.92}, {24.17, 56.92}}, 0, 40, 40};
-    LinkedRoadSpeed owner([&] { return input; }, [road](const auto &, const auto &, const auto &) { return road; });
+    LinkedRoadSpeed owner([&] { return input; }, [road](const auto &, const auto &, const auto &, const auto &) { return road; });
     QStringList events;
     QObject::connect(&owner, &LinkedRoadSpeed::linkedLabelChanged, &owner, [&] {
         events << QStringLiteral("linked:") + owner.linkedLabel();
@@ -245,7 +245,7 @@ static void discardsResetLinkedSpeedLookup()
     input.alwaysShow = true;
     input.profile = QStringLiteral("old");
     const RouteProvider::RoadSpeed road{{{24.16, 56.92}, {24.17, 56.92}}, 0, 40, 40};
-    LinkedRoadSpeed owner([&] { return input; }, [control, road](const auto &maps, const auto &point, const auto &profile) {
+    LinkedRoadSpeed owner([&] { return input; }, [control, road](const auto &maps, const auto &point, const auto &profile, const auto &) {
         if (profile == QStringLiteral("old")) {
             control->entered.release();
             control->release.tryAcquire(1, 5000);
@@ -274,8 +274,38 @@ static void discardsResetLinkedSpeedLookup()
     QCOMPARE(owner.linkedLabel(), QString());
 }
 
+static void stopsLinkedLookupBeforeJoin()
+{
+    LinkedRoadSpeed::Inputs input;
+    input.maps = {QUrl(QStringLiteral("file:///map.obf"))};
+    input.fix = QGeoPositionInfo(QGeoCoordinate(56.92, 24.165), QDateTime::currentDateTimeUtc());
+    input.following = input.alwaysShow = true;
+    QSemaphore entered;
+    std::atomic_int calls = 0;
+    std::atomic_bool cancelled = false;
+    LinkedRoadSpeed owner([&] { return input; }, [&](const auto &, const auto &, const auto &, const auto &progress) {
+        ++calls;
+        entered.release();
+        QDeadlineTimer deadline(5000);
+        while (!progress->cancelled && !deadline.hasExpired())
+            QThread::msleep(1);
+        cancelled = progress->cancelled.load();
+        return RouteProvider::RoadSpeed{};
+    });
+    owner.refresh();
+    QVERIFY(entered.tryAcquire(1, 2000));
+    owner.stop();
+    owner.waitForFinished();
+    QVERIFY(cancelled.load());
+    owner.reset();
+    QCoreApplication::processEvents();
+    owner.waitForFinished();
+    QCOMPARE(calls.load(), 1);
+}
+
 void MapViewTest::selectsLinkedRoadSpeedByBearing()
 {
+    stopsLinkedLookupBeforeJoin();
     const RouteProvider::RoadSpeed road{{{24.16, 56.92}, {24.17, 56.92}}, 350, 50.0 / 3.6, 30.0 / 3.6};
     QCOMPARE(road.forBearing(5), 50.0 / 3.6);
     QCOMPARE(road.forBearing(175), 30.0 / 3.6);

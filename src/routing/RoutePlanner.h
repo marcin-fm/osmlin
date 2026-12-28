@@ -25,7 +25,6 @@
 #include <optional>
 #include <memory>
 
-class RouteQuickActionTransaction;
 class NavigationDisplayPreferences;
 class RecalculationPreferences;
 class ApplicationProfiles;
@@ -150,6 +149,7 @@ public:
 
     explicit RoutePlanner(QObject *parent = nullptr);
     ~RoutePlanner() override;
+    void stopWorkers();
 
     ApplicationProfiles *applicationProfiles() const;
     void setApplicationProfiles(ApplicationProfiles *profiles);

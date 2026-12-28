@@ -170,6 +170,8 @@ private:
     QList<QList<QPointF>> geometry() const;
     void invalidateRoutes();
     void invalidateApproximation();
+    void stopWorkers();
+    bool m_stopped = false;
     void scheduleRoutes();
     void cancelRecalculation();
 

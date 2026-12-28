@@ -30,6 +30,12 @@ public:
     explicit AvoidedRoads(QObject *owner, Context context);
     ~AvoidedRoads();
     void waitForFinished();
+    void stop()
+    {
+        m_stopped = true;
+        m_roadLookupPending = false;
+        discardLookup();
+    }
     void discardLookup()
     {
         m_discardRoadLookup = true;
@@ -63,6 +69,7 @@ private:
     QHash<QString, QList<RouteProvider::Road>> m_roads;
     QFutureWatcher<std::optional<RouteProvider::Road>> m_roadLookup;
     RouteProvider::WorkerProgress m_progress;
+    bool m_stopped = false;
     bool m_roadLookupPending = false;
     bool m_completingRoadLookup = false;
     bool m_discardRoadLookup = false;

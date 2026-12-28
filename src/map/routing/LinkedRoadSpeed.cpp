@@ -9,6 +9,8 @@
 LinkedRoadSpeed::LinkedRoadSpeed(Supplier supplier, Lookup lookup)
     : m_supplier(std::move(supplier)), m_lookup(std::move(lookup))
 {
+    if (auto app = QCoreApplication::instance())
+        connect(app, &QCoreApplication::aboutToQuit, this, &LinkedRoadSpeed::stop);
     connect(&m_worker, &QFutureWatcherBase::finished, this, [this] {
         if (!m_discard)
             m_road = m_worker.result();
@@ -18,7 +20,16 @@ LinkedRoadSpeed::LinkedRoadSpeed(Supplier supplier, Lookup lookup)
 
 LinkedRoadSpeed::~LinkedRoadSpeed()
 {
+    stop();
     waitForFinished();
+}
+
+void LinkedRoadSpeed::stop()
+{
+    m_stopped = true;
+    m_discard = true;
+    if (m_progress)
+        m_progress->cancelled = true;
 }
 
 void LinkedRoadSpeed::waitForFinished()
@@ -45,6 +56,8 @@ void LinkedRoadSpeed::reset()
 
 void LinkedRoadSpeed::refresh()
 {
+    if (m_stopped)
+        return;
     QString label;
     QString widgetLabel;
     double roadSpeed = 0;
@@ -61,7 +74,8 @@ void LinkedRoadSpeed::refresh()
             if (!nearLastRequest && distance > 15 && !m_worker.isRunning()) {
                 m_discard = false;
                 m_query = coordinate;
-                m_worker.setFuture(QtConcurrent::run(m_lookup, input.maps, point, input.profile));
+                m_progress = std::make_shared<RouteProvider::ApproximationProgress>();
+                m_worker.setFuture(QtConcurrent::run(m_lookup, input.maps, point, input.profile, m_progress));
             }
             if (distance < 70) {
                 const auto speed = m_road.forBearing(fix.attribute(QGeoPositionInfo::Direction));

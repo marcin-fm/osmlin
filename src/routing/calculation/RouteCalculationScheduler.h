@@ -31,6 +31,7 @@ public:
         discardCurrent();
     }
     RouteProvider::WorkerProgress progress() const { return m_progress; }
+    void stop() { m_stopped = true; cancelPendingAndDiscard(); }
     bool busy() const { return m_busy; }
     quint64 generation() const { return m_generation; }
     void waitForFinished() { m_worker.waitForFinished(); }
@@ -43,6 +44,7 @@ private:
     friend class MapViewTest;
     QFutureWatcher<RouteProvider::Route> m_worker;
     RouteProvider::WorkerProgress m_progress;
+    bool m_stopped = false;
     bool m_busy = false;
     enum class Completion { Publish, Discard, Replace };
     Completion m_completion = Completion::Publish;
