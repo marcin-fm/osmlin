@@ -12,9 +12,50 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <utility>
 
 namespace {
+
+std::optional<StreetImagery::Picture> sequencePicture(const QJsonObject &obj,
+                                                       StreetImageryLayer::Provider source,
+                                                       const QString &sequenceId)
+{
+    const auto props = source == StreetImageryLayer::PanoramaxProvider ? obj.value(QStringLiteral("properties")).toObject() : obj;
+    const auto coords = obj.value(QStringLiteral("geometry")).toObject().value(QStringLiteral("coordinates")).toArray();
+    const auto sequence = obj.value(source == StreetImageryLayer::PanoramaxProvider ? QStringLiteral("collection") : QStringLiteral("sequence")).toString();
+    if (sequence != sequenceId || coords.size() < 2
+        || !coords.at(0).isDouble() || !coords.at(1).isDouble())
+        return std::nullopt;
+    StreetImagery::Picture picture;
+    picture.id = obj.value(QStringLiteral("id")).toString();
+    picture.sequenceId = sequenceId;
+    picture.coordinate = QGeoCoordinate(coords.at(1).toDouble(), coords.at(0).toDouble());
+    if (source == StreetImageryLayer::MapillaryProvider) {
+        const auto timestamp = props.value(QStringLiteral("captured_at"));
+        const double millis = timestamp.toDouble();
+        if (!timestamp.isDouble() || !std::isfinite(millis)
+            || millis < -0x1p63 || millis >= 0x1p63)
+            return std::nullopt;
+    }
+    picture.capturedAt = source == StreetImageryLayer::PanoramaxProvider
+        ? QDateTime::fromString(props.value(QStringLiteral("datetime")).toString(), Qt::ISODate)
+        : QDateTime::fromMSecsSinceEpoch(qint64(props.value(QStringLiteral("captured_at")).toDouble()), Qt::UTC);
+    picture.panorama = props.value(QStringLiteral("is_pano")).toBool()
+        || props.value(QStringLiteral("view:projection")).toString() == QStringLiteral("equirectangular")
+        || props.value(QStringLiteral("pers:interior_orientation")).toObject().value(QStringLiteral("field_of_view")).toDouble() == 360;
+    const auto heading = props.value(source == StreetImageryLayer::PanoramaxProvider ? QStringLiteral("view:azimuth") : QStringLiteral("compass_angle"));
+    if (heading.isDouble())
+        picture.heading = heading.toDouble();
+    for (const auto &provider : obj.value(QStringLiteral("providers")).toArray()) {
+        const auto p = provider.toObject();
+        if (p.value(QStringLiteral("roles")).toArray().contains(QStringLiteral("producer")))
+            picture.accountId = p.value(QStringLiteral("id")).toString();
+    }
+    if (picture.id.isEmpty() || picture.id.size() > 128 || !picture.coordinate.isValid() || !picture.capturedAt.isValid())
+        return std::nullopt;
+    return picture;
+}
 
 struct SequenceContinuation {
     QUrl next;
@@ -618,39 +659,10 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page, quint64 
         bool truncated = false;
         for (const auto &entry : entries) {
             const auto obj = entry.toObject();
-            const auto props = m_provider == PanoramaxProvider ? obj.value(QStringLiteral("properties")).toObject() : obj;
-            const auto coords = obj.value(QStringLiteral("geometry")).toObject().value(QStringLiteral("coordinates")).toArray();
-            const auto sequence = obj.value(m_provider == PanoramaxProvider ? QStringLiteral("collection") : QStringLiteral("sequence")).toString();
-            if (sequence != m_sequenceId || coords.size() < 2
-                || !coords.at(0).isDouble() || !coords.at(1).isDouble())
+            const auto decoded = sequencePicture(obj, m_provider, m_sequenceId);
+            if (!decoded)
                 continue;
-            StreetImagery::Picture picture;
-            picture.id = obj.value(QStringLiteral("id")).toString();
-            picture.sequenceId = m_sequenceId;
-            picture.coordinate = QGeoCoordinate(coords.at(1).toDouble(), coords.at(0).toDouble());
-            if (m_provider == MapillaryProvider) {
-                const auto timestamp = props.value(QStringLiteral("captured_at"));
-                const double millis = timestamp.toDouble();
-                if (!timestamp.isDouble() || !std::isfinite(millis)
-                    || millis < -0x1p63 || millis >= 0x1p63)
-                    continue;
-            }
-            picture.capturedAt = m_provider == PanoramaxProvider
-                ? QDateTime::fromString(props.value(QStringLiteral("datetime")).toString(), Qt::ISODate)
-                : QDateTime::fromMSecsSinceEpoch(qint64(props.value(QStringLiteral("captured_at")).toDouble()), Qt::UTC);
-            picture.panorama = props.value(QStringLiteral("is_pano")).toBool()
-                || props.value(QStringLiteral("view:projection")).toString() == QStringLiteral("equirectangular")
-                || props.value(QStringLiteral("pers:interior_orientation")).toObject().value(QStringLiteral("field_of_view")).toDouble() == 360;
-            const auto heading = props.value(m_provider == PanoramaxProvider ? QStringLiteral("view:azimuth") : QStringLiteral("compass_angle"));
-            if (heading.isDouble())
-                picture.heading = heading.toDouble();
-            for (const auto &provider : obj.value(QStringLiteral("providers")).toArray()) {
-                const auto p = provider.toObject();
-                if (p.value(QStringLiteral("roles")).toArray().contains(QStringLiteral("producer")))
-                    picture.accountId = p.value(QStringLiteral("id")).toString();
-            }
-            if (picture.id.isEmpty() || picture.id.size() > 128 || !picture.coordinate.isValid() || !picture.capturedAt.isValid())
-                continue;
+            const auto &picture = *decoded;
             if (m_sequencePictureIds.contains(picture.id))
                 continue;
             if (m_sequencePictures.size() >= 10000) {
