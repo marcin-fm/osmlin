@@ -26,17 +26,38 @@ void writeHeader(QDataStream &out, Operation operation, const QList<QUrl> &maps,
         out << plugin->fileName << plugin->xml;
 }
 
-QByteArray request(Operation operation, const QList<QUrl> &maps, const QString &profile,
-                   const QPointF &point, const RouteProvider::WorkerProgress &progress)
+class NativeRequest
 {
     QByteArray bytes;
-    QDataStream out(&bytes, QIODevice::WriteOnly);
-    writeHeader(out, operation, maps, profile);
-    out << point;
-    if (out.status() != QDataStream::Ok)
-        return {};
-    return NativeProcess::run({QStringLiteral("--native-router")}, bytes, progress->cancelled)
-        .value_or(QByteArray());
+public:
+    QDataStream out;
+
+    NativeRequest(Operation operation, const QList<QUrl> &maps, const QString &profile)
+        : out(&bytes, QIODevice::WriteOnly)
+    {
+        writeHeader(out, operation, maps, profile);
+    }
+
+    std::optional<QByteArray> run(const std::atomic_bool &cancelled, std::atomic<float> *fraction = nullptr)
+    {
+        if (out.status() != QDataStream::Ok)
+            return {};
+        return NativeProcess::run({QStringLiteral("--native-router")}, bytes, cancelled, {}, fraction);
+    }
+
+};
+
+bool complete(const QDataStream &stream)
+{
+    return stream.status() == QDataStream::Ok && stream.atEnd();
+}
+
+QByteArray pointRequest(Operation operation, const QList<QUrl> &maps, const QString &profile,
+                        const QPointF &point, const RouteProvider::WorkerProgress &progress)
+{
+    NativeRequest request(operation, maps, profile);
+    request.out << point;
+    return request.run(progress->cancelled).value_or(QByteArray());
 }
 
 bool measureRequest(QDataStream &in, QDataStream &out, const QList<QUrl> &maps, const QString &profile)
@@ -47,7 +68,7 @@ bool measureRequest(QDataStream &in, QDataStream &out, const QList<QUrl> &maps, 
     float offset = 0, scale = 1;
     in >> points >> approximate >> distance >> offset >> scale;
     const auto options = NativeRouteData::readOptions(in);
-    if (in.status() || !in.atEnd() || points.size() < 2)
+    if (!complete(in) || points.size() < 2)
         return false;
     auto progress = std::make_shared<RouteProvider::ApproximationProgress>();
     progress->segmentOffset = offset;
@@ -98,13 +119,13 @@ bool dispatch(QDataStream &in, QDataStream &out)
         in >> end >> stops;
         const auto options = NativeRouteData::readOptions(in);
         const auto walking = NativeRouteData::readOptions(in);
-        if (in.status() != QDataStream::Ok || !in.atEnd())
+        if (!complete(in))
             return false;
         const auto route = RouteProvider::calculate(maps, point, end, profile, stops, options, walking);
         NativeRouteData::writeRoute(out, route);
         return out.status() == QDataStream::Ok;
     }
-    if (in.status() != QDataStream::Ok || !in.atEnd())
+    if (!complete(in))
         return false;
     switch (operation) {
     case Operation::Road: {
@@ -131,22 +152,16 @@ RouteProvider::Route NativeRouter::measure(
     std::optional<double> distance, const RouteProvider::Options &options,
     const RouteProvider::WorkerProgress &progress)
 {
-    QByteArray bytes;
-    QDataStream out(&bytes, QIODevice::WriteOnly);
-    writeHeader(out, Operation::Measure, maps, profile);
-    out << points << bool(distance) << distance.value_or(0) << progress->segmentOffset.load()
-        << progress->segmentScale.load();
-    NativeRouteData::writeOptions(out, options);
-    if (!out.status()) {
-        const auto reply = NativeProcess::run({QStringLiteral("--native-router")}, bytes,
-                                               progress->cancelled, {}, &progress->fraction);
-        if (reply) {
-            QDataStream in(*reply);
-            auto result = NativeRouteData::readRoute(in);
-            NativeRouteData::readGeometry(in, result);
-            if (!in.status() && in.atEnd())
-                return result;
-        }
+    NativeRequest request(Operation::Measure, maps, profile);
+    request.out << points << bool(distance) << distance.value_or(0) << progress->segmentOffset.load()
+                << progress->segmentScale.load();
+    NativeRouteData::writeOptions(request.out, options);
+    if (const auto reply = request.run(progress->cancelled, &progress->fraction)) {
+        QDataStream in(*reply);
+        auto result = NativeRouteData::readRoute(in);
+        NativeRouteData::readGeometry(in, result);
+        if (complete(in))
+            return result;
     }
     RouteProvider::Route failed;
     if (!progress->cancelled)
@@ -162,15 +177,11 @@ RouteProvider::Route NativeRouter::calculate(
     const QString &profile, const QList<QPointF> &stops, const RouteProvider::Options &options,
     const RouteProvider::Options &walkingOptions)
 {
-    QByteArray bytes;
-    QDataStream out(&bytes, QIODevice::WriteOnly);
-    writeHeader(out, Operation::Calculate, maps, profile);
-    out << start << end << stops;
-    NativeRouteData::writeOptions(out, options);
-    NativeRouteData::writeOptions(out, walkingOptions);
-    std::optional<QByteArray> reply;
-    if (!out.status())
-        reply = NativeProcess::run({QStringLiteral("--native-router")}, bytes, options.progress->cancelled);
+    NativeRequest request(Operation::Calculate, maps, profile);
+    request.out << start << end << stops;
+    NativeRouteData::writeOptions(request.out, options);
+    NativeRouteData::writeOptions(request.out, walkingOptions);
+    const auto reply = request.run(options.progress->cancelled);
     return calculationReply(reply, options.progress->cancelled);
 }
 
@@ -179,7 +190,7 @@ RouteProvider::Route NativeRouter::calculationReply(const std::optional<QByteArr
     if (reply && !cancelled) {
         QDataStream in(*reply);
         auto result = NativeRouteData::readRoute(in);
-        if (!in.status() && in.atEnd())
+        if (complete(in))
             return result;
     }
     RouteProvider::Route failed;
@@ -215,14 +226,14 @@ std::optional<RouteProvider::Road> NativeRouter::road(
     const QList<QUrl> &maps, const QPointF &point, const QString &profile,
     const RouteProvider::WorkerProgress &progress)
 {
-    QDataStream in(request(Operation::Road, maps, profile, point, progress));
+    QDataStream in(pointRequest(Operation::Road, maps, profile, point, progress));
     bool found = false;
     in >> found;
     if (!found)
         return {};
     RouteProvider::Road result;
     in >> result.id >> result.location >> result.name;
-    if (in.status() != QDataStream::Ok || !in.atEnd())
+    if (!complete(in))
         return {};
     return result;
 }
@@ -231,10 +242,10 @@ RouteProvider::RoadSpeed NativeRouter::speed(
     const QList<QUrl> &maps, const QPointF &point, const QString &profile,
     const RouteProvider::WorkerProgress &progress)
 {
-    QDataStream in(request(Operation::Speed, maps, profile, point, progress));
+    QDataStream in(pointRequest(Operation::Speed, maps, profile, point, progress));
     RouteProvider::RoadSpeed result;
     in >> result.points >> result.forwardBearing >> result.forward >> result.backward;
-    if (in.status() != QDataStream::Ok || !in.atEnd())
+    if (!complete(in))
         return {};
     return result;
 }
