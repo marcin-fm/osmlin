@@ -17,6 +17,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -28,6 +29,80 @@
 using namespace MapViewTestSupport;
 using SearchTestSupport::SearchMapWindow;
 
+namespace {
+void seedNavigationAndTrack(SearchHistory &navigation, const QTemporaryDir &directory)
+{
+    QVERIFY(navigation.record(QStringLiteral("NavigationOnly"), {}, {13, 51}));
+    QFile trackFile(directory.filePath(QStringLiteral("Deleted.gpx")));
+    QVERIFY(trackFile.open(QIODevice::WriteOnly));
+    QVERIFY(trackFile.write("<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Test</name><trkseg><trkpt lat=\"51\" lon=\"13\"/><trkpt lat=\"51.1\" lon=\"13.1\"/></trkseg></trk></gpx>") > 0);
+    trackFile.close();
+}
+
+void checkHistoryLabels(QQuickWindow *window)
+{
+    auto *searchPage = window->findChild<QObject *>(QStringLiteral("searchPage"));
+    QVERIFY(searchPage);
+    QVariant resolvedCategory;
+    const QVariant resolvedAddress = QVariantMap{{QStringLiteral("historyResolvedAddress"), true},
+                                                 {QStringLiteral("historyPointType"), QStringLiteral("location")}};
+    auto *historyState = searchPage->findChild<QObject *>(QStringLiteral("searchHistoryState"));
+    QVERIFY(historyState);
+    QVERIFY(QMetaObject::invokeMethod(historyState, "categoryName", Q_RETURN_ARG(QVariant, resolvedCategory),
+                                      Q_ARG(QVariant, resolvedAddress)));
+    QCOMPARE(resolvedCategory.toString(), QStringLiteral("Address"));
+    const auto historyLabel = [historyState](const QVariantMap &row) {
+        QVariant result;
+        if (!QMetaObject::invokeMethod(historyState, "categoryName", Q_RETURN_ARG(QVariant, result),
+                                       Q_ARG(QVariant, row)))
+            return QStringLiteral("<invoke failed>");
+        return result.toString();
+    };
+    QCOMPARE(historyLabel({{QStringLiteral("historyPoiCategoryKey"), QStringLiteral("sustenance")},
+                           {QStringLiteral("historyPoiSubtypeKey"), QStringLiteral("cafe")},
+                           {QStringLiteral("historyPointType"), QStringLiteral("favorite")}}),
+             QStringLiteral("Food"));
+    QCOMPARE(historyLabel({{QStringLiteral("historyPoiCategoryKey"), QStringLiteral("unknown_category")},
+                           {QStringLiteral("historyPoiSubtypeKey"), QStringLiteral("cafe")},
+                           {QStringLiteral("historyPointType"), QStringLiteral("favorite")}}),
+             QStringLiteral("Food"));
+    QCOMPARE(historyLabel({{QStringLiteral("historyPoiCategoryKey"), QStringLiteral("shop")},
+                           {QStringLiteral("historyPoiSubtypeKey"), QStringLiteral("cafe")},
+                           {QStringLiteral("historyPointType"), QStringLiteral("poi")}}),
+             QStringLiteral("Store"));
+    QCOMPARE(historyLabel({{QStringLiteral("historyPoiCategoryKey"), QStringLiteral("unknown_category")},
+                           {QStringLiteral("historyPoiSubtypeKey"), QStringLiteral("unknown_type")},
+                           {QStringLiteral("historyPointType"), QStringLiteral("favorite")}}),
+             QStringLiteral("Favorite"));
+}
+
+void chooseHistorySource(QQuickWindow *window, QPointingDevice *touch, QPointer<QQuickItem> sourceFilter, int index)
+{
+    QVERIFY(sourceFilter && sourceFilter->isVisible());
+    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("searchHistorySourceFilter")), sourceFilter.data());
+    QPointer<QObject> sourcePopup = sourceFilter->property("popup").value<QObject *>();
+    QVERIFY(sourcePopup);
+    const auto filterCenter = sceneCenter(sourceFilter);
+    QTest::touchEvent(window, touch).press(0, filterCenter, window);
+    QTest::touchEvent(window, touch).release(0, filterCenter, window);
+    // A visible popup can still be entering; Breeze does not accept
+    // touches on its delegates until the opening transition finishes.
+    QTRY_VERIFY(sourcePopup && sourcePopup->property("opened").toBool());
+    auto *choices = sourcePopup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(choices);
+    auto *choice = sceneItem(choices, QStringLiteral("searchHistorySourceChoice-%1").arg(index));
+    QTRY_VERIFY(choice && choice->isVisible());
+    QSignalSpy clicked(choice, SIGNAL(clicked()));
+    QVERIFY(clicked.isValid());
+    const auto position = sceneCenter(choice);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_COMPARE(clicked.size(), 1);
+    QTRY_VERIFY(sourceFilter && sourceFilter->property("currentIndex").toInt() == index);
+    QTRY_VERIFY(sourcePopup && !sourcePopup->property("visible").toBool());
+}
+}
+
 void MapViewTest::reopensSearchHistoryWithTouch()
 {
     const QTemporaryDir directory;
@@ -35,11 +110,9 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     SearchHistory history(directory.filePath(QStringLiteral("search-history.json")));
     SearchHistory navigation(directory.filePath(QStringLiteral("navigation-history.json")), nullptr, nullptr,
                              SearchHistory::Source::Navigation);
-    QVERIFY(navigation.record(QStringLiteral("NavigationOnly"), {}, {13, 51}));
-    QFile trackFile(directory.filePath(QStringLiteral("Deleted.gpx")));
-    QVERIFY(trackFile.open(QIODevice::WriteOnly));
-    QVERIFY(trackFile.write("<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Test</name><trkseg><trkpt lat=\"51\" lon=\"13\"/><trkpt lat=\"51.1\" lon=\"13.1\"/></trkseg></trk></gpx>") > 0);
-    trackFile.close();
+    seedNavigationAndTrack(navigation, directory);
+    if (QTest::currentTestFailed())
+        return;
     Tracks tracks(directory.path());
     QCOMPARE(tracks.count(), 1);
     QQmlApplicationEngine engine;
@@ -89,39 +162,9 @@ void MapViewTest::reopensSearchHistoryWithTouch()
         tap(QStringLiteral("searchHistoryTab"));
     };
     openSearch();
-    auto *searchPage = window->findChild<QObject *>(QStringLiteral("searchPage"));
-    QVERIFY(searchPage);
-    QVariant resolvedCategory;
-    const QVariant resolvedAddress = QVariantMap{{QStringLiteral("historyResolvedAddress"), true},
-                                                 {QStringLiteral("historyPointType"), QStringLiteral("location")}};
-    auto *historyState = searchPage->findChild<QObject *>(QStringLiteral("searchHistoryState"));
-    QVERIFY(historyState);
-    QVERIFY(QMetaObject::invokeMethod(historyState, "categoryName", Q_RETURN_ARG(QVariant, resolvedCategory),
-                                      Q_ARG(QVariant, resolvedAddress)));
-    QCOMPARE(resolvedCategory.toString(), QStringLiteral("Address"));
-    const auto historyLabel = [historyState](const QVariantMap &row) {
-        QVariant result;
-        if (!QMetaObject::invokeMethod(historyState, "categoryName", Q_RETURN_ARG(QVariant, result),
-                                       Q_ARG(QVariant, row)))
-            return QStringLiteral("<invoke failed>");
-        return result.toString();
-    };
-    QCOMPARE(historyLabel({{QStringLiteral("historyPoiCategoryKey"), QStringLiteral("sustenance")},
-                           {QStringLiteral("historyPoiSubtypeKey"), QStringLiteral("cafe")},
-                           {QStringLiteral("historyPointType"), QStringLiteral("favorite")}}),
-             QStringLiteral("Food"));
-    QCOMPARE(historyLabel({{QStringLiteral("historyPoiCategoryKey"), QStringLiteral("unknown_category")},
-                           {QStringLiteral("historyPoiSubtypeKey"), QStringLiteral("cafe")},
-                           {QStringLiteral("historyPointType"), QStringLiteral("favorite")}}),
-             QStringLiteral("Food"));
-    QCOMPARE(historyLabel({{QStringLiteral("historyPoiCategoryKey"), QStringLiteral("shop")},
-                           {QStringLiteral("historyPoiSubtypeKey"), QStringLiteral("cafe")},
-                           {QStringLiteral("historyPointType"), QStringLiteral("poi")}}),
-             QStringLiteral("Store"));
-    QCOMPARE(historyLabel({{QStringLiteral("historyPoiCategoryKey"), QStringLiteral("unknown_category")},
-                           {QStringLiteral("historyPoiSubtypeKey"), QStringLiteral("unknown_type")},
-                           {QStringLiteral("historyPointType"), QStringLiteral("favorite")}}),
-             QStringLiteral("Favorite"));
+    checkHistoryLabels(window);
+    if (QTest::currentTestFailed())
+        return;
     selectHistory();
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
     auto *historyList = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
@@ -141,34 +184,20 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     for (int i = 0; i < 3; ++i)
         QTest::keyClick(window, Qt::Key_Backspace);
     QTRY_COMPARE(historyList->property("count").toInt(), 2);
-    auto *sourceFilter = sceneItem(window->contentItem(), QStringLiteral("searchHistorySourceFilter"));
+    QPointer<QQuickItem> sourceFilter = sceneItem(window->contentItem(), QStringLiteral("searchHistorySourceFilter"));
     QVERIFY(sourceFilter && sourceFilter->isVisible());
-    auto *sourcePopup = sourceFilter->property("popup").value<QObject *>();
-    QVERIFY(sourcePopup);
-    const auto selectSource = [&](int index) {
-        tap(QStringLiteral("searchHistorySourceFilter"));
-        // A visible popup can still be entering; Breeze does not accept
-        // touches on its delegates until the opening transition finishes.
-        QTRY_VERIFY(sourcePopup->property("opened").toBool());
-        auto *choices = sourcePopup->property("contentItem").value<QQuickItem *>();
-        QVERIFY(choices);
-        auto *choice = sceneItem(choices, QStringLiteral("searchHistorySourceChoice-%1").arg(index));
-        QTRY_VERIFY(choice && choice->isVisible());
-        QSignalSpy clicked(choice, SIGNAL(clicked()));
-        QVERIFY(clicked.isValid());
-        const auto position = sceneCenter(choice);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
-        QTRY_COMPARE(clicked.size(), 1);
-        QTRY_COMPARE(sourceFilter->property("currentIndex").toInt(), index);
-        QTRY_VERIFY(!sourcePopup->property("visible").toBool());
-    };
     saveScreenshot(window, QStringLiteral("phone-search-history-source-filter.png"));
-    selectSource(2);
+    chooseHistorySource(window, touch, sourceFilter, 2);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
-    selectSource(1);
+    chooseHistorySource(window, touch, sourceFilter, 1);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
-    selectSource(0);
+    chooseHistorySource(window, touch, sourceFilter, 0);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
     auto *categoryFilter = sceneItem(window->contentItem(), QStringLiteral("searchHistoryCategory"));
     QVERIFY(categoryFilter && categoryFilter->isVisible());
@@ -227,13 +256,15 @@ void MapViewTest::reopensSearchHistoryWithTouch()
  QTRY_VERIFY(!sortPopup->property("visible").toBool());
  saveScreenshot(window, QStringLiteral("phone-search-history-distance-sort.png"));
  history.setEnabled(false);
-    QTRY_VERIFY(!sourceFilter->isEnabled());
-    QTRY_COMPARE(sourceFilter->property("currentIndex").toInt(), 2);
+    QTRY_VERIFY(sourceFilter && !sourceFilter->isEnabled());
+    QTRY_VERIFY(sourceFilter && sourceFilter->property("currentIndex").toInt() == 2);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
     history.setEnabled(true);
-    QTRY_COMPARE(sourceFilter->property("currentIndex").toInt(), 2);
+    QTRY_VERIFY(sourceFilter && sourceFilter->property("currentIndex").toInt() == 2);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
-    selectSource(0);
+    chooseHistorySource(window, touch, sourceFilter, 0);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
     QVERIFY(navigation.clear());
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
