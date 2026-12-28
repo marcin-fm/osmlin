@@ -21,4 +21,5 @@ private slots:
     void scrollsProfileWithPhasedWheel_data();
     void scrollsProfileWithPhasedWheel();
     void opensDashboardAndMyPlacesWithTouch();
+    void persistsMainMenuDashboardEntry();
 };

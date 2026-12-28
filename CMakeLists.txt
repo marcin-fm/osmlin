@@ -1562,6 +1562,7 @@ if(BUILD_TESTING)
         tests/mapview/settings/PreferencesTest.h
         tests/mapview/settings/CoordinateSettingsTests.cpp
         tests/mapview/settings/profiles/ProfilesTests.cpp
+        tests/mapview/settings/profiles/DashboardTests.cpp
         tests/mapview/settings/profiles/ProfilesTest.h
         tests/mapview/settings/DashboardRoutingTests.cpp
         tests/mapview/settings/DashboardWorkflowTests.cpp
