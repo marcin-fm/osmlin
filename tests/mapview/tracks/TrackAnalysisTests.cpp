@@ -23,28 +23,34 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::splitsTrackIntervals()
+static void checkTimeAndDistanceIntervals(Tracks &tracks)
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QFile source(directory.filePath(QStringLiteral("weekend.gpx")));
-    QVERIFY(source.open(QIODevice::WriteOnly));
-    const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
-        <extensions><split_type>time</split_type><split_interval>30</split_interval></extensions>
-        <trk><trkseg>
-            <trkpt lat="0" lon="179.999"><time>2026-11-30T12:00:00Z</time></trkpt>
-            <trkpt lat="0" lon="-179.998"><time>2026-11-30T12:01:30Z</time></trkpt>
-        </trkseg><trkseg>
-            <trkpt lat="1" lon="1"/><trkpt lat="1" lon="1.001"/>
-        </trkseg></trk></gpx>)";
-    QCOMPARE(source.write(gpx), gpx.size());
-    source.close();
-    const auto path = directory.filePath(QStringLiteral("tracks"));
-    Tracks tracks(path);
-    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source.fileName())));
-    QVERIFY(tracks.intervals(-1).isEmpty());
-    QCOMPARE(tracks.splitOptions(0).value(QStringLiteral("type")).toString(), QStringLiteral("time"));
-    QCOMPARE(tracks.splitOptions(0).value(QStringLiteral("interval")).toDouble(), 30);
+    const auto rows = [&tracks] { return tracks.intervals(0).value(QStringLiteral("rows")).toList(); };
+    const auto byTime = rows();
+    QCOMPARE(byTime.size(), 4);
+    for (int i = 0; i < 3; ++i)
+        QCOMPARE(byTime.at(i).toMap().value(QStringLiteral("time")).toDouble(), 30);
+    const auto firstEnd = byTime.first().toMap().value(QStringLiteral("end")).toPointF();
+    QVERIFY(std::abs(std::abs(firstEnd.x()) - 180) < 0.000001);
+    QCOMPARE(firstEnd, byTime.at(1).toMap().value(QStringLiteral("start")).toPointF());
+    QCOMPARE(byTime.last().toMap().value(QStringLiteral("time")).toDouble(), 0);
+    const QPointF secondSection(1, 1);
+    QCOMPARE(byTime.last().toMap().value(QStringLiteral("start")).toPointF(), secondSection);
+    QCOMPARE(tracks.intervals(0).value(QStringLiteral("truncated")).toBool(), false);
+    QVERIFY(tracks.setSplitOptions(0, QStringLiteral("distance"), 100));
+    const auto byDistance = rows();
+    QCOMPARE(byDistance.size(), 6);
+    QCOMPARE(byDistance.first().toMap().value(QStringLiteral("distance")).toDouble(), 100);
+    QCOMPARE(byDistance.at(4).toMap().value(QStringLiteral("start")).toPointF(), secondSection);
+    QVERIFY(!tracks.setSplitOptions(0, QStringLiteral("time"), 15.5));
+    QVERIFY(!tracks.setSplitOptions(0, QStringLiteral("distance"), 0));
+    QVERIFY(!tracks.setSplitOptions(0, QStringLiteral("distance"), qInf()));
+    QCOMPARE(rows(), byDistance);
+}
+
+static void checkSegmentIntervalRevision(Tracks &tracks, const QTemporaryDir &directory,
+                                         const QByteArray &gpx)
+{
     const auto segments = tracks.overview(0).value(QStringLiteral("segmentChoices")).toList();
     QCOMPARE(segments.size(), 2);
     const auto firstSegment = segments.first().toMap();
@@ -74,27 +80,36 @@ void MapViewTest::splitsTrackIntervals()
     imported.close();
     QVERIFY(tracks.segmentChart(0, firstSegment).isEmpty());
     QVERIFY(tracks.segmentIntervals(0, firstSegment, QStringLiteral("time"), 30).isEmpty());
-    const auto rows = [&tracks] { return tracks.intervals(0).value(QStringLiteral("rows")).toList(); };
-    const auto byTime = rows();
-    QCOMPARE(byTime.size(), 4);
-    for (int i = 0; i < 3; ++i)
-        QCOMPARE(byTime.at(i).toMap().value(QStringLiteral("time")).toDouble(), 30);
-    const auto firstEnd = byTime.first().toMap().value(QStringLiteral("end")).toPointF();
-    QVERIFY(std::abs(std::abs(firstEnd.x()) - 180) < 0.000001);
-    QCOMPARE(firstEnd, byTime.at(1).toMap().value(QStringLiteral("start")).toPointF());
-    QCOMPARE(byTime.last().toMap().value(QStringLiteral("time")).toDouble(), 0);
-    const QPointF secondSection(1, 1);
-    QCOMPARE(byTime.last().toMap().value(QStringLiteral("start")).toPointF(), secondSection);
-    QCOMPARE(tracks.intervals(0).value(QStringLiteral("truncated")).toBool(), false);
-    QVERIFY(tracks.setSplitOptions(0, QStringLiteral("distance"), 100));
-    const auto byDistance = rows();
-    QCOMPARE(byDistance.size(), 6);
-    QCOMPARE(byDistance.first().toMap().value(QStringLiteral("distance")).toDouble(), 100);
-    QCOMPARE(byDistance.at(4).toMap().value(QStringLiteral("start")).toPointF(), secondSection);
-    QVERIFY(!tracks.setSplitOptions(0, QStringLiteral("time"), 15.5));
-    QVERIFY(!tracks.setSplitOptions(0, QStringLiteral("distance"), 0));
-    QVERIFY(!tracks.setSplitOptions(0, QStringLiteral("distance"), qInf()));
-    QCOMPARE(rows(), byDistance);
+}
+
+void MapViewTest::splitsTrackIntervals()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile source(directory.filePath(QStringLiteral("weekend.gpx")));
+    QVERIFY(source.open(QIODevice::WriteOnly));
+    const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <extensions><split_type>time</split_type><split_interval>30</split_interval></extensions>
+        <trk><trkseg>
+            <trkpt lat="0" lon="179.999"><time>2026-11-30T12:00:00Z</time></trkpt>
+            <trkpt lat="0" lon="-179.998"><time>2026-11-30T12:01:30Z</time></trkpt>
+        </trkseg><trkseg>
+            <trkpt lat="1" lon="1"/><trkpt lat="1" lon="1.001"/>
+        </trkseg></trk></gpx>)";
+    QCOMPARE(source.write(gpx), gpx.size());
+    source.close();
+    const auto path = directory.filePath(QStringLiteral("tracks"));
+    Tracks tracks(path);
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source.fileName())));
+    QVERIFY(tracks.intervals(-1).isEmpty());
+    QCOMPARE(tracks.splitOptions(0).value(QStringLiteral("type")).toString(), QStringLiteral("time"));
+    QCOMPARE(tracks.splitOptions(0).value(QStringLiteral("interval")).toDouble(), 30);
+    checkSegmentIntervalRevision(tracks, directory, gpx);
+    if (QTest::currentTestFailed())
+        return;
+    checkTimeAndDistanceIntervals(tracks);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(!tracks.renameTrack(0, QStringLiteral("Renamed")).isEmpty());
     Tracks reopened(path);
     QCOMPARE(reopened.splitOptions(0), tracks.splitOptions(0));
