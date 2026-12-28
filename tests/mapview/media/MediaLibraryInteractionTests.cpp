@@ -60,6 +60,43 @@ void openMediaNotesAction(QQmlApplicationEngine &engine, BundledPlugins &plugins
 }
 
 
+static void verifyUnavailableAudio(const QTemporaryDir &directory, QQuickWindow *window,
+                                   QPointingDevice *touch, const QPointer<QMediaPlayer> &player,
+                                   const QPoint &stalePoint)
+{
+    const auto item = [window](const char *name) { return mediaItem(window, name); };
+    QTRY_VERIFY(item("mediaNote-2") && item("mediaNote-2")->isVisible());
+    QVERIFY(player);
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-2"));
+    QTRY_COMPARE(player->source(), QUrl::fromLocalFile(directory.filePath(QStringLiteral("avnotes/C.wav"))));
+    QTRY_COMPARE(player->mediaStatus(), QMediaPlayer::InvalidMedia);
+    QTRY_VERIFY(item("mediaPlaybackError") && item("mediaPlaybackError")->isVisible());
+    QVERIFY(!item("mediaNoteDuration")->isVisible());
+    QVERIFY(item("mediaNoteDuration")->property("detailValue").toString().isEmpty());
+    QObject *durationTapHandler = nullptr;
+    for (auto *child : item("mediaNoteDuration")->children()) {
+        if (child->inherits("QQuickTapHandler")) {
+            durationTapHandler = child;
+            break;
+        }
+    }
+    QVERIFY(durationTapHandler);
+    QGuiApplication::clipboard()->setText(QStringLiteral("unavailable-sentinel"));
+    QVERIFY(QMetaObject::invokeMethod(durationTapHandler, "longPressed"));
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("unavailable-sentinel"));
+    longPress(window, touch, stalePoint);
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("unavailable-sentinel"));
+    QVERIFY(!item("mediaPlaybackError")->property("text").toString().isEmpty());
+    QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
+    QTRY_VERIFY(item("mediaNote-3") && item("mediaNote-3")->isVisible());
+    QVERIFY(QFile::remove(QDir(directory.filePath(QStringLiteral("avnotes"))).filePath(QStringLiteral("D.wav"))));
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-3"));
+    QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
+    QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("no longer available")));
+    QTest::qWait(1000);
+    saveScreenshot(window, QStringLiteral("phone-media-audio-error.png"));
+}
+
 void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
 {
     QTemporaryDir directory;
@@ -157,36 +194,9 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
     QVERIFY(tapMediaItem(window, touch, "openMediaNote"));
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
     QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
-    QTRY_VERIFY(item("mediaNote-2") && item("mediaNote-2")->isVisible());
-    QVERIFY(player);
-    QVERIFY(tapMediaItem(window, touch, "mediaNote-2"));
-    QTRY_COMPARE(player->source(), QUrl::fromLocalFile(directory.filePath(QStringLiteral("avnotes/C.wav"))));
-    QTRY_COMPARE(player->mediaStatus(), QMediaPlayer::InvalidMedia);
-    QTRY_VERIFY(item("mediaPlaybackError") && item("mediaPlaybackError")->isVisible());
-    QVERIFY(!item("mediaNoteDuration")->isVisible());
-    QVERIFY(item("mediaNoteDuration")->property("detailValue").toString().isEmpty());
-    QObject *durationTapHandler = nullptr;
-    for (auto *child : item("mediaNoteDuration")->children()) {
-        if (child->inherits("QQuickTapHandler")) {
-            durationTapHandler = child;
-            break;
-        }
-    }
-    QVERIFY(durationTapHandler);
-    QGuiApplication::clipboard()->setText(QStringLiteral("unavailable-sentinel"));
-    QVERIFY(QMetaObject::invokeMethod(durationTapHandler, "longPressed"));
-    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("unavailable-sentinel"));
-    longPress(window, touch, stalePoint);
-    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("unavailable-sentinel"));
-    QVERIFY(!item("mediaPlaybackError")->property("text").toString().isEmpty());
-    QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
-    QTRY_VERIFY(item("mediaNote-3") && item("mediaNote-3")->isVisible());
-    QVERIFY(QFile::remove(QDir(directory.filePath(QStringLiteral("avnotes"))).filePath(QStringLiteral("D.wav"))));
-    QVERIFY(tapMediaItem(window, touch, "mediaNote-3"));
-    QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
-    QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("no longer available")));
-    QTest::qWait(1000);
-    saveScreenshot(window, QStringLiteral("phone-media-audio-error.png"));
+    verifyUnavailableAudio(directory, window, touch, player, stalePoint);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
     QVERIFY(player);
     tapAudioRow();
