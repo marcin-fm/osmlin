@@ -5,6 +5,10 @@
 #include <QPromise>
 #include "mapview/routing/TrackTargetTest.h"
 #include "routing/RoutePlanner.h"
+#include "routing/measurement/MeasurementApproximation.h"
+#include "routing/native/NativeProcess.h"
+#include <cerrno>
+#include <csignal>
 
 #include <QSettings>
 #include <QTcpServer>
@@ -83,6 +87,101 @@ void TrackTargetTest::joinsOfflineWorkersBeforeCoreRelease()
     planner.reset();
     QVERIFY2(elapsed.elapsed() < 2000, qPrintable(QString::number(elapsed.elapsed())));
     QVERIFY(routing->cancelled && lookup->cancelled);
+}
+
+extern QElapsedTimer routingShutdownTimer;
+
+static void runShutdownWatchdog()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QProcess process;
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("OSMLIN_TEST_SHUTDOWN_DIR", directory.path());
+    process.setProcessEnvironment(environment);
+    process.setProcessChannelMode(QProcess::MergedChannels);
+    process.start(QCoreApplication::applicationFilePath(),
+                  {"--suite", "track-target-gui", "boundsShutdownThroughCoreRelease"});
+    QVERIFY(process.waitForStarted());
+    QByteArray trace;
+    QElapsedTimer setup;
+    setup.start();
+    while (!trace.contains("shutdown started\n") && setup.elapsed() < 15000) {
+        process.waitForReadyRead(100);
+        trace += process.readAll();
+        if (process.state() == QProcess::NotRunning)
+            break;
+    }
+    const bool finished = trace.contains("shutdown started\n")
+        && (process.state() == QProcess::NotRunning || process.waitForFinished(NativeProcess::shutdownBudgetMs));
+    if (!finished) {
+        if (process.state() != QProcess::NotRunning) {
+            process.kill();
+            process.waitForFinished();
+        }
+    }
+    trace += process.readAll();
+    QVERIFY2(finished && trace.contains("shutdown elapsed "), trace.constData());
+    QVERIFY2(process.exitStatus() == QProcess::NormalExit && !process.exitCode(), trace.constData());
+    const auto start = trace.indexOf("shutdown started\n");
+    const auto joined = trace.indexOf("all children reaped\n");
+    const auto release = trace.indexOf("before release\n");
+    const auto done = trace.indexOf("after release\n");
+    QVERIFY2(start >= 0 && joined > start && release > joined && done > release, trace.constData());
+    qInfo().noquote() << trace;
+}
+
+void TrackTargetTest::boundsShutdownThroughCoreRelease()
+{
+    const auto directory = qEnvironmentVariable("OSMLIN_TEST_SHUTDOWN_DIR");
+    if (directory.isEmpty()) {
+        runShutdownWatchdog();
+        return;
+    }
+    QThreadPool::globalInstance()->setMaxThreadCount(4);
+    const QPointF start(24.159547, 56.92607), end(24.169659, 56.923128);
+    const QList<QUrl> maps{MapViewTestSupport::testMap()};
+    auto planner = std::make_unique<RoutePlanner>();
+    planner->setMaps(maps);
+    planner->m_planning.targets.m_start = start;
+    planner->m_planning.targets.m_end = end;
+    auto &scheduler = planner->m_calculationLifecycle.scheduler;
+    QSignalSpy results(&scheduler, &RouteCalculationScheduler::resultReady);
+    QSignalSpy replacements(&scheduler, &RouteCalculationScheduler::replacementRequested);
+    planner->calculate();
+    planner->avoidRoad(start, 5);
+    MeasurementApproximation approximation(MeasurementApproximation::Function{});
+    approximation.start({{{start, end}}, maps, QStringLiteral("car"), 100, {}, 0});
+    const QDir markers(directory);
+    QTRY_COMPARE(markers.entryList({"*.ready"}).size(), 3);
+    QSet<int> operations;
+    QList<int> children;
+    for (const auto &name : markers.entryList({"*.ready"})) {
+        QFile marker(markers.filePath(name));
+        QVERIFY(marker.open(QIODevice::ReadOnly));
+        const auto data = marker.readAll();
+        QVERIFY(!data.isEmpty());
+        operations.insert(data.toInt());
+        children.append(name.section('.', 0, 0).toInt());
+    }
+    QCOMPARE(operations, (QSet<int>{0, 2, 3})); // Road, Calculate, Measure
+    QVERIFY(scheduler.busy() && planner->m_avoidedRoads.pending() && approximation.running());
+    routingShutdownTimer.start();
+    fputs("shutdown started\n", stderr);
+    planner->calculate(); // Queue replacement while the first calculation cannot return.
+    QVERIFY(scheduler.progress()->cancelled);
+    approximation.cancel();
+    planner.reset();
+    approximation.waitForFinished();
+    for (const auto child : children) {
+        QVERIFY(child > 1);
+        const auto status = ::kill(child, 0);
+        const auto error = errno;
+        QVERIFY(status == -1 && error == ESRCH);
+    }
+    QCOMPARE(results.count(), 0);
+    QCOMPARE(replacements.count(), 0);
+    fputs("all children reaped\n", stderr);
 }
 
 void TrackTargetTest::stopsLookupDuringAvailabilityChange()

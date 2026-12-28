@@ -263,8 +263,40 @@ static int verifyProfileSettings(int argc, char **argv)
     return profiles.profiles().size() > 13 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
+#include <QSaveFile>
+#include "routing/native/NativeProcess.h"
+#include <sys/prctl.h>
+#include <unistd.h>
+#include <csignal>
+
+QElapsedTimer routingShutdownTimer;
+
+static int stallRoutingWorker(const QString &directory)
+{
+    const auto parent = getppid();
+    if (parent <= 1 || prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != parent)
+        return 21;
+    QFile input;
+    if (!input.open(stdin, QIODevice::ReadOnly))
+        return 22;
+    const auto request = input.readAll();
+    if (request.isEmpty() || std::signal(SIGTERM, SIG_IGN) == SIG_ERR)
+        return 23;
+    QSaveFile marker(directory + "/" + QString::number(getpid()) + ".ready");
+    if (!marker.open(QIODevice::WriteOnly))
+        return 24;
+    marker.write(QByteArray::number(int(request.front())));
+    if (!marker.commit())
+        return 25;
+    for (;;)
+        pause();
+}
+
 int main(int argc, char **argv)
 {
+    const auto shutdownProbe = qEnvironmentVariable("OSMLIN_TEST_SHUTDOWN_DIR");
+    if (argc == 2 && QByteArray(argv[1]) == "--native-router" && !shutdownProbe.isEmpty())
+        return stallRoutingWorker(shutdownProbe);
     if (argc == 2 && QByteArray(argv[1]) == "--native-router")
         return NativeRouter::serve(argc, argv, QStringLiteral(OSMLIN_RESOURCES_BUNDLE));
     if (argc == 5 && QByteArray(argv[1]) == "--track-persistent-worker")
@@ -430,6 +462,16 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     auto test = suites.value(suite)();
     const auto result = QTest::qExec(test.get(), argc, argv);
+    if (!shutdownProbe.isEmpty())
+        fputs("before release\n", stderr);
     OsmAnd::ReleaseCore();
+    if (!shutdownProbe.isEmpty())
+        fputs("after release\n", stderr);
+    if (routingShutdownTimer.isValid()) {
+        const auto ms = routingShutdownTimer.elapsed();
+        fprintf(stderr, "shutdown elapsed %lld ms\n", static_cast<long long>(ms));
+        if (ms >= NativeProcess::shutdownBudgetMs)
+            return 26;
+    }
     return result;
 }
