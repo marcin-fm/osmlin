@@ -131,6 +131,34 @@ void MapViewTest::rollsBackPlaceBackupWhenFavoritesCannotBeSaved()
     QCOMPARE(reloaded.count(), 1);
     QVERIFY(reloaded.matching(QStringLiteral("Existing")).size() == 1);
 
+    QFile sourceMap(QStringLiteral(OSMLIN_TEST_MAP));
+    QVERIFY(sourceMap.open(QIODevice::ReadOnly));
+    const auto mapArchive = directory.filePath(QStringLiteral("map-and-favorites.osf"));
+    QVERIFY(writeFile(mapArchive, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"FILE","subtype":"obf_map","file":"Region.obf"},{"type":"FAVOURITES","file":"favorites.gpx"}]})"},
+        {"Region.obf", sourceMap.readAll()},
+        {"favorites.gpx", androidFavoriteGpx}
+    })));
+    const auto mapDir = directory.filePath("maps");
+    backup.setMapDirectory(mapDir);
+    QVERIFY(!backup.importSelected(QUrl::fromLocalFile(mapArchive), true, false, false, false, false, false, true));
+    QVERIFY(!QFileInfo::exists(mapDir + "/Region.obf"));
+    QCOMPARE(favorites.rowCount(), 0);
+}
+
+void FavoriteRestoreTest::rollsBackTrackWhenHistoryCannotBeSaved()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto favoritesPath = directory.filePath(QStringLiteral("favorites.gpx"));
+    Favorites favorites(favoritesPath);
+    const QDir tracksDirectory(directory.filePath(QStringLiteral("tracks")));
+    Tracks tracks(tracksDirectory.path());
+    PlaceBackup backup(favorites, tracks);
+    const auto existingTrack = directory.filePath(QStringLiteral("Existing.gpx"));
+    QVERIFY(writeFile(existingTrack, waypointGroupGpx));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(existingTrack)));
     // A history write failure must not leave the earlier track import behind.
     const auto trackArchive = directory.filePath(QStringLiteral("history-and-track.osf"));
     QVERIFY(writeFile(trackArchive, archiveBytes({
@@ -146,20 +174,8 @@ void MapViewTest::rollsBackPlaceBackupWhenFavoritesCannotBeSaved()
     QCOMPARE(tracks.rowCount(), 1);
     QCOMPARE(tracks.fileName(0), QStringLiteral("Existing.gpx"));
     QCOMPARE(blockedHistory.count(), 0);
-
-    QFile sourceMap(QStringLiteral(OSMLIN_TEST_MAP));
-    QVERIFY(sourceMap.open(QIODevice::ReadOnly));
-    const auto mapArchive = directory.filePath(QStringLiteral("map-and-favorites.osf"));
-    QVERIFY(writeFile(mapArchive, archiveBytes({
-        {"items.json", R"({"version":3,"items":[{"type":"FILE","subtype":"obf_map","file":"Region.obf"},{"type":"FAVOURITES","file":"favorites.gpx"}]})"},
-        {"Region.obf", sourceMap.readAll()},
-        {"favorites.gpx", androidFavoriteGpx}
-    })));
-    const auto mapDir = directory.filePath("maps");
-    backup.setMapDirectory(mapDir);
-    QVERIFY(!backup.importSelected(QUrl::fromLocalFile(mapArchive), true, false, false, false, false, false, true));
-    QVERIFY(!QFileInfo::exists(mapDir + "/Region.obf"));
-    QCOMPARE(favorites.rowCount(), 0);
+    QCOMPARE(tracksDirectory.entryList({QStringLiteral("*.gpx")}, QDir::Files),
+             QStringList{QStringLiteral("Existing.gpx")});
 }
 
 void FavoriteRestoreTest::resolvesGroupConflictsAfterReopen()
