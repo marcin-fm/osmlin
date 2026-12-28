@@ -130,6 +130,35 @@ void MapViewTest::readsGeoTiffElevation()
     QVERIFY(maximum - minimum > 100.0f);
 }
 
+namespace {
+constexpr int terrainWidth = 512;
+
+void writeRollingTerrain(const QString &path, const QPointF &location)
+{
+    constexpr double radius = 6378137.0;
+    const double centerX = radius * qDegreesToRadians(location.x());
+    const double centerY = radius * std::asinh(std::tan(qDegreesToRadians(location.y())));
+    constexpr double spacing = 5;
+    double transform[] = {centerX - terrainWidth * spacing / 2, spacing, 0,
+                          centerY + terrainWidth * spacing / 2, 0, -spacing};
+    writeTerrainGeoTiff(path, terrainWidth, transform,
+                        [](int x, int y) -> float {
+                            return 220 + 160 * std::sin(x / 60.0) + 60 * std::cos(y / 30.0);
+                        });
+}
+
+void copyLevelTerrain(const QString &path, const QString &secondPath)
+{
+    QVERIFY(QFile::copy(path, secondPath));
+    std::unique_ptr<GDALDataset, decltype(&GDALClose)> second(
+        static_cast<GDALDataset *>(GDALOpen(QFile::encodeName(secondPath).constData(), GA_Update)), GDALClose);
+    QVERIFY(second);
+    QVector<float> height(terrainWidth * terrainWidth, 900.0f);
+    QCOMPARE(second->GetRasterBand(1)->RasterIO(GF_Write, 0, 0, terrainWidth, terrainWidth, height.data(),
+        terrainWidth, terrainWidth, GDT_Float32, 0, 0, nullptr), CE_None);
+}
+}
+
 void MapViewTest::rendersTerrainOverlayWithTouch()
 {
     QTemporaryDir directory;
@@ -156,17 +185,7 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     QVERIFY(writePalette(QStringLiteral("slope_broken.txt"), QByteArray("not a palette\n")));
     const auto path = directory.filePath(QStringLiteral("elevation.tif"));
     const QPointF location(24.159547, 56.92607);
-    constexpr double radius = 6378137.0;
-    const double centerX = radius * qDegreesToRadians(location.x());
-    const double centerY = radius * std::asinh(std::tan(qDegreesToRadians(location.y())));
-    constexpr int width = 512;
-    constexpr double spacing = 5;
-    double transform[] = {centerX - width * spacing / 2, spacing, 0,
-                          centerY + width * spacing / 2, 0, -spacing};
-    writeTerrainGeoTiff(path, width, transform,
-                        [](int x, int y) -> float {
-                            return 220 + 160 * std::sin(x / 60.0) + 60 * std::cos(y / 30.0);
-                        });
+    writeRollingTerrain(path, location);
     if (QTest::currentTestFailed())
         return;
 
@@ -326,15 +345,9 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     // Alternate two covered sources repeatedly: each replacement must render
     // its own data rather than retaining tiles from the previous provider.
     const auto secondPath = directory.filePath(QStringLiteral("elevation-second.tif"));
-    QVERIFY(QFile::copy(path, secondPath));
-    {
-        std::unique_ptr<GDALDataset, decltype(&GDALClose)> second(
-            static_cast<GDALDataset *>(GDALOpen(QFile::encodeName(secondPath).constData(), GA_Update)), GDALClose);
-        QVERIFY(second);
-        QVector<float> height(width * width, 900.0f);
-        QCOMPARE(second->GetRasterBand(1)->RasterIO(GF_Write, 0, 0, width, width, height.data(),
-            width, width, GDT_Float32, 0, 0, nullptr), CE_None);
-    }
+    copyLevelTerrain(path, secondPath);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(writePalette(QStringLiteral("height_test_magenta.txt"),
                          QByteArray("0 230 20 20\n1000 20 230 20\nnv 0 0 0 0\n")));
     map->refreshTerrainPalettes();
