@@ -9,7 +9,7 @@
     "kind": "file",
     "path": "src/map/MapView.h",
     "max": 733,
-    "reason": "Keep saved-track direction selection identity in the MapView invokable API so synchronous replacement cannot reveal or fit a superseded track."
+    "reason": "Keep saved-track direction selection identity in the MapView invokable API, and moc visibility for the forward-declared recorder property without exposing recording implementation headers to every consumer."
   },
   {
     "kind": "file",

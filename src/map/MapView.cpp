@@ -38,6 +38,7 @@
 #include "LocalRasterSource.h"
 #include "OnlineRasterSources.h"
 #include "tracks/rendering/TrackRenderer.h"
+#include "tracks/recording/TrackRecorder.h"
 #include "routing/rendering/RouteRenderer.h"
 #include "routing/rendering/MeasurementRenderer.h"
 

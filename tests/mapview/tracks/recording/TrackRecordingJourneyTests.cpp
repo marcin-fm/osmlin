@@ -3,6 +3,7 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
+#include "tracks/recording/TrackRecorder.h"
 #include "settings/ApplicationProfiles.h"
 #include "plugins/BundledPlugins.h"
 

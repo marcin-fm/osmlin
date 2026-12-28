@@ -5,6 +5,7 @@
 #include "mapview/TestSupport.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapView.h"
+#include "tracks/recording/TrackRecorder.h"
 #include "offline-maps/MapCatalog.h"
 #include "routing/RouteProvider.h"
 #include "routing/RouteProgress.h"

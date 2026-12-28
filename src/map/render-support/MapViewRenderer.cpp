@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "map/MapView.h"
+#include "tracks/recording/TrackRecorder.h"
 #include "map/LocationRadius.h"
 #include "MapViewRendererFactory.h"
 #include "PinLayerOwner.h"

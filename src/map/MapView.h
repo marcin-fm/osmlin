@@ -19,7 +19,6 @@
 #include "photo-layers/MapPhotoLayers.h"
 #include "routing/RoutePlanner.h"
 #include "routing/RouteSimulation.h"
-#include "tracks/recording/TrackRecorder.h"
 #include "tracks/Tracks.h"
 #include <QQuickFramebufferObject>
 #include <QCompass>
@@ -40,6 +39,7 @@ class LinkedRoadSpeed;
 class MeasureRoute;
 class RasterSourceSelection;
 class TransitStopLookup;
+class TrackRecorder;
 class OnlineRasterSources;
 class OsmNotes;
 class WeatherForecast;
@@ -59,6 +59,7 @@ Q_MOC_INCLUDE("routing/MeasureRoute.h")
 Q_MOC_INCLUDE("weather/WeatherForecast.h")
 Q_MOC_INCLUDE("articles/WikipediaLookup.h")
 Q_MOC_INCLUDE("editing/OsmNotes.h")
+Q_MOC_INCLUDE("tracks/recording/TrackRecorder.h")
 
 class MapView : public QQuickFramebufferObject
 {

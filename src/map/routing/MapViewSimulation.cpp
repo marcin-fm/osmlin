@@ -2,6 +2,7 @@
 
 #include "map/MapView.h"
 #include "map/routing/LocationSimulation.h"
+#include "tracks/recording/TrackRecorder.h"
 
 bool MapView::simulateNavigation() const
 {
