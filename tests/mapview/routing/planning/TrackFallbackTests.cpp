@@ -13,25 +13,45 @@
 
 using namespace MapViewTestSupport;
 
-void TrackTargetTest::showsDisconnectedTrackWarning()
-{
+namespace {
+struct FallbackWindow {
     QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}},
-                                  MainWindowReady::Exposed);
-    QVERIFY(window);
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
-    map->restoreMaps({fixture}, {24.1609, 56.92615}, 16);
-    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
-    auto *planner = map->routePlanner();
-    QVERIFY(planner);
-    planner->setTrackFromBeginning(true);
-    auto *touch = QTest::createTouchDevice();
-    auto tap = [&](const QPoint &point) {
+    QQuickWindow *window = nullptr;
+    RoutePlanner *planner = nullptr;
+    QPointingDevice *touch = nullptr;
+
+    void open()
+    {
+        window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}},
+                                MainWindowReady::Exposed);
+        QVERIFY(window);
+        auto *map = window->findChild<MapView *>();
+        QVERIFY(map);
+        const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+        map->restoreMaps({fixture}, {24.1609, 56.92615}, 16);
+        QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
+        planner = map->routePlanner();
+        QVERIFY(planner);
+        planner->setTrackFromBeginning(true);
+        touch = QTest::createTouchDevice();
+    }
+
+    void tap(const QPoint &point)
+    {
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
-    };
+    }
+};
+}
+
+void TrackTargetTest::showsDisconnectedTrackWarning()
+{
+    FallbackWindow fixture;
+    fixture.open();
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *planner = fixture.planner;
 
     // A disconnected GPX remains navigable if no offline connector can be
     // calculated, but the map must not imply that the gap was road-routed.
@@ -56,12 +76,12 @@ void TrackTargetTest::showsDisconnectedTrackWarning()
     QVERIFY(!planner->routeWarning().isEmpty());
     auto *connectionMode = sceneItem(window->contentItem(), QStringLiteral("trackConnectionMode"));
     QVERIFY(connectionMode && connectionMode->isVisible());
-    tap(sceneCenter(connectionMode));
+    fixture.tap(sceneCenter(connectionMode));
     const auto straightOption = [&] {
         return sceneItem(window->contentItem(), QStringLiteral("trackConnectionOption-0"));
     };
     QTRY_VERIFY(straightOption() && straightOption()->isVisible());
-    tap(sceneCenter(straightOption()));
+    fixture.tap(sceneCenter(straightOption()));
     QTRY_VERIFY(!planner->trackRouteConnections());
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     QTRY_VERIFY(!warning->isVisible());
@@ -70,23 +90,12 @@ void TrackTargetTest::showsDisconnectedTrackWarning()
 
 void TrackTargetTest::restoresOriginalTrackAfterFailedReverse()
 {
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}},
-                                  MainWindowReady::Exposed);
-    QVERIFY(window);
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
-    map->restoreMaps({fixture}, {24.1609, 56.92615}, 16);
-    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
-    auto *planner = map->routePlanner();
-    QVERIFY(planner);
-    planner->setTrackFromBeginning(true);
-    auto *touch = QTest::createTouchDevice();
-    auto tap = [&](const QPoint &point) {
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
+    FallbackWindow fixture;
+    fixture.open();
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *planner = fixture.planner;
 
     planner->setTrackRouteConnections(false);
     QVERIFY(planner->trackRecalculateReverse());
@@ -111,14 +120,14 @@ void TrackTargetTest::restoresOriginalTrackAfterFailedReverse()
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     auto *reverse = sceneItem(window->contentItem(), QStringLiteral("reverseRoute"));
     QVERIFY(reverse && reverse->isVisible());
-    tap(sceneCenter(reverse));
+    fixture.tap(sceneCenter(reverse));
     QTRY_COMPARE(planner->state(), RoutePlanner::Failed);
     auto *reverseMode = sceneItem(window->contentItem(), QStringLiteral("trackReverseMode"));
     QTRY_VERIFY(reverseMode && reverseMode->isVisible());
-    tap(sceneCenter(reverseMode));
+    fixture.tap(sceneCenter(reverseMode));
     const auto originalOption = [&] { return sceneItem(window->contentItem(), QStringLiteral("trackReverseOption-0")); };
     QTRY_VERIFY(originalOption() && originalOption()->isVisible());
-    tap(sceneCenter(originalOption()));
+    fixture.tap(sceneCenter(originalOption()));
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     QVERIFY(!planner->trackRecalculateReverse());
     QCOMPARE(planner->points(), (QList<QPointF>{{0.001, 0}, {0, 0}}));
