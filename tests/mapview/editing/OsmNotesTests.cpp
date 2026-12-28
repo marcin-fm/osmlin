@@ -36,7 +36,7 @@ bool showsDraftPinAt(const QImage &frame, const QSize &windowSize, const QPoint 
 {
     if (frame.isNull() || windowSize.isEmpty())
         return false;
-    const auto image = frame.convertToFormat(QImage::Format_RGB32);
+    const auto &image = frame;
     const qreal sx = qreal(image.width()) / windowSize.width();
     const qreal sy = qreal(image.height()) / windowSize.height();
     const QRect area(QPoint(qRound((position.x() - 12) * sx), qRound((position.y() - 12) * sy)),
@@ -50,6 +50,18 @@ bool showsDraftPinAt(const QImage &frame, const QSize &windowSize, const QPoint 
                 return true;
     }
     return false;
+}
+
+bool matchesDraftPins(QQuickWindow *window, const MapView *map, const QPoint &draft, bool visible)
+{
+    const auto frame = window->grabWindow();
+    const auto detail = frame.copy(frame.width() / 4, frame.height() / 4,
+                                   frame.width() / 2, frame.height() / 2);
+    if (!hasMapDetail(detail))
+        return false;
+    const auto pixels = frame.convertToFormat(QImage::Format_RGB32);
+    return showsDraftPinAt(pixels, window->size(), sceneCenter(map))
+        && showsDraftPinAt(pixels, window->size(), draft) == visible;
 }
 }
 
@@ -233,12 +245,7 @@ void OsmEditingTest::draftsOsmNotesWithTouch()
     // The modified note 41 remains orange at the center. Restrict the check to
     // the separate point used to create the new draft, and require map detail.
     const auto draftFrameIs = [&](bool visible) {
-        const auto frame = window->grabWindow();
-        const auto detail = frame.copy(frame.width() / 4, frame.height() / 4,
-                                       frame.width() / 2, frame.height() / 2);
-        return hasMapDetail(detail)
-            && showsDraftPinAt(frame, window->size(), sceneCenter(map))
-            && showsDraftPinAt(frame, window->size(), position) == visible;
+        return matchesDraftPins(window, map, position, visible);
     };
     QTRY_VERIFY_WITH_TIMEOUT(draftFrameIs(true), 10000);
     QVERIFY(notes.removeDraft(QStringLiteral("-2")));
