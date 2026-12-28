@@ -26,48 +26,11 @@ void PreferencesTest::opensSettingsLanding_data()
     QTest::newRow("desktop") << false;
 }
 
-void PreferencesTest::opensSettingsLanding()
+namespace {
+template<typename Item, typename Activate>
+void openSettingsFromDrawer(QQuickWindow *window, QObject *drawer, QPointingDevice *touch,
+                            bool compact, const Item &item, const Activate &activate)
 {
-    QFETCH(bool, compact);
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
-    ApplicationProfiles profiles(settings);
-    profiles.setActive(QStringLiteral("bicycle"));
-    StorageLocation storage(settings, directory.filePath("data"));
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup localBackup(favorites, tracks);
-    CloudBackup cloud(settings, QUrl(QStringLiteral("http://127.0.0.1:1/")));
-    QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), compact ? 390 : 1280},
-                                           {QStringLiteral("height"), compact ? 720 : 800},
-                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
-                                           {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
-                                           {QStringLiteral("placeBackup"), QVariant::fromValue(&localBackup)},
-                                           {QStringLiteral("cloudBackup"), QVariant::fromValue(&cloud)}});
-    QVERIFY(window);
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
-    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
-    QVERIFY(drawer);
-    QCOMPARE(drawer->property("isMenu").toBool(), !compact);
-    auto *touch = QTest::createTouchDevice();
-    const auto activate = [&](const QQuickItem *control) {
-        if (!control || !control->isVisible() || !control->isEnabled()
-            || control->width() <= 0 || control->height() <= 0
-            || control->window() != window)
-            return false;
-        const auto point = sceneCenter(control);
-        if (compact) {
-            QTest::touchEvent(window, touch).press(0, point, window);
-            QTest::touchEvent(window, touch).release(0, point, window);
-        } else {
-            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
-        }
-        return true;
-    };
     auto *action = window->findChild<QObject *>(QStringLiteral("settingsAction"));
     QVERIFY(action);
     if (compact) {
@@ -117,6 +80,54 @@ void PreferencesTest::opensSettingsLanding()
         saveScreenshot(window, QStringLiteral("settings-desktop-menu.png"));
         QVERIFY(activate(settingsItem));
     }
+}
+}
+
+void PreferencesTest::opensSettingsLanding()
+{
+    QFETCH(bool, compact);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setActive(QStringLiteral("bicycle"));
+    StorageLocation storage(settings, directory.filePath("data"));
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup localBackup(favorites, tracks);
+    CloudBackup cloud(settings, QUrl(QStringLiteral("http://127.0.0.1:1/")));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), compact ? 390 : 1280},
+                                           {QStringLiteral("height"), compact ? 720 : 800},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                           {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
+                                           {QStringLiteral("placeBackup"), QVariant::fromValue(&localBackup)},
+                                           {QStringLiteral("cloudBackup"), QVariant::fromValue(&cloud)}});
+    QVERIFY(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer);
+    QCOMPARE(drawer->property("isMenu").toBool(), !compact);
+    auto *touch = QTest::createTouchDevice();
+    const auto activate = [&](const QQuickItem *control) {
+        if (!control || !control->isVisible() || !control->isEnabled()
+            || control->width() <= 0 || control->height() <= 0
+            || control->window() != window)
+            return false;
+        const auto point = sceneCenter(control);
+        if (compact) {
+            QTest::touchEvent(window, touch).press(0, point, window);
+            QTest::touchEvent(window, touch).release(0, point, window);
+        } else {
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
+        }
+        return true;
+    };
+    openSettingsFromDrawer(window, drawer, touch, compact, item, activate);
+    if (QTest::currentTestFailed())
+        return;
 
     QTRY_VERIFY(item("settingsLandingPage") && item("settingsLandingPage")->isVisible());
     QVERIFY(profileLayersReady(window));
