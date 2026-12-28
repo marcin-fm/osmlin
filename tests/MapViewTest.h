@@ -1,8 +1,8 @@
 #pragma once
 #include <QObject>
-class MapViewTest : public QObject
-{
+class MapViewTest : public QObject {
     Q_OBJECT
+    struct SpeechExamples;
 private slots:
     void cleanup();
     void effectiveAppTheme();
