@@ -1508,6 +1508,7 @@ if(BUILD_TESTING)
         tests/mapview/imagery/SharedImageryTests.cpp
         tests/imagery/StreetImageryTileFixtures.cpp
         tests/mapview/routing/NavigationInfoTests.cpp
+        tests/mapview/routing/progress/RouteProgressTests.cpp
         tests/mapview/routing/progress/PositionReentryTests.cpp
         tests/mapview/sensors/HeartRateSensorTests.cpp
         tests/mapview/sensors/Obd2Tests.cpp
