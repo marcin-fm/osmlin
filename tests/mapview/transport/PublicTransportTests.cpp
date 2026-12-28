@@ -268,41 +268,11 @@ void PublicTransportTest::editsTransportExclusionsWithTouch()
     QTRY_VERIFY(settings.value(key).toBool());
 }
 
-void PublicTransportTest::browsesTransitStopWithTouch()
+namespace {
+template<typename Lookup, typename Tap>
+void exerciseStopLayer(QQuickWindow *window, MapView *map, QPointingDevice *touch,
+                       QSignalSpy &selected, const Lookup &item, const Tap &tap)
 {
-    const auto file = QUrl::fromLocalFile(QDir(QStringLiteral(OSMLIN_ROUTING_FIXTURES))
-                                            .filePath(QStringLiteral("Routing_test_archive.obf")));
-    const auto route = RouteProvider::calculate({file}, {35.3072, 45.7406}, {35.3248, 45.7479},
-                                                RouteProvider::transitProfile);
-    QVERIFY2(!route.transit.isEmpty(), qPrintable(route.error));
-    const auto boarding = route.transit.first().legs.at(1).start;
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window);
-    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
-        window->showMaximized();
-    QVERIFY(QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    map->restoreMaps({file}, boarding, 17);
-    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{file});
-    QTRY_VERIFY(QLineF(map->center(), boarding).length() < 0.00005);
-
-    const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
-    auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](const QPoint &point) {
-        QTest::touchEvent(window, touch).press(0, point, window);
-        QTest::touchEvent(window, touch).release(0, point, window);
-    };
-    QSignalSpy selected(map, &MapView::transitStopSelected);
-    tap(sceneCenter(map));
-    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
-    QVERIFY(layersReady(window));
-    QVERIFY(!window->grabWindow().isNull());
-    QCOMPARE(selected.size(), 0);
     auto *list = item(QStringLiteral("mapConfigurationList"));
     QVERIFY(list);
     const auto stopControl = [&] { return item(QStringLiteral("transportStops")); };
@@ -315,16 +285,20 @@ void PublicTransportTest::browsesTransitStopWithTouch()
     tap(sceneCenter(stopControl()));
     QTRY_VERIFY(map->renderOptions().contains(QStringLiteral("transportStops")));
     const auto master = [&] { return item(QStringLiteral("showTransport")); };
-    QTRY_VERIFY(master() && master()->isVisible());
-    const auto masterPoint = list->mapFromScene(sceneCenter(master()));
-    if (!list->contains(masterPoint))
-        list->setProperty("contentY", list->property("contentY").toReal() + masterPoint.y() - list->height() / 2);
-    QTRY_VERIFY(list->contains(list->mapFromScene(sceneCenter(master()))));
-    QVERIFY(master()->property("checked").isValid());
-    QVERIFY(master()->property("checked").toBool());
+    const auto checkMaster = [&](bool expected) {
+        QTRY_VERIFY(master() && master()->isVisible());
+        const auto masterPoint = list->mapFromScene(sceneCenter(master()));
+        if (!list->contains(masterPoint))
+            list->setProperty("contentY", list->property("contentY").toReal() + masterPoint.y() - list->height() / 2);
+        QTRY_VERIFY(list->contains(list->mapFromScene(sceneCenter(master()))));
+        QVERIFY(master()->property("checked").isValid());
+        QCOMPARE(master()->property("checked").toBool(), expected);
+    };
+    checkMaster(true);
+    if (QTest::currentTestFailed()) return;
     // The master indicator hides the layer without forgetting selected types.
     const auto toggleIndicator = [&] {
-        auto *indicator = master()->property("indicator").value<QQuickItem *>();
+        auto *indicator = master()->property("indicator").template value<QQuickItem *>();
         QVERIFY(indicator && indicator->isVisible());
         const auto point = sceneCenter(indicator);
         QVERIFY(list->contains(list->mapFromScene(point)));
@@ -360,19 +334,77 @@ void PublicTransportTest::browsesTransitStopWithTouch()
     QVERIFY(layersReady(window));
     list = item(QStringLiteral("mapConfigurationList"));
     QVERIFY(list);
-    QTRY_VERIFY(master() && master()->isVisible());
-    const auto restoredPoint = list->mapFromScene(sceneCenter(master()));
-    if (!list->contains(restoredPoint))
-        list->setProperty("contentY", list->property("contentY").toReal() + restoredPoint.y() - list->height() / 2);
-    QTRY_VERIFY(list->contains(list->mapFromScene(sceneCenter(master()))));
-    QVERIFY(master()->property("checked").isValid());
-    QVERIFY(!master()->property("checked").toBool());
+    checkMaster(false);
+    if (QTest::currentTestFailed()) return;
     tap(sceneCenter(master()));
     QTRY_VERIFY(map->showTransport());
     QTRY_VERIFY(master()->property("checked").toBool());
     QVERIFY(map->renderOptions().contains(QStringLiteral("transportStops")));
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeConfigureMap")), "trigger"));
     QVERIFY(layersReady(window));
+}
+
+void locateStationLine(QQuickWindow *window, QQuickItem *linesView, int count, int index, QPoint &lineCenter)
+{
+    QVERIFY(linesView);
+    QTRY_COMPARE(linesView->property("count").toInt(), count);
+    QVERIFY(QMetaObject::invokeMethod(linesView, "forceLayout"));
+    QVERIFY(QMetaObject::invokeMethod(linesView, "positionViewAtIndex",
+                                      Q_ARG(int, index), Q_ARG(int, 2)));
+    QVERIFY(QMetaObject::invokeMethod(linesView, "forceLayout"));
+    QQuickItem *lineItem = nullptr;
+    const auto findLine = [&] {
+        lineItem = nullptr;
+        return QMetaObject::invokeMethod(linesView, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, lineItem),
+                                         Q_ARG(int, index))
+            && lineItem && lineItem->objectName() == QStringLiteral("transportLine-63")
+            && lineItem->isVisible();
+    };
+    QTRY_VERIFY(findLine());
+    lineCenter = sceneCenter(lineItem);
+    QVERIFY(QRect(QPoint(), window->size()).contains(lineCenter));
+    QVERIFY(linesView->contains(linesView->mapFromScene(lineCenter)));
+}
+}
+
+void PublicTransportTest::browsesTransitStopWithTouch()
+{
+    const auto file = QUrl::fromLocalFile(QDir(QStringLiteral(OSMLIN_ROUTING_FIXTURES))
+                                            .filePath(QStringLiteral("Routing_test_archive.obf")));
+    const auto route = RouteProvider::calculate({file}, {35.3072, 45.7406}, {35.3248, 45.7479},
+                                                RouteProvider::transitProfile);
+    QVERIFY2(!route.transit.isEmpty(), qPrintable(route.error));
+    const auto boarding = route.transit.first().legs.at(1).start;
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+        window->showMaximized();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({file}, boarding, 17);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{file});
+    QTRY_VERIFY(QLineF(map->center(), boarding).length() < 0.00005);
+
+    const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QPoint &point) {
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QSignalSpy selected(map, &MapView::transitStopSelected);
+    tap(sceneCenter(map));
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
+    QVERIFY(layersReady(window));
+    QVERIFY(!window->grabWindow().isNull());
+    QCOMPARE(selected.size(), 0);
+    exerciseStopLayer(window, map, touch, selected, item, tap);
+    if (QTest::currentTestFailed())
+        return;
 
     QSignalSpy loaded(map, &MapView::transitStopLoaded);
     QTRY_VERIFY_WITH_TIMEOUT(([&] {
@@ -400,25 +432,11 @@ void PublicTransportTest::browsesTransitStopWithTouch()
     QVERIFY(page);
     QTRY_VERIFY(!page->property("loading").toBool());
     QCOMPARE(page->property("selectedLine").toInt(), -1);
-    auto *linesView = item(QStringLiteral("transportStopLines"));
-    QVERIFY(linesView);
-    QTRY_COMPARE(linesView->property("count").toInt(), int(lines.size()));
-    QVERIFY(QMetaObject::invokeMethod(linesView, "forceLayout"));
-    QVERIFY(QMetaObject::invokeMethod(linesView, "positionViewAtIndex",
-                                      Q_ARG(int, int(std::distance(lines.cbegin(), line))), Q_ARG(int, 2)));
-    QVERIFY(QMetaObject::invokeMethod(linesView, "forceLayout"));
-    QQuickItem *lineItem = nullptr;
-    const auto findLine = [&] {
-        lineItem = nullptr;
-        return QMetaObject::invokeMethod(linesView, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, lineItem),
-                                         Q_ARG(int, int(std::distance(lines.cbegin(), line))))
-            && lineItem && lineItem->objectName() == QStringLiteral("transportLine-63")
-            && lineItem->isVisible();
-    };
-    QTRY_VERIFY(findLine());
-    const auto lineCenter = sceneCenter(lineItem);
-    QVERIFY(QRect(QPoint(), window->size()).contains(lineCenter));
-    QVERIFY(linesView->contains(linesView->mapFromScene(lineCenter)));
+    QPoint lineCenter;
+    locateStationLine(window, item(QStringLiteral("transportStopLines")), int(lines.size()),
+                      int(std::distance(lines.cbegin(), line)), lineCenter);
+    if (QTest::currentTestFailed())
+        return;
     saveScreenshot(window, QStringLiteral("phone-transport-stop.png"));
     tap(lineCenter);
     QTRY_VERIFY(item(QStringLiteral("transportLineStop-0")) && item(QStringLiteral("transportLineStop-0"))->isVisible());
