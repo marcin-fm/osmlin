@@ -694,6 +694,26 @@ void ProfilesTest::scrollsProfileWithPhasedWheel_data()
     QTest::newRow("mobile-pixel") << 390 << 0;
 }
 
+namespace {
+struct ProfileWheel
+{
+    QQuickWindow *window;
+    QPointingDevice &touchpad;
+    int angle;
+    const QPoint pos{window->width() / 2, window->height() * 3 / 4};
+    ulong timestamp = 1000;
+
+    void operator()(Qt::ScrollPhase phase, int pixels)
+    {
+        QWheelEvent event(pos, window->mapToGlobal(pos), QPoint(0, pixels), QPoint(0, pixels * angle),
+                          Qt::NoButton, Qt::NoModifier, phase, false,
+                          Qt::MouseEventSynthesizedBySystem, &touchpad);
+        event.setTimestamp(timestamp += 16);
+        QCoreApplication::sendEvent(window, &event);
+    }
+};
+}
+
 void ProfilesTest::scrollsProfileWithPhasedWheel()
 {
     QFETCH(int, width);
@@ -716,15 +736,7 @@ void ProfilesTest::scrollsProfileWithPhasedWheel()
     QTRY_VERIFY(row() && row()->isVisible());
     QVERIFY(layersReady(window));
     QVERIFY(!window->grabWindow().isNull());
-    const QPoint pos(window->width() / 2, window->height() * 3 / 4);
-    ulong timestamp = 1000;
-    const auto wheel = [&](Qt::ScrollPhase phase, int pixels) {
-        QWheelEvent event(pos, window->mapToGlobal(pos), QPoint(0, pixels), QPoint(0, pixels * angle),
-                          Qt::NoButton, Qt::NoModifier, phase, false,
-                          Qt::MouseEventSynthesizedBySystem, &touchpad);
-        event.setTimestamp(timestamp += 16);
-        QCoreApplication::sendEvent(window, &event);
-    };
+    ProfileWheel wheel{window, touchpad, angle};
     const auto *distanceRow = row();
     QVERIFY(distanceRow && distanceRow->isVisible());
     QPointer<QQuickItem> scroll = distanceRow->parentItem();
