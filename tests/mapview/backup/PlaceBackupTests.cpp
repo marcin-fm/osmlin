@@ -35,25 +35,8 @@ using MapViewTestSupport::waypointGroupGpx;
 using namespace PlaceBackupFixtures;
 
 
-void MapViewTest::preservesBackupMetadata()
+static void verifyOpaqueMembers(const QString &exported, const QByteArray &gpx)
 {
-    using namespace MapDownloadFixtures;
-    const QTemporaryDir directory;
-    const auto source = directory.filePath("source.osf");
-    const QByteArray gpx = "<gpx version=\"1.1\"><wpt lat=\"1\" lon=\"2\"><name>x</name><extensions><custom>opaque</custom></extensions></wpt></gpx>";
-    QVERIFY(writeFile(source, archiveBytes({
-        {"items.json", R"({"version":3,"items":[{"type":"GLOBAL","file":"general_settings.json"},{"type":"GPX","file":"/tracks/test.gpx","subtype":"gpx","future":{"flag":7}}]})"},
-        {"general_settings.json", R"({"future_global":{"nested":true}})"},
-        {"tracks/test.gpx", gpx}
-    })));
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    PlaceBackup backup(favorites, tracks);
-    backup.setMetadataFile(directory.filePath("metadata.json"));
-    QVERIFY2(backup.importSelected(QUrl::fromLocalFile(source), false, true, true), qPrintable(backup.error()));
-    QCOMPARE(tracks.rowCount(), 1);
-    const auto exported = directory.filePath("export.osf");
-    QVERIFY2(backup.exportSelected(QUrl::fromLocalFile(exported), false, true, true), qPrintable(backup.error()));
     const auto items = OsfArchive::readManifest(exported).value("items").toArray();
     bool foundTrack = false;
     for (const auto &value : items) {
@@ -86,6 +69,30 @@ void MapViewTest::preservesBackupMetadata()
         }
     }
     QVERIFY(foundGlobal && foundGpx);
+}
+
+void MapViewTest::preservesBackupMetadata()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    const auto source = directory.filePath("source.osf");
+    const QByteArray gpx = "<gpx version=\"1.1\"><wpt lat=\"1\" lon=\"2\"><name>x</name><extensions><custom>opaque</custom></extensions></wpt></gpx>";
+    QVERIFY(writeFile(source, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"GLOBAL","file":"general_settings.json"},{"type":"GPX","file":"/tracks/test.gpx","subtype":"gpx","future":{"flag":7}}]})"},
+        {"general_settings.json", R"({"future_global":{"nested":true}})"},
+        {"tracks/test.gpx", gpx}
+    })));
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup backup(favorites, tracks);
+    backup.setMetadataFile(directory.filePath("metadata.json"));
+    QVERIFY2(backup.importSelected(QUrl::fromLocalFile(source), false, true, true), qPrintable(backup.error()));
+    QCOMPARE(tracks.rowCount(), 1);
+    const auto exported = directory.filePath("export.osf");
+    QVERIFY2(backup.exportSelected(QUrl::fromLocalFile(exported), false, true, true), qPrintable(backup.error()));
+    verifyOpaqueMembers(exported, gpx);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(backup.importSelected(QUrl::fromLocalFile(source), false, true, false));
     QCOMPARE(tracks.rowCount(), 2);
     const auto conflict = directory.filePath("conflict.osf");
