@@ -11,6 +11,14 @@ class StreetImageryTileTest : public QObject
 private slots:
     void enforcesTileByteLimit();
     void decodesPanoramaxTiles();
+    void decodesHeading_data();
+    void decodesHeading();
+    void decodesNumericCaptureTime_data();
+    void decodesNumericCaptureTime();
+    void decodesCaptureDate_data();
+    void decodesCaptureDate();
+    void usesDateFallback_data();
+    void usesDateFallback();
     void decodesMapillaryTiles();
     void mapillaryTimestamps();
     void mapillaryHeadings();
@@ -65,61 +73,110 @@ void StreetImageryTileTest::decodesPanoramaxTiles()
     QCOMPARE(decoded->sequences.back().capturedOn, QDate(2024, 7, 18));
     QCOMPARE(decoded->sequences.back().accountId, QStringLiteral("sample-account"));
 
-    for (int fixture = 0; fixture < 8; ++fixture) {
-        OsmAnd::VectorTile::Tile source;
-        QVERIFY(source.ParseFromArray(bytes.constData(), int(bytes.size())));
-        auto *value = source.mutable_layers(0)->mutable_values(5);
-        value->Clear();
-        switch (fixture) {
-        case 0: value->set_string_value("45"); break;
-        case 1: value->set_bool_value(true); break;
-        case 2: value->set_int_value(0); break;
-        case 3: value->set_sint_value(-15); break;
-        case 4: value->set_uint_value(270); break;
-        case 5: value->set_double_value(12.5); break;
-        case 6: value->set_double_value(std::numeric_limits<double>::infinity()); break;
-        case 7: break; // A present protobuf value with no type.
-        }
-        const auto modified = QByteArray::fromStdString(source.SerializeAsString());
-        const auto result = Panoramax::decodeTile(modified, 17, 65536, 65536);
-        QVERIFY(result && result->pictures.size() == 1);
-        const auto heading = result->pictures.front().heading;
-        QCOMPARE(heading.has_value(), fixture >= 2 && fixture <= 5);
-        if (heading) {
-            const double expected[] = {0, 0, 0, -15, 270, 12.5, 0};
-            QCOMPARE(*heading, expected[fixture]);
-        }
-    }
+    const auto overview = Panoramax::decodeTile(bytes, 15, 16384, 16384);
+    QVERIFY(overview && overview->pictures.isEmpty());
+    QCOMPARE(overview->sequences.size(), 2);
+    QVERIFY(!Panoramax::decodeTile(bytes, 14, 0, 0));
+    QVERIFY(!Panoramax::decodeTile(bytes, 17, 131072, 0));
+    QVERIFY(!Panoramax::decodeTile(bytes.chopped(1), 17, 0, 0));
+    const auto empty = Panoramax::decodeTile({}, 17, 0, 0);
+    QVERIFY(empty && empty->pictures.isEmpty() && empty->sequences.isEmpty());
 
-    for (const int fixture : {0, 1, 2, 3, 4, 5, 6, 7, 8}) {
-        OsmAnd::VectorTile::Tile source;
-        QVERIFY(source.ParseFromArray(bytes.constData(), int(bytes.size())));
-        auto *pictures = source.mutable_layers(0);
-        auto *value = pictures->mutable_values(1);
-        value->Clear();
-        switch (fixture) {
-        case 0: value->set_int_value(0); break;
-        case 1: value->set_sint_value(-86400000); break;
-        case 2: value->set_uint_value(1721289600000ULL); break;
-        case 3: value->set_double_value(1721289600000.0); break;
-        case 4: value->set_uint_value(std::numeric_limits<quint64>::max()); break;
-        case 5: value->set_double_value(std::numeric_limits<double>::infinity()); break;
-        case 6: value->set_double_value(1.5); break;
-        case 7: value->set_bool_value(true); break;
-        case 8: value->set_double_value(-1.5); break;
-        }
-        const auto modified = QByteArray::fromStdString(source.SerializeAsString());
-        const auto result = Panoramax::decodeTile(modified, 17, 65536, 65536);
-        QVERIFY(result && result->pictures.size() == 1);
-        const auto time = result->pictures.front().capturedAt;
-        const bool valid = fixture < 4 || fixture == 6 || fixture == 8;
-        QCOMPARE(time.isValid(), valid);
-        if (valid) {
-            const qint64 expected[] = {0, -86400000, 1721289600000LL, 1721289600000LL, 0, 0, 1, 0, -1};
-            QCOMPARE(time.toMSecsSinceEpoch(), expected[fixture]);
-        }
-    }
+}
 
+
+void StreetImageryTileTest::decodesHeading_data()
+{
+    QTest::addColumn<int>("fixture");
+    QTest::newRow("string") << 0;
+    QTest::newRow("bool") << 1;
+    QTest::newRow("int") << 2;
+    QTest::newRow("signed") << 3;
+    QTest::newRow("unsigned") << 4;
+    QTest::newRow("double") << 5;
+    QTest::newRow("infinite") << 6;
+    QTest::newRow("missing") << 7;
+}
+
+void StreetImageryTileTest::decodesHeading()
+{
+    QFETCH(int, fixture);
+    const QByteArray bytes = sampleTile();
+    OsmAnd::VectorTile::Tile source;
+    QVERIFY(source.ParseFromArray(bytes.constData(), int(bytes.size())));
+    auto *value = source.mutable_layers(0)->mutable_values(5);
+    value->Clear();
+    switch (fixture) {
+    case 0: value->set_string_value("45"); break;
+    case 1: value->set_bool_value(true); break;
+    case 2: value->set_int_value(0); break;
+    case 3: value->set_sint_value(-15); break;
+    case 4: value->set_uint_value(270); break;
+    case 5: value->set_double_value(12.5); break;
+    case 6: value->set_double_value(std::numeric_limits<double>::infinity()); break;
+    case 7: break; // A present protobuf value with no type.
+    }
+    const auto modified = QByteArray::fromStdString(source.SerializeAsString());
+    const auto result = Panoramax::decodeTile(modified, 17, 65536, 65536);
+    QVERIFY(result && result->pictures.size() == 1);
+    const auto heading = result->pictures.front().heading;
+    QCOMPARE(heading.has_value(), fixture >= 2 && fixture <= 5);
+    if (heading) {
+        const double expected[] = {0, 0, 0, -15, 270, 12.5, 0};
+        QCOMPARE(*heading, expected[fixture]);
+    }
+}
+
+void StreetImageryTileTest::decodesNumericCaptureTime_data()
+{
+    QTest::addColumn<int>("fixture");
+    QTest::newRow("int") << 0;
+    QTest::newRow("signed") << 1;
+    QTest::newRow("unsigned") << 2;
+    QTest::newRow("double") << 3;
+    QTest::newRow("overflow") << 4;
+    QTest::newRow("infinite") << 5;
+    QTest::newRow("fraction") << 6;
+    QTest::newRow("bool") << 7;
+    QTest::newRow("negative-fraction") << 8;
+}
+
+void StreetImageryTileTest::decodesNumericCaptureTime()
+{
+    QFETCH(int, fixture);
+    const QByteArray bytes = sampleTile();
+    OsmAnd::VectorTile::Tile source;
+    QVERIFY(source.ParseFromArray(bytes.constData(), int(bytes.size())));
+    auto *pictures = source.mutable_layers(0);
+    auto *value = pictures->mutable_values(1);
+    value->Clear();
+    switch (fixture) {
+    case 0: value->set_int_value(0); break;
+    case 1: value->set_sint_value(-86400000); break;
+    case 2: value->set_uint_value(1721289600000ULL); break;
+    case 3: value->set_double_value(1721289600000.0); break;
+    case 4: value->set_uint_value(std::numeric_limits<quint64>::max()); break;
+    case 5: value->set_double_value(std::numeric_limits<double>::infinity()); break;
+    case 6: value->set_double_value(1.5); break;
+    case 7: value->set_bool_value(true); break;
+    case 8: value->set_double_value(-1.5); break;
+    }
+    const auto modified = QByteArray::fromStdString(source.SerializeAsString());
+    const auto result = Panoramax::decodeTile(modified, 17, 65536, 65536);
+    QVERIFY(result && result->pictures.size() == 1);
+    const auto time = result->pictures.front().capturedAt;
+    const bool valid = fixture < 4 || fixture == 6 || fixture == 8;
+    QCOMPARE(time.isValid(), valid);
+    if (valid) {
+        const qint64 expected[] = {0, -86400000, 1721289600000LL, 1721289600000LL, 0, 0, 1, 0, -1};
+        QCOMPARE(time.toMSecsSinceEpoch(), expected[fixture]);
+    }
+}
+
+void StreetImageryTileTest::decodesCaptureDate_data()
+{
+    QTest::addColumn<QByteArray>("input");
+    QTest::addColumn<QByteArray>("utc");
     const QList<QPair<QByteArray, QByteArray>> dates = {
         {"2024-07-18Z", "2024-07-18T00:00:00.000Z"},
         {"2024-07-18 +02", "2024-07-17T22:00:00.000Z"},
@@ -139,54 +196,60 @@ void StreetImageryTileTest::decodesPanoramaxTiles()
         {"2024-07-18+99", ""},
         {"2024-07-18garbage", ""}
     };
-    for (const auto &fixture : dates) {
-        const auto result = Panoramax::decodeTile(sampleTile(fixture.first.constData()), 17, 65536, 65536);
-        QVERIFY(result && result->pictures.size() == 1);
-        const auto actual = result->pictures.front().capturedAt;
-        const auto expected = QDateTime::fromString(QString::fromLatin1(fixture.second), Qt::ISODateWithMs);
-        QCOMPARE(actual.isValid(), expected.isValid());
-        if (expected.isValid())
-            QCOMPARE(actual.toMSecsSinceEpoch(), expected.toMSecsSinceEpoch());
+    for (const auto &date : dates)
+        QTest::newRow(date.first.constData()) << date.first << date.second;
+}
+
+void StreetImageryTileTest::decodesCaptureDate()
+{
+    QFETCH(QByteArray, input);
+    QFETCH(QByteArray, utc);
+    const auto result = Panoramax::decodeTile(sampleTile(input.constData()), 17, 65536, 65536);
+    QVERIFY(result && result->pictures.size() == 1);
+    const auto actual = result->pictures.front().capturedAt;
+    const auto expected = QDateTime::fromString(QString::fromLatin1(utc), Qt::ISODateWithMs);
+    QCOMPARE(actual.isValid(), expected.isValid());
+    if (expected.isValid())
+        QCOMPARE(actual.toMSecsSinceEpoch(), expected.toMSecsSinceEpoch());
+}
+
+void StreetImageryTileTest::usesDateFallback_data()
+{
+    QTest::addColumn<bool>("explicitInvalid");
+    QTest::newRow("missing") << false;
+    QTest::newRow("invalid") << true;
+}
+
+void StreetImageryTileTest::usesDateFallback()
+{
+    QFETCH(bool, explicitInvalid);
+    const QByteArray bytes = sampleTile();
+    OsmAnd::VectorTile::Tile source;
+    QVERIFY(source.ParseFromArray(bytes.constData(), int(bytes.size())));
+    auto *pictures = source.mutable_layers(0);
+    auto *feature = pictures->mutable_features(0);
+    if (explicitInvalid) {
+        pictures->mutable_values(1)->set_string_value("not-a-date");
+    } else {
+        for (int i = 2; i + 2 < feature->tags_size(); ++i)
+            feature->mutable_tags()->Set(i, feature->tags(i + 2));
+        feature->mutable_tags()->RemoveLast();
+        feature->mutable_tags()->RemoveLast();
     }
-
-    for (const bool explicitInvalid : {false, true}) {
-        OsmAnd::VectorTile::Tile source;
-        QVERIFY(source.ParseFromArray(bytes.constData(), int(bytes.size())));
-        auto *pictures = source.mutable_layers(0);
-        auto *feature = pictures->mutable_features(0);
-        if (explicitInvalid) {
-            pictures->mutable_values(1)->set_string_value("not-a-date");
-        } else {
-            for (int i = 2; i + 2 < feature->tags_size(); ++i)
-                feature->mutable_tags()->Set(i, feature->tags(i + 2));
-            feature->mutable_tags()->RemoveLast();
-            feature->mutable_tags()->RemoveLast();
-        }
-        addProperty(pictures, feature, "date", "2024-07-18");
-        const auto result = Panoramax::decodeTile(QByteArray::fromStdString(source.SerializeAsString()), 17, 65536, 65536);
-        QVERIFY(result && result->pictures.size() == 1);
-        const auto time = result->pictures.front().capturedAt;
-        QCOMPARE(time.isValid(), !explicitInvalid);
-        if (!explicitInvalid) {
-            QCOMPARE(time.toUTC().date(), QDate(2024, 7, 18));
-            Mapillary::Filters filter;
-            filter.from = QDate(2024, 7, 17);
-            filter.through = QDate(2024, 7, 19);
-            QVERIFY(filter.accepts(result->pictures.front()));
-            filter.from = QDate(2025, 1, 1);
-            QVERIFY(!filter.accepts(result->pictures.front()));
-        }
+    addProperty(pictures, feature, "date", "2024-07-18");
+    const auto result = Panoramax::decodeTile(QByteArray::fromStdString(source.SerializeAsString()), 17, 65536, 65536);
+    QVERIFY(result && result->pictures.size() == 1);
+    const auto time = result->pictures.front().capturedAt;
+    QCOMPARE(time.isValid(), !explicitInvalid);
+    if (!explicitInvalid) {
+        QCOMPARE(time.toUTC().date(), QDate(2024, 7, 18));
+        Mapillary::Filters filter;
+        filter.from = QDate(2024, 7, 17);
+        filter.through = QDate(2024, 7, 19);
+        QVERIFY(filter.accepts(result->pictures.front()));
+        filter.from = QDate(2025, 1, 1);
+        QVERIFY(!filter.accepts(result->pictures.front()));
     }
-
-    const auto overview = Panoramax::decodeTile(bytes, 15, 16384, 16384);
-    QVERIFY(overview && overview->pictures.isEmpty());
-    QCOMPARE(overview->sequences.size(), 2);
-    QVERIFY(!Panoramax::decodeTile(bytes, 14, 0, 0));
-    QVERIFY(!Panoramax::decodeTile(bytes, 17, 131072, 0));
-    QVERIFY(!Panoramax::decodeTile(bytes.chopped(1), 17, 0, 0));
-    const auto empty = Panoramax::decodeTile({}, 17, 0, 0);
-    QVERIFY(empty && empty->pictures.isEmpty() && empty->sequences.isEmpty());
-
 }
 
 static auto addImageValue(OsmAnd::VectorTile::Tile_Layer *layer, int tagIndex) {
