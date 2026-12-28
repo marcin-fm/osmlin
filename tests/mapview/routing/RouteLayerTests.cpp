@@ -240,34 +240,9 @@ void MapViewTest::configuresRouteLayers()
     QCOMPARE(restoredClasses.value(classId).toBool(), false);
 }
 
-void MapViewTest::showsRouteLayersWithTouch()
+template<typename Find, typename Tap>
+static void openRouteLayers(QQuickWindow *window, const Find &item, const Tap &tap, QObject *&dialog)
 {
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
-    QTRY_VERIFY(hasMapDetail(mapImage(window)));
-
-    const auto item = [window](const char *name) {
-        return sceneItem(window->contentItem(), QString::fromLatin1(name));
-    };
-    auto *touch = QTest::createTouchDevice();
-    const auto tap = [&](const char *name) {
-        const auto ready = [&] {
-            auto *control = item(name);
-            return control && control->isVisible() && control->isEnabled();
-        };
-        if (!QTest::qWaitFor(ready))
-            return false;
-        revealControl(item(name));
-        window->grabWindow();
-        return !QTest::currentTestFailed() && ready() && CheckedTouch::tapControl(window, touch, item(name));
-    };
     auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
     waitForLayers(window);
@@ -285,9 +260,15 @@ void MapViewTest::showsRouteLayersWithTouch()
         Q_ARG(int, routeIndex), Q_ARG(int, 2))); // ListView.Center
     window->grabWindow();
     QVERIFY(tap("routeLayers"));
-    auto *dialog = window->findChild<QObject *>(QStringLiteral("routeLayersDialog"));
+    dialog = window->findChild<QObject *>(QStringLiteral("routeLayersDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
+}
+
+template<typename Find, typename Tap>
+static void verifyCycleAndMountainOptions(QQuickWindow *window, MapView *map, QObject *dialog,
+                                          const Find &item, const Tap &tap)
+{
     const bool compact = dialog->property("compactLayout").toBool();
     QVERIFY(tap("routeLayer-showCycleRoutes"));
     QTRY_VERIFY(item("routeLayer-showCycleRoutes")
@@ -324,6 +305,43 @@ void MapViewTest::showsRouteLayersWithTouch()
         QVERIFY(tap("routeLayerList"));
         QVERIFY(tap("routeLayerDetails-pisteRoutes"));
     }
+}
+
+void MapViewTest::showsRouteLayersWithTouch()
+{
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(hasMapDetail(mapImage(window)));
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) {
+        const auto ready = [&] {
+            auto *control = item(name);
+            return control && control->isVisible() && control->isEnabled();
+        };
+        if (!QTest::qWaitFor(ready))
+            return false;
+        revealControl(item(name));
+        window->grabWindow();
+        return !QTest::currentTestFailed() && ready() && CheckedTouch::tapControl(window, touch, item(name));
+    };
+    QObject *dialog = nullptr;
+    openRouteLayers(window, item, tap, dialog);
+    if (QTest::currentTestFailed())
+        return;
+    verifyCycleAndMountainOptions(window, map, dialog, item, tap);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(tap("switchToWinterRouteStyle"));
     QTRY_COMPARE(map->mapStyle(), QStringLiteral("skimap"));
     window->grabWindow();
