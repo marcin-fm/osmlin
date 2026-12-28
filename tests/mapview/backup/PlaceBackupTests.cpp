@@ -722,6 +722,28 @@ void MapViewTest::roundTripsAndroidPlaceBackup()
     QCOMPARE(blocked.readAll(), QByteArray("keep"));
 }
 
+static void verifyExportedCarUnits(const QUrl &destination)
+{
+    const auto exported = ProfileArchive::read(destination.toLocalFile());
+    QVERIFY(exported);
+    QCOMPARE(exported->size(), 1);
+    QCOMPARE(exported->first().preferences.value("default_metric_system").toString(),
+             QStringLiteral("MILES_AND_FEET"));
+}
+
+static void writeDamagedCarProfile(const QUrl &broken)
+{
+    using namespace MapDownloadFixtures;
+    QVERIFY(writeFile(broken.toLocalFile(), archiveBytes({
+        {"items.json", R"({"version":3,"items":[
+            {"type":"FAVOURITES","file":"favorites.gpx"},
+            {"type":"PROFILE","file":"profile_car.json","appMode":{"stringKey":"car"}}
+        ]})"},
+        {"favorites.gpx", androidFavoriteGpx},
+        {"profile_car.json", "[]"}
+    })));
+}
+
 void MapViewTest::roundTripsProfilesInPlaceBackup()
 {
     using namespace MapDownloadFixtures;
@@ -737,12 +759,9 @@ void MapViewTest::roundTripsProfilesInPlaceBackup()
     QVERIFY(favorites.add("Bridge", "Walks", {24.15, 56.93}));
     auto destination = QUrl::fromLocalFile(directory.filePath("complete.osf"));
     QVERIFY2(backup.exportSelected(destination, true, false, false, true), qPrintable(backup.error()));
-    const auto exported = ProfileArchive::read(destination.toLocalFile());
-    QVERIFY(exported);
-    QCOMPARE(exported->size(), 1);
-    QCOMPARE(exported->first().preferences.value("default_metric_system").toString(),
-             QStringLiteral("MILES_AND_FEET"));
-
+    verifyExportedCarUnits(destination);
+    if (QTest::currentTestFailed())
+        return;
     QSettings restoredSettings(directory.filePath("import.ini"), QSettings::IniFormat);
     ApplicationProfiles restoredProfiles(restoredSettings);
     restoredProfiles.setActive("car");
@@ -752,14 +771,9 @@ void MapViewTest::roundTripsProfilesInPlaceBackup()
     PlaceBackup restore(restoredFavorites, restoredTracks, &restoredProfiles);
 
     auto broken = QUrl::fromLocalFile(directory.filePath("broken-profile.osf"));
-    QVERIFY(writeFile(broken.toLocalFile(), archiveBytes({
-        {"items.json", R"({"version":3,"items":[
-            {"type":"FAVOURITES","file":"favorites.gpx"},
-            {"type":"PROFILE","file":"profile_car.json","appMode":{"stringKey":"car"}}
-        ]})"},
-        {"favorites.gpx", androidFavoriteGpx},
-        {"profile_car.json", "[]"}
-    })));
+    writeDamagedCarProfile(broken);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(!restore.importSelected(broken, true, false, false, true));
     QCOMPARE(restoredFavorites.rowCount(), 0);
     QVERIFY2(restore.importSelected(broken, true, false, false), qPrintable(restore.error()));
