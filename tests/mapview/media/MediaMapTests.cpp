@@ -41,6 +41,56 @@ bool showsMediaPin(const QImage &image)
 }
 }
 
+namespace {
+void swipeToLastNote(QQuickWindow *window, QPointingDevice *touch, QQuickItem *flickable,
+                     QQuickItem *lastMenu)
+{
+    const auto initialY = flickable->property("contentY").toReal();
+    QVERIFY(lastMenu);
+    QVERIFY(lastMenu->mapToItem(window->contentItem(), QPointF()).y() > window->height());
+    saveScreenshot(window, QStringLiteral("phone-media-row-rename-initial.png"));
+    const QPoint scrollStart(window->width() / 2, window->height() * 3 / 4);
+    const QPoint scrollEnd(window->width() / 2, window->height() / 3);
+    for (int attempt = 0; attempt < 12
+         && lastMenu->mapToItem(window->contentItem(), QPointF()).y() >= window->height(); ++attempt) {
+        const auto beforeSwipe = flickable->property("contentY").toReal();
+        QTest::touchEvent(window, touch).press(0, scrollStart, window);
+        for (int step = 1; step <= 5; ++step) {
+            QTest::touchEvent(window, touch).move(0, scrollStart + (scrollEnd - scrollStart) * step / 5, window);
+            QTest::qWait(20);
+        }
+        QTest::touchEvent(window, touch).release(0, scrollEnd, window);
+        QTRY_VERIFY(flickable->property("contentY").toReal() > beforeSwipe);
+        QTRY_VERIFY(!flickable->property("moving").toBool());
+    }
+    QTRY_VERIFY(flickable->property("contentY").toReal() > initialY);
+    QTRY_VERIFY(lastMenu->mapToItem(window->contentItem(), QPointF()).y() < window->height());
+    saveScreenshot(window, QStringLiteral("phone-media-row-rename-bottom.png"));
+}
+
+void centerNoteMenu(QQuickWindow *window, QObject *layers, QQuickItem *flickable, QQuickItem *button)
+{
+    const auto center = button->mapToItem(flickable,
+        QPointF(button->width() / 2, button->height() / 2));
+    const auto scrollEndY = flickable->property("originY").toReal()
+        + qMax(0.0, flickable->property("contentHeight").toReal() - flickable->height());
+    flickable->setProperty("contentY", qBound(flickable->property("originY").toReal(),
+        flickable->property("contentY").toReal() + center.y() - flickable->height() / 2,
+        scrollEndY));
+    QTRY_VERIFY(!layers->property("busy").toBool());
+    QTRY_VERIFY(!flickable->property("moving").toBool());
+    QTRY_VERIFY(window->contentItem()->contains(button->mapToItem(window->contentItem(),
+                    QPointF(button->width() / 2, button->height() / 2))));
+}
+
+template<typename Tap>
+void openNoteMenu(const Tap &tap, QQuickItem *button, QObject *menu)
+{
+    QVERIFY(tap(button));
+    QTRY_VERIFY(menu->property("opened").toBool());
+}
+}
+
 void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
 {
     QTemporaryDir directory;
@@ -109,30 +159,13 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
     QVERIFY(requests.isValid());
     auto *flickable = page->property("flickable").value<QQuickItem *>();
     QVERIFY(flickable);
-    const auto initialY = flickable->property("contentY").toReal();
     auto *lastMenu = sceneItem(window->contentItem(), QStringLiteral("mediaNoteMenu-Z11.png"));
-    QVERIFY(lastMenu);
-    QVERIFY(lastMenu->mapToItem(window->contentItem(), QPointF()).y() > window->height());
-    saveScreenshot(window, QStringLiteral("phone-media-row-rename-initial.png"));
-    const QPoint scrollStart(window->width() / 2, window->height() * 3 / 4);
-    const QPoint scrollEnd(window->width() / 2, window->height() / 3);
-    for (int attempt = 0; attempt < 12
-         && lastMenu->mapToItem(window->contentItem(), QPointF()).y() >= window->height(); ++attempt) {
-        const auto beforeSwipe = flickable->property("contentY").toReal();
-        QTest::touchEvent(window, touch).press(0, scrollStart, window);
-        for (int step = 1; step <= 5; ++step) {
-            QTest::touchEvent(window, touch).move(0, scrollStart + (scrollEnd - scrollStart) * step / 5, window);
-            QTest::qWait(20);
-        }
-        QTest::touchEvent(window, touch).release(0, scrollEnd, window);
-        QTRY_VERIFY(flickable->property("contentY").toReal() > beforeSwipe);
-        QTRY_VERIFY(!flickable->property("moving").toBool());
-    }
-    QTRY_VERIFY(flickable->property("contentY").toReal() > initialY);
-    QTRY_VERIFY(lastMenu->mapToItem(window->contentItem(), QPointF()).y() < window->height());
-    saveScreenshot(window, QStringLiteral("phone-media-row-rename-bottom.png"));
-    QVERIFY(tap(lastMenu));
-    QTRY_VERIFY(menu->property("opened").toBool());
+    swipeToLastNote(window, touch, flickable, lastMenu);
+    if (QTest::currentTestFailed())
+        return;
+    openNoteMenu(tap, lastMenu, menu);
+    if (QTest::currentTestFailed())
+        return;
     saveScreenshot(window, QStringLiteral("phone-media-row-rename-last-menu.png"));
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!menu->property("opened").toBool());
@@ -148,20 +181,13 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
     QTRY_VERIFY(rowMenuButton() && rowMenuButton()->isVisible());
     auto *temporaryMenu = sceneItem(window->contentItem(), QStringLiteral("mediaNoteMenu-Temporary.png"));
     QVERIFY(temporaryMenu);
-    const auto temporaryCenter = temporaryMenu->mapToItem(flickable,
-        QPointF(temporaryMenu->width() / 2, temporaryMenu->height() / 2));
-    const auto scrollEndY = flickable->property("originY").toReal()
-        + qMax(0.0, flickable->property("contentHeight").toReal() - flickable->height());
-    flickable->setProperty("contentY", qBound(flickable->property("originY").toReal(),
-        flickable->property("contentY").toReal() + temporaryCenter.y() - flickable->height() / 2,
-        scrollEndY));
-    QTRY_VERIFY(!layers->property("busy").toBool());
-    QTRY_VERIFY(!flickable->property("moving").toBool());
-    QTRY_VERIFY(window->contentItem()->contains(temporaryMenu->mapToItem(window->contentItem(),
-                    QPointF(temporaryMenu->width() / 2, temporaryMenu->height() / 2))));
+    centerNoteMenu(window, layers, flickable, temporaryMenu);
+    if (QTest::currentTestFailed())
+        return;
     saveScreenshot(window, QStringLiteral("phone-media-row-rename-temporary.png"));
-    QVERIFY(tap(temporaryMenu));
-    QTRY_VERIFY(menu->property("opened").toBool());
+    openNoteMenu(tap, temporaryMenu, menu);
+    if (QTest::currentTestFailed())
+        return;
     const auto menuItem = [menu](const QString &name) {
         auto *content = menu->property("contentItem").value<QQuickItem *>();
         return content ? sceneItem(content, name) : nullptr;
@@ -188,8 +214,9 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
     if (secondMenu)
         revealControl(secondMenu);
     QTRY_VERIFY(!layers->property("busy").toBool());
-    QVERIFY(tap(secondMenu));
-    QTRY_VERIFY(menu->property("opened").toBool());
+    openNoteMenu(tap, secondMenu, menu);
+    if (QTest::currentTestFailed())
+        return;
     auto *renameItem = menuItem(renameAction);
     auto *locationItem = menuItem(QStringLiteral("mediaLibraryShowOnMap"));
     QVERIFY(renameItem && renameItem->isVisible());
@@ -200,8 +227,9 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
     QTRY_VERIFY(!menu->property("opened").toBool());
     QTRY_VERIFY(!menu->property("visible").toBool());
     QVERIFY(!renameDialog->property("opened").toBool());
-    QVERIFY(tap(secondMenu));
-    QTRY_VERIFY(menu->property("opened").toBool());
+    openNoteMenu(tap, secondMenu, menu);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(tap(menuItem(renameAction)));
     QTRY_VERIFY(renameDialog->property("opened").toBool());
     QTRY_VERIFY(item("mediaNoteDescription") && item("mediaNoteDescription")->isVisible());
@@ -212,8 +240,9 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
     QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("avnotes/Second.png"))));
     secondMenu = sceneItem(window->contentItem(), QStringLiteral("mediaNoteMenu-Second.png"));
     QVERIFY(secondMenu);
-    QVERIFY(tap(secondMenu));
-    QTRY_VERIFY(menu->property("opened").toBool());
+    openNoteMenu(tap, secondMenu, menu);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(tap(menuItem(renameAction)));
     QTRY_VERIFY(renameDialog->property("opened").toBool());
     QVERIFY(item("mediaNoteDescription")->setProperty("text", QStringLiteral("../invalid")));
@@ -244,8 +273,9 @@ void MediaNotesTest::showsMediaLibraryRowOnMapWithTouch()
                      QPointF(rowMenuButton()->width() / 2, rowMenuButton()->height() / 2))));
     QVERIFY(!window->grabWindow().isNull());
     saveScreenshot(window, QStringLiteral("phone-media-row-map-before.png"));
-    QVERIFY(tap(rowMenuButton()));
-    QTRY_VERIFY(menu->property("opened").toBool());
+    openNoteMenu(tap, rowMenuButton(), menu);
+    if (QTest::currentTestFailed())
+        return;
     auto *mapItem = menuItem(QStringLiteral("mediaLibraryShowOnMap"));
     QVERIFY(mapItem && mapItem->isVisible() && mapItem->window());
     saveScreenshot(window, QStringLiteral("phone-media-row-map-menu.png"));
