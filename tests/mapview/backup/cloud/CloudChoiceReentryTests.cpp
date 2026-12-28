@@ -22,6 +22,29 @@
 using CloudBackupTestSupport::CloudServer;
 using CloudBackupTestSupport::prepareCloudFavoriteAutoSync;
 
+static void queuePersonalFavoritesConflict(CloudServer &server)
+{
+    const QByteArray inventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-personal.gpx","filesize":100,"updatetimems":1235}]})";
+    const QByteArray remote = R"(<gpx version="1.1"><wpt lat="56.95" lon="24.12"><name>Cloud home</name><type>personal</type></wpt></gpx>)";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"200 OK", inventory}, {"200 OK", inventory}, {"200 OK", inventory},
+        {"200 OK", CloudGpx::encodeGzip(remote)}
+    };
+}
+
+static void verifyPersonalCopies(Favorites &favorites)
+{
+    QCOMPARE(favorites.rowCount(), 3);
+    QCOMPARE(favorites.favoriteDetails(0).value("name").toString(), QStringLiteral("Local home"));
+    QCOMPARE(favorites.favoriteDetails(0).value("group").toString(), QStringLiteral("personal (local copy 1)"));
+    QCOMPARE(favorites.favoriteDetails(1).value("name").toString(), QStringLiteral("Local group favorite"));
+    QCOMPARE(favorites.favoriteDetails(1).value("group").toString(), QStringLiteral("personal (local copy 1)"));
+    QCOMPARE(favorites.favoriteDetails(2).value("name").toString(), QStringLiteral("Cloud home"));
+    QCOMPARE(favorites.favoriteDetails(2).value("group").toString(), QStringLiteral("personal"));
+    QCOMPARE(favorites.favoriteDetails(2).value("location").toPointF(), QPointF(24.12, 56.95));
+}
+
 void CloudReconciliationTest::cloudChoiceRestoresFavoritesWithCurrentAuthority()
 {
     QTemporaryDir directory;
@@ -30,19 +53,15 @@ void CloudReconciliationTest::cloudChoiceRestoresFavoritesWithCurrentAuthority()
     const auto favoritesPath = directory.filePath("favorites.gpx");
     Favorites favorites(favoritesPath);
     Tracks tracks(directory.filePath("tracks"));
+    QStringList notifications;
+    QStringList preparationNotifications;
     PlaceBackup local(favorites, tracks);
     QVERIFY(favorites.add("Local home", "personal", {24.11, 56.94}));
     QVERIFY(favorites.add("Local group favorite", "personal", {24.13, 56.96}));
 
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    const QByteArray inventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-personal.gpx","filesize":100,"updatetimems":1235}]})";
-    const QByteArray remote = R"(<gpx version="1.1"><wpt lat="56.95" lon="24.12"><name>Cloud home</name><type>personal</type></wpt></gpx>)";
-    server.results = {
-        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
-        {"200 OK", inventory}, {"200 OK", inventory}, {"200 OK", inventory},
-        {"200 OK", CloudGpx::encodeGzip(remote)}
-    };
+    queuePersonalFavoritesConflict(server);
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
     prepareCloudFavoriteAutoSync(cloud, "current-authority@example.org");
@@ -53,14 +72,12 @@ void CloudReconciliationTest::cloudChoiceRestoresFavoritesWithCurrentAuthority()
     QCOMPARE(conflict.value("type").toString(), QStringLiteral("FAVOURITES"));
     QCOMPARE(conflict.value("name").toString(), QStringLiteral("favorites-personal.gpx"));
 
-    QStringList notifications;
     connect(&local, &PlaceBackup::resultChanged, &local, [&] {
         notifications.append(QStringLiteral("place-result"));
     });
     connect(&cloud, &CloudBackup::changed, &cloud, [&] {
         notifications.append(QStringLiteral("cloud-changed"));
     });
-    QStringList preparationNotifications;
     connect(&local, &PlaceBackup::cloudFavoritesStaged, &local, [&] {
         preparationNotifications = std::exchange(notifications, {});
     });
@@ -71,14 +88,9 @@ void CloudReconciliationTest::cloudChoiceRestoresFavoritesWithCurrentAuthority()
     QVERIFY(cloud.conflict().isEmpty());
     QVERIFY(!cloud.result().isEmpty());
     QVERIFY(!cloud.autoSync());
-    QCOMPARE(favorites.rowCount(), 3);
-    QCOMPARE(favorites.favoriteDetails(0).value("name").toString(), QStringLiteral("Local home"));
-    QCOMPARE(favorites.favoriteDetails(0).value("group").toString(), QStringLiteral("personal (local copy 1)"));
-    QCOMPARE(favorites.favoriteDetails(1).value("name").toString(), QStringLiteral("Local group favorite"));
-    QCOMPARE(favorites.favoriteDetails(1).value("group").toString(), QStringLiteral("personal (local copy 1)"));
-    QCOMPARE(favorites.favoriteDetails(2).value("name").toString(), QStringLiteral("Cloud home"));
-    QCOMPARE(favorites.favoriteDetails(2).value("group").toString(), QStringLiteral("personal"));
-    QCOMPARE(favorites.favoriteDetails(2).value("location").toPointF(), QPointF(24.12, 56.95));
+    verifyPersonalCopies(favorites);
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(preparationNotifications, QStringList({QStringLiteral("cloud-changed"), QStringLiteral("place-result"),
         QStringLiteral("cloud-changed"), QStringLiteral("place-result")}));
     QCOMPARE(notifications, QStringList({QStringLiteral("place-result"), QStringLiteral("cloud-changed")}));
@@ -88,14 +100,7 @@ void CloudReconciliationTest::cloudChoiceRestoresFavoritesWithCurrentAuthority()
     QVERIFY(downloadedCloudChoice);
 
     Favorites reopened(favoritesPath);
-    QCOMPARE(reopened.rowCount(), 3);
-    QCOMPARE(reopened.favoriteDetails(0).value("name").toString(), QStringLiteral("Local home"));
-    QCOMPARE(reopened.favoriteDetails(0).value("group").toString(), QStringLiteral("personal (local copy 1)"));
-    QCOMPARE(reopened.favoriteDetails(1).value("name").toString(), QStringLiteral("Local group favorite"));
-    QCOMPARE(reopened.favoriteDetails(1).value("group").toString(), QStringLiteral("personal (local copy 1)"));
-    QCOMPARE(reopened.favoriteDetails(2).value("name").toString(), QStringLiteral("Cloud home"));
-    QCOMPARE(reopened.favoriteDetails(2).value("group").toString(), QStringLiteral("personal"));
-    QCOMPARE(reopened.favoriteDetails(2).value("location").toPointF(), QPointF(24.12, 56.95));
+    verifyPersonalCopies(reopened);
 }
 
 void CloudReconciliationTest::cloudChoiceDoesNotReplaceFavoritesAfterAuthorityChanges()
