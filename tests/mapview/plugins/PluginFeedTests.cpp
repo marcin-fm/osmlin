@@ -370,18 +370,11 @@ void PluginTest::downloadsPluginFeedGeoTiff()
     QVERIFY(QFile::exists(installed.fileName()));
 }
 
-void PluginTest::downloadsPluginFeedGpx()
+static void serveEditableGpxFeed(QTcpServer &server, const QByteArray &payload, const bool &badFeed)
 {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    QTcpServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    const QByteArray good("<gpx version=\"1.1\" creator=\"test\"><wpt lat=\"48\" lon=\"11\"/></gpx>");
-    QByteArray payload = good;
-    bool badFeed = false;
-    connect(&server, &QTcpServer::newConnection, &server, [&] {
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
         auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
             if (!socket->canReadLine())
                 return;
             const auto request = socket->readLine();
@@ -396,6 +389,18 @@ void PluginTest::downloadsPluginFeedGpx()
             socket->disconnectFromHost();
         });
     });
+}
+
+void PluginTest::downloadsPluginFeedGpx()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray good("<gpx version=\"1.1\" creator=\"test\"><wpt lat=\"48\" lon=\"11\"/></gpx>");
+    QByteArray payload = good;
+    bool badFeed = false;
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    serveEditableGpxFeed(server, payload, badFeed);
     const auto manifest = QStringLiteral(
         R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.gpx","name":{"":"Tracks"},"regionsJson":[)"
         R"({"path":"walks","name":{"":"Walks"},"type":"gpx","items-url":{"url":"http://127.0.0.1:%1/index.json",)"
