@@ -837,6 +837,36 @@ static void checkSavedTraceRetries(PoiServer &server, OsmAccount &account, Track
 }
 #endif
 
+#ifdef OSMLIN_OSM_OAUTH
+static void importUploadPair(Tracks &tracks, const QTemporaryDir &directory, const QString &second)
+{
+    QVERIFY(importTrace(tracks, directory.filePath(QStringLiteral("River.gpx"))));
+    QVERIFY(importTrace(tracks, directory.filePath(second)));
+}
+
+template<typename Find>
+static void checkUploadFeedback(const PoiServer &server, OsmGpxUpload &upload, const Find &item)
+{
+    QTRY_COMPARE(server.requests.size(), 2);
+    QTRY_VERIFY(!upload.uploading());
+    QTRY_VERIFY(item("osmGpxUploadStatus") && item("osmGpxUploadStatus")->isVisible());
+    QCOMPARE(item("osmGpxUploadStatus")->property("text").toString(),
+             QStringLiteral("1 of 2 tracks uploaded to OpenStreetMap."));
+    auto *status = QAccessible::queryAccessibleInterface(item("osmGpxUploadStatus"));
+    QVERIFY(status);
+    QCOMPARE(status->role(), QAccessible::StaticText);
+    QCOMPARE(status->text(QAccessible::Name), upload.status());
+    auto *failures = item("osmGpxUploadFailures");
+    QTRY_VERIFY(failures && failures->isVisible());
+    auto *accessibleFailures = QAccessible::queryAccessibleInterface(failures);
+    QVERIFY(accessibleFailures);
+    QCOMPARE(accessibleFailures->role(), QAccessible::AlertMessage);
+    QVERIFY(!upload.failures().isEmpty());
+    QCOMPARE(accessibleFailures->text(QAccessible::Name), upload.failures().join("\n"));
+}
+
+#endif
+
 void OsmEditingTest::uploadsOsmGpxTraces()
 {
 #ifndef OSMLIN_OSM_OAUTH
@@ -845,8 +875,9 @@ void OsmEditingTest::uploadsOsmGpxTraces()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-    QVERIFY(importTrace(tracks, directory.filePath(QStringLiteral("River.gpx"))));
-    QVERIFY(importTrace(tracks, directory.filePath(QStringLiteral("Hill.gpx"))));
+    importUploadPair(tracks, directory, QStringLiteral("Hill.gpx"));
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(tracks.setActivity("River.gpx", "car"));
     QVERIFY(tracks.setActivity("Hill.gpx", "hiking"));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
@@ -871,8 +902,9 @@ void OsmEditingTest::uploadsOsmGpxWithTouch()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-    QVERIFY(importTrace(tracks, directory.filePath(QStringLiteral("River.gpx"))));
-    QVERIFY(importTrace(tracks, directory.filePath(QStringLiteral("Coast.gpx"))));
+    importUploadPair(tracks, directory, QStringLiteral("Coast.gpx"));
+    if (QTest::currentTestFailed())
+        return;
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     PoiServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
@@ -911,21 +943,6 @@ void OsmEditingTest::uploadsOsmGpxWithTouch()
     QVERIFY(!window->grabWindow().isNull());
     saveScreenshot(window, QStringLiteral("phone-upload-osm-gpx.png"));
     tap("confirmOsmGpxUpload");
-    QTRY_COMPARE(server.requests.size(), 2);
-    QTRY_VERIFY(!upload.uploading());
-    QTRY_VERIFY(item("osmGpxUploadStatus") && item("osmGpxUploadStatus")->isVisible());
-    QCOMPARE(item("osmGpxUploadStatus")->property("text").toString(),
-             QStringLiteral("1 of 2 tracks uploaded to OpenStreetMap."));
-    auto *status = QAccessible::queryAccessibleInterface(item("osmGpxUploadStatus"));
-    QVERIFY(status);
-    QCOMPARE(status->role(), QAccessible::StaticText);
-    QCOMPARE(status->text(QAccessible::Name), upload.status());
-    auto *failures = item("osmGpxUploadFailures");
-    QTRY_VERIFY(failures && failures->isVisible());
-    auto *accessibleFailures = QAccessible::queryAccessibleInterface(failures);
-    QVERIFY(accessibleFailures);
-    QCOMPARE(accessibleFailures->role(), QAccessible::AlertMessage);
-    QVERIFY(!upload.failures().isEmpty());
-    QCOMPARE(accessibleFailures->text(QAccessible::Name), upload.failures().join("\n"));
+    checkUploadFeedback(server, upload, item);
 #endif
 }
