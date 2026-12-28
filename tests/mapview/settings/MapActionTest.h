@@ -28,6 +28,7 @@ private slots:
     void migratesLegacyQuickActionList();
     void mapLayerQuickActionsWithTouch();
     void mapStyleQuickActionsWithTouch();
+    void rejectsUnavailableStylesWithTouch();
     void quickActionOptionsWithTouch();
     void quickActionDeviceAndSimulationSettingsWithTouch();
     void opensAndAcceptsGpxSimulationPickerFromQuickAction();

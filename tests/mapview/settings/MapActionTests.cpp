@@ -663,6 +663,28 @@ void MapActionTest::mapLayerQuickActionsWithTouch()
     }
 }
 
+void MapActionTest::rejectsUnavailableStylesWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MapActionFixture ui(directory);
+    ui.setup();
+    if (QTest::currentTestFailed())
+        return;
+    ui.profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
+    auto *chooser = ui.window->findChild<QObject *>(QStringLiteral("mapQuickActionChooser"));
+    QVERIFY(chooser);
+    QSignalSpy chooserVisibilityChanged(chooser, SIGNAL(visibleChanged()));
+    QVERIFY(chooserVisibilityChanged.isValid());
+    const QStringList unavailableStyles{"removed-custom-style", "nautical"};
+    ui.profiles.setMapQuickActionChoices("mapstyle.change", unavailableStyles);
+    QVERIFY(ui.tapQuickActionWithTouch("quickActionRun-mapstyle.change"));
+    QCOMPARE(chooserVisibilityChanged.count(), 0);
+    QVERIFY(!chooser->property("visible").toBool());
+    QCOMPARE(ui.map->mapStyle(), QStringLiteral("default"));
+    QCOMPARE(ui.profiles.mapQuickActionChoices("mapstyle.change"), unavailableStyles);
+}
+
 void MapActionTest::mapStyleQuickActionsWithTouch()
 {
     QTemporaryDir directory;
@@ -712,14 +734,6 @@ void MapActionTest::mapStyleQuickActionsWithTouch()
 
     QSignalSpy chooserVisibilityChanged(chooser, SIGNAL(visibleChanged()));
     QVERIFY(chooserVisibilityChanged.isValid());
-    const QStringList unavailableStyles{"removed-custom-style", "nautical"};
-    ui.profiles.setMapQuickActionChoices("mapstyle.change", unavailableStyles);
-    QVERIFY(runStyleAction());
-    QCOMPARE(chooserVisibilityChanged.count(), 0);
-    QVERIFY(!chooser->property("visible").toBool());
-    QCOMPARE(ui.map->mapStyle(), QStringLiteral("default"));
-    QCOMPARE(ui.profiles.mapQuickActionChoices("mapstyle.change"), unavailableStyles);
-
     const QStringList savedStyles{"removed-custom-style", "nautical", "topo"};
     ui.profiles.setMapQuickActionChoices("mapstyle.change", savedStyles);
     QVERIFY(runStyleAction());
