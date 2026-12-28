@@ -2,6 +2,7 @@
 
 #include "MapViewTest.h"
 #include "mapview/routing/TrackTargetTest.h"
+#include "mapview/routing/speech/SpokenManeuverTest.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "fixtures/MapDownloadFixtures.h"
@@ -42,7 +43,7 @@ using namespace MapViewTestSupport;
 
 using CheckedTouch::tapControl;
 
-void MapViewTest::announcesTrackTurns()
+void SpokenManeuverTest::followsSavedTurnWithStraight()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -86,6 +87,12 @@ void MapViewTest::announcesTrackTurns()
     QCOMPARE(firstTurn.first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
     QVERIFY(straightText.isEmpty());
 
+}
+
+void SpokenManeuverTest::readsSavedRoundaboutAngle()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     QFile leftSource(directory.filePath(QStringLiteral("left-roundabout.gpx")));
     QVERIFY(leftSource.open(QIODevice::WriteOnly));
     const QByteArray leftGpx = R"(<gpx version="1.1" creator="OsmAndRouterV2"
@@ -134,6 +141,12 @@ void MapViewTest::announcesTrackTurns()
                                           [](const auto &step) { return step.turn == QStringLiteral("RNLB2"); });
     QVERIFY(defaultStep != defaultPlanner.m_result.m_route.steps.cend());
     QCOMPARE(defaultStep->turnAngle, 0.0);
+}
+
+void MapViewTest::announcesTrackTurns()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     QFile source(directory.filePath(QStringLiteral("corner.gpx")));
     QVERIFY(source.open(QIODevice::WriteOnly));
     const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">

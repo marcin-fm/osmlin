@@ -10,6 +10,8 @@ private slots:
     void sharedEngineVoicePreferences();
     void strictSpeedTolerance();
     void recordedGpsStatus();
+    void followsSavedTurnWithStraight();
+    void readsSavedRoundaboutAngle();
     void disablesSpeechDuringLoss();
     void newerFixDuringRecovery();
     void deviationDelivery_data();
