@@ -13,6 +13,7 @@ private slots:
     void persistsNormalizedFixIntervals();
     void rollsBackRejectedNormalizedFix();
     void filtersRecordingFixes();
+    void persistsExplicitEmptyActivity();
     void discardsSamplesWhenMonitoringDisabled();
     void samplesAcrossWallClockJumps();
     void discardsSamplesWhenEndpointChanges();
