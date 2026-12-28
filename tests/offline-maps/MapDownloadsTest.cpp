@@ -113,6 +113,40 @@ void MapDownloadsTest::managesRecordedVoiceCatalog()
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
 }
 
+static void writeGpxFeed(const QString &source, const QByteArray &good, const QString &catalog,
+                         MapCatalog::Index &parsed)
+{
+    using namespace MapDownloadFixtures;
+    QVERIFY(writeFile(source, good));
+    const auto xml = QByteArray("<osmand_regions><region type=\"gpx\" name=\"test.gpx\" timestamp=\"1800000000000\"/></osmand_regions>");
+    QVERIFY(writeFile(catalog, archiveBytes("index.xml", xml, true)));
+    parsed = MapCatalog::readIndex(archiveBytes("index.xml", xml, true));
+    QCOMPARE(parsed.entries.size(), 1);
+}
+
+static void rejectGpxOverwrites(MapDownloads &downloads, QFile &file, const QString &source,
+                                const QByteArray &good)
+{
+    using namespace MapDownloadFixtures;
+    QVERIFY(writeFile(source, QByteArray("<gpx>broken")));
+    downloads.download(QStringLiteral("test.gpx"));
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(!downloads.error().isEmpty());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), good);
+    file.close();
+    const QByteArray edited("<gpx version=\"1.1\" creator=\"personal\"><wpt lat=\"49\" lon=\"12\"/></gpx>");
+    QVERIFY(writeFile(file.fileName(), edited));
+    QVERIFY(writeFile(source, good));
+    downloads.download(QStringLiteral("test.gpx"));
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(!downloads.error().isEmpty());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), edited);
+    file.close();
+    QVERIFY(writeFile(file.fileName(), good));
+}
+
 void MapDownloadsTest::managesGpxCatalog()
 {
     using namespace MapDownloadFixtures;
@@ -123,11 +157,10 @@ void MapDownloadsTest::managesGpxCatalog()
     const auto catalog = directory.filePath(QStringLiteral("index.gz"));
     const auto source = directory.filePath(QStringLiteral("source.gpx"));
     const QByteArray good("<gpx version=\"1.1\" creator=\"test\"><wpt lat=\"48\" lon=\"11\"><name>Test</name></wpt></gpx>");
-    QVERIFY(writeFile(source, good));
-    const auto xml = QByteArray("<osmand_regions><region type=\"gpx\" name=\"test.gpx\" timestamp=\"1800000000000\"/></osmand_regions>");
-    QVERIFY(writeFile(catalog, archiveBytes("index.xml", xml, true)));
-    const auto parsed = MapCatalog::readIndex(archiveBytes("index.xml", xml, true));
-    QCOMPARE(parsed.entries.size(), 1);
+    MapCatalog::Index parsed;
+    writeGpxFeed(source, good, catalog, parsed);
+    if (QTest::currentTestFailed())
+        return;
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     MapDownloads downloads(maps, QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(source));
     downloads.setSettings(settings);
@@ -144,23 +177,9 @@ void MapDownloadsTest::managesGpxCatalog()
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), good);
     file.close();
-    QVERIFY(writeFile(source, QByteArray("<gpx>broken")));
-    downloads.download(QStringLiteral("test.gpx"));
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY(!downloads.error().isEmpty());
-    QVERIFY(file.open(QIODevice::ReadOnly));
-    QCOMPARE(file.readAll(), good);
-    file.close();
-    const QByteArray edited("<gpx version=\"1.1\" creator=\"personal\"><wpt lat=\"49\" lon=\"12\"/></gpx>");
-    QVERIFY(writeFile(installed, edited));
-    QVERIFY(writeFile(source, good));
-    downloads.download(QStringLiteral("test.gpx"));
-    QTRY_VERIFY(downloads.activity().isEmpty());
-    QVERIFY(!downloads.error().isEmpty());
-    QVERIFY(file.open(QIODevice::ReadOnly));
-    QCOMPARE(file.readAll(), edited);
-    file.close();
-    QVERIFY(writeFile(installed, good));
+    rejectGpxOverwrites(downloads, file, source, good);
+    if (QTest::currentTestFailed())
+        return;
     const auto markers = directory.filePath(QStringLiteral("markers.json"));
     const QByteArray linked("{\"markers\":[{\"trackFile\":\"test.gpx\"}],\"trackGroups\":{\"test.gpx\":[\"test\"]}}");
     QVERIFY(writeFile(markers, linked));
