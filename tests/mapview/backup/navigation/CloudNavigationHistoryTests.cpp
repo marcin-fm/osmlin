@@ -262,6 +262,30 @@ void CloudNavigationHistoryTest::togglesCloudNavigationCategoryWithTouch()
     QVERIFY(restored.syncCategoryEnabled("NAVIGATION_HISTORY"));
 }
 
+static void seedHistoryStores(PlaceBackup &local, SearchHistory &navigation, SearchHistory &search)
+{
+    QVERIFY(navigation.record("Cloud destination", {}, QPointF(24.11, 56.94)));
+    QVERIFY(search.record("Search entry", {}, QPointF(24.12, 56.95)));
+    local.setSearchHistory(&search);
+    local.setNavigationHistory(&navigation);
+}
+
+static void serveNavigationHistory(CloudServer &server, const QByteArray &data)
+{
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray inventory = R"({"allFiles":[{"type":"NAVIGATION_HISTORY","name":"navigation_history.json","filesize":100,"updatetimems":12}]})";
+    server.results = {
+        {"200 OK", R"({"id":"33","accesstoken":"token"})"}, {"200 OK", inventory},
+        {"200 OK", R"({"status":"ok","updatetime":1234})"}, {"200 OK", inventory},
+        {"200 OK", CloudGpx::encodeGzip(data)},
+        {"200 OK", QByteArray("bad gzip")},
+        {"200 OK", CloudGpx::encodeGzip(R"({"items":[{"source":"SEARCH"}]})")},
+        {"200 OK", CloudGpx::encodeGzip(R"({})")},
+        {"200 OK", CloudGpx::encodeGzip(R"({"items":null})")},
+        {"200 OK", CloudGpx::encodeGzip(data)}
+    };
+}
+
 void CloudNavigationHistoryTest::cloudNavigationHistory()
 {
     const QTemporaryDir directory;
@@ -272,28 +296,18 @@ void CloudNavigationHistoryTest::cloudNavigationHistory()
     const auto historyPath = directory.filePath("navigation.json");
     SearchHistory navigation(historyPath, nullptr, nullptr, SearchHistory::Source::Navigation);
     SearchHistory search(directory.filePath("search.json"));
-    QVERIFY(navigation.record("Cloud destination", {}, QPointF(24.11, 56.94)));
-    QVERIFY(search.record("Search entry", {}, QPointF(24.12, 56.95)));
     PlaceBackup local(favorites, tracks);
-    local.setSearchHistory(&search);
-    local.setNavigationHistory(&navigation);
+    seedHistoryStores(local, navigation, search);
+    if (QTest::currentTestFailed())
+        return;
     const auto item = local.prepareCloudItem("NAVIGATION_HISTORY", "navigation_history.json");
     QVERIFY(!item.data.isEmpty());
     QVERIFY(item.info.isEmpty());
     QVERIFY(item.data.contains("NAVIGATION"));
     CloudServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    const QByteArray inventory = R"({"allFiles":[{"type":"NAVIGATION_HISTORY","name":"navigation_history.json","filesize":100,"updatetimems":12}]})";
-    server.results = {
-        {"200 OK", R"({"id":"33","accesstoken":"token"})"}, {"200 OK", inventory},
-        {"200 OK", R"({"status":"ok","updatetime":1234})"}, {"200 OK", inventory},
-        {"200 OK", CloudGpx::encodeGzip(item.data)},
-        {"200 OK", QByteArray("bad gzip")},
-        {"200 OK", CloudGpx::encodeGzip(R"({"items":[{"source":"SEARCH"}]})")},
-        {"200 OK", CloudGpx::encodeGzip(R"({})")},
-        {"200 OK", CloudGpx::encodeGzip(R"({"items":null})")},
-        {"200 OK", CloudGpx::encodeGzip(item.data)}
-    };
+    serveNavigationHistory(server, item.data);
+    if (QTest::currentTestFailed())
+        return;
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
     cloud.begin("test@example.org", true);
