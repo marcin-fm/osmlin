@@ -22,7 +22,6 @@
 #include "media/MediaNotes.h"
 #include "offline-maps/MapDownloads.h"
 #include "viewport/ViewportBounds.h"
-#include "coordinate-grid/CoordinateGrid.h"
 #include "open/MapOpenScan.h"
 #include "raster/RasterSourceSelection.h"
 #include "raster/RasterLayerRenderer.h"
@@ -31,7 +30,6 @@
 #include "elevation/TerrainRenderer.h"
 #include "weather/WeatherRenderer.h"
 #include "weather/WeatherForecast.h"
-#include "MapRenderAttributes.h"
 #include "location/LocationRenderer.h"
 #include "Track3DPolicy.h"
 #include "desktop/GeoLink.h"
@@ -55,7 +53,6 @@
 #include <QPointer>
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
-#include <QStyleHints>
 #include <QSurfaceFormat>
 #include <QtMath>
 #include <QtConcurrentRun>
@@ -74,7 +71,6 @@
 #include <OsmAndCore/Map/MapPresentationEnvironment.h>
 #include <OsmAndCore/Map/MapPrimitivesProvider.h>
 #include <OsmAndCore/Map/MapRasterLayerProvider_Software.h>
-#include <OsmAndCore/Map/MapStylesCollection.h>
 #include <OsmAndCore/Map/MapSymbol.h>
 #include <OsmAndCore/Map/ObfMapObjectsProvider.h>
 #include <OsmAndCore/Map/TransportStopSymbolsProvider.h>
@@ -93,29 +89,21 @@
 namespace {
 
 constexpr int baseTileSize = 256;
-using MapRenderAttributes::transportStopsOption;
 
 }
 
 MapView::MapView(QQuickItem *parent)
-    : MapTerrainView(parent), m_openRequests(std::make_unique<MapOpenRequests>()),
+    : MapAppearanceView(parent), m_openRequests(std::make_unique<MapOpenRequests>()),
       m_rasterSelection(std::make_unique<RasterSourceSelection>(*this)), m_search(std::make_unique<MapSearch>())
 {
     m_wikipediaLookup = new WikipediaLookup(this);
     m_transitStopLookup = new TransitStopLookup(this);
     connect(m_transitStopLookup, &TransitStopLookup::loaded, this, &MapView::transitStopLoaded);
     connect(m_search.get(), &MapSearch::categoriesChanged, this, [this] {
-        m_poiOverlay.invalidateFilters();
+        invalidatePoiFilters();
         update();
     });
     connect(&m_frameRateMonitor, &FrameRateMonitor::rateChanged, this, &MapView::framesPerSecondChanged);
-    connect(this, &MapView::mapAppearanceChanged, this, &MapView::routeLayerChoicesChanged);
-    connect(this, &MapView::mapStylesChanged, this, &MapView::routeLayerChoicesChanged);
-    connect(this, &MapView::mapAppearanceChanged, this, &MapView::renderAttributeGroupsChanged);
-    connect(this, &MapView::mapStylesChanged, this, [this] {
-        m_attributeGroupsStyle.clear();
-        emit renderAttributeGroupsChanged();
-    });
     setMirrorVertically(true);
     m_navigationCamera = std::make_unique<NavigationCamera>(m_routePlanner, m_location, m_gestureActive, this);
     m_locationSimulation = std::make_unique<LocationSimulation>(m_routePlanner, m_location, this);
@@ -183,16 +171,7 @@ MapView::MapView(QQuickItem *parent)
     connect(&m_routePlanner, &RoutePlanner::guidanceRouteChanged, this, [this] {
         m_locationSimulation->guidanceRouteChanged();
     });
-    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, &MapView::refreshPalette);
-    qApp->installEventFilter(this);
-    m_paletteTimer.setInterval(60000);
-    connect(&m_paletteTimer, &QTimer::timeout, this, &MapView::refreshPalette);
-    connect(&m_lightSensor, &QLightSensor::readingChanged, this, &MapView::readAmbientLight);
-    connect(&m_lightSensor, &QLightSensor::availableSensorsChanged, this, [this] {
-        if (effectivePalette() == LightSensor && !m_lightSensor.isActive() && lightSensorAvailable())
-            m_lightSensor.start();
-        emit lightSensorAvailabilityChanged();
-    });
+    initializePalette();
     connect(&m_compass, &QCompass::readingChanged, this, [this] {
         if (!m_compass.reading())
             return;
@@ -226,6 +205,8 @@ MapView::~MapView()
     if (m_location)
         disconnect(m_location, nullptr, this, nullptr);
     m_locationSimulation->stop();
+    if (qApp)
+        qApp->removeEventFilter(this);
 }
 
 QQuickFramebufferObject::Renderer *MapView::createRenderer() const
@@ -432,38 +413,6 @@ void MapView::refreshTrackWaypoints()
     update();
 }
 
-std::shared_ptr<const OsmAnd::IMapStyle> MapView::resolvedStyle() const
-{
-    const auto collection = m_styles.collection();
-    static const auto bundled = MapStyles::bundled();
-    return (collection ? collection : bundled)->getResolvedStyleByName(mapStyle());
-}
-
-QVariantList MapView::coordinateGridFormats() const
-{
-    return MapViewPrivate::CoordinateGridFormats::choices(m_grid.format);
-}
-
-QVariantList MapView::searchProjectedGridFormats(const QString &query) const
-{
-    return MapViewPrivate::CoordinateGridFormats::searchProjected(query);
-}
-
-bool MapView::setCoordinateGrid(bool enabled, const QString &format, int minZoom, int maxZoom,
-                                bool centered, const QColor &dayColor, const QColor &nightColor)
-{
-    MapViewPrivate::CoordinateGrid grid{enabled, format,
-        minZoom, maxZoom, centered, dayColor, nightColor};
-    if (!MapViewPrivate::CoordinateGridFormats::normalize(grid))
-        return false;
-    if (!(m_grid == grid)) {
-        m_grid = grid;
-        emit coordinateGridChanged();
-        update();
-    }
-    return true;
-}
-
 void MapView::configureGraphics()
 {
     QSurfaceFormat format;
@@ -486,71 +435,11 @@ void MapView::configureTerrainProjections()
     OSRSetPROJSearchPaths(searchPaths);
 }
 
-QStringList MapView::poiCategories() const
-{
-    return m_poiOverlay.categories();
-}
-
-void MapView::setPoiCategories(const QStringList &categories)
-{
-    if (!m_poiOverlay.setCategories(categories))
-        return;
-    emit poiCategoriesChanged();
-    update();
-}
-
-void MapView::setPoiCategory(const QString &category, bool enabled)
-{
-    auto categories = m_poiOverlay.categories();
-    if (enabled)
-        categories.append(category);
-    else
-        categories.removeAll(category);
-    setPoiCategories(categories);
-}
-
-void MapView::setPoiFilters(const QStringList &filters)
-{
-    if (!m_poiOverlay.setFilters(filters))
-        return;
-    emit poiFiltersChanged();
-    update();
-}
-
-void MapView::setShowPoiLabels(bool show)
-{
-    if (!m_poiOverlay.setShowLabels(show))
-        return;
-    emit showPoiLabelsChanged();
-    update();
-}
-
-void MapView::setShowTransport(bool show)
-{
-    if (m_showTransport == show)
-        return;
-    m_showTransport = show;
-    emit showTransportChanged();
-    update();
-}
-
-void MapView::setPoiFilter(const QString &filter, bool enabled)
-{
-    auto filters = m_poiOverlay.filters();
-    if (enabled)
-        filters.append(filter);
-    else
-        filters.removeAll(filter);
-    setPoiFilters(filters);
-}
-
 void MapView::selectPoi(const QPointF &pixel)
 {
     const bool mayHaveTrackWaypoints = qRound(m_zoom) >= TrackRenderer::WaypointMinimumZoom && (m_tracks || m_recorder);
     const bool mayHaveAisTargets = m_aisReceiver && m_aisReceiver->enabled() && qRound(m_zoom) >= AisRenderer::MinimumZoom;
-    if (m_poiOverlay.categories().isEmpty() && m_poiOverlay.filters().isEmpty()
-        && !(m_poiOverlay.showWikipedia() && m_poiOverlay.wikipediaEnabled())
-        && !(m_showTransport && m_renderOptions.contains(transportStopsOption))
+    if (!hasSelectableOverlays()
         && !mayHaveTrackWaypoints && !mayHaveAisTargets
         && (!m_osmNotes || m_osmNotes->pins().isEmpty())
         && (!m_mediaNotes || !m_mediaNotes->showOnMap() || qRound(m_zoom) < MediaNotes::MinimumZoom)
@@ -978,4 +867,12 @@ void MapView::reportMapAvailability(bool available)
     if (effectivePalette() == Automatic)
         refreshPalette();
     emit mapAvailableChanged();
+}
+
+QGeoCoordinate MapView::paletteCoordinate() const
+{
+    auto coordinate = m_location ? m_location->deviceCoordinate() : QGeoCoordinate();
+    if (!coordinate.isValid() && m_mapAvailable)
+        coordinate = QGeoCoordinate(m_center.y(), m_center.x());
+    return coordinate;
 }

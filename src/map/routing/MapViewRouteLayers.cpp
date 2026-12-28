@@ -5,19 +5,19 @@
 
 #include <OsmAndCore/Map/IMapStyle.h>
 
-QVariantList MapView::routeLayerChoices() const
+QVariantList MapAppearanceView::routeLayerChoices() const
 {
     const auto style = resolvedStyle();
     return style ? RouteLayers::choices(*style) : QVariantList{};
 }
 
-QVariantList MapView::routeClassChoices() const
+QVariantList MapAppearanceView::routeClassChoices() const
 {
     const auto style = resolvedStyle();
     return style ? RouteLayers::classChoices(*style) : QVariantList{};
 }
 
-bool MapView::setRouteClassEnabled(const QString &id, bool enabled)
+bool MapAppearanceView::setRouteClassEnabled(const QString &id, bool enabled)
 {
     const auto style = resolvedStyle();
     if (!style || !id.startsWith(QLatin1String(".route.")) || !style->getSymbolClass(id))
@@ -30,12 +30,12 @@ bool MapView::setRouteClassEnabled(const QString &id, bool enabled)
     return true;
 }
 
-void MapView::restoreRouteLayers(const QVariantMap &settings)
+void MapAppearanceView::restoreRouteLayers(const QVariantMap &settings)
 {
     setRouteLayers(RouteLayers::fromSettings(settings));
 }
 
-void MapView::setRouteLayers(const RouteLayers &layers)
+void MapAppearanceView::setRouteLayers(const RouteLayers &layers)
 {
     if (m_routeLayers == layers)
         return;
@@ -44,7 +44,7 @@ void MapView::setRouteLayers(const RouteLayers &layers)
     update();
 }
 
-bool MapView::setRouteLayerEnabled(const QString &id, bool enabled)
+bool MapAppearanceView::setRouteLayerEnabled(const QString &id, bool enabled)
 {
     auto layers = m_routeLayers;
     if (enabled) {
@@ -59,7 +59,7 @@ bool MapView::setRouteLayerEnabled(const QString &id, bool enabled)
     return true;
 }
 
-bool MapView::setRouteLayerOption(const QString &id, const QString &value)
+bool MapAppearanceView::setRouteLayerOption(const QString &id, const QString &value)
 {
     auto layers = m_routeLayers;
     if (!layers.setOption(id, value))

@@ -686,11 +686,11 @@ private:
         }
     }
 
-    void handleInput(const MapView::Input &input)
+    void handleInput(const MapRenderInput &input)
     {
         const auto point = pixel(input.position);
         switch (input.type) {
-        case MapView::Input::Begin: {
+        case MapRenderInput::Begin: {
             OsmAnd::PointI location;
             if (m_renderer->getLocationFromScreenPoint(point, location)) {
                 m_anchor = location;
@@ -700,7 +700,7 @@ private:
             }
             break;
         }
-        case MapView::Input::Move:
+        case MapRenderInput::Move:
             if (m_anchor) {
                 m_pinchActivation.update(input.zoomDelta, input.rotation,
                                          m_orientation == MapView::NorthUp);
@@ -711,7 +711,7 @@ private:
                     m_renderer->setAzimuth(m_gestureAzimuth - input.rotation);
             }
             break;
-        case MapView::Input::End: {
+        case MapRenderInput::End: {
             if (m_anchor && m_pinchActivation.rotating) {
                 const auto request = m_request;
                 const auto azimuth = m_renderer->getAzimuth();
@@ -732,61 +732,61 @@ private:
             m_renderer->resetMapTargetPixelCoordinates({size.width() / 2, size.height() / 2});
             break;
         }
-        case MapView::Input::Rotate:
+        case MapRenderInput::Rotate:
             m_renderer->setAzimuth(input.rotation);
             break;
-        case MapView::Input::Tilt:
+        case MapRenderInput::Tilt:
             if (m_anchor)
                 m_renderer->setMapTarget(point, *m_anchor);
             [[fallthrough]];
-        case MapView::Input::Elevate:
+        case MapRenderInput::Elevate:
             m_renderer->setElevationAngle(input.elevation);
             break;
-        case MapView::Input::Zoom: {
+        case MapRenderInput::Zoom: {
             OsmAnd::PointI location;
             if (m_renderer->getLocationFromScreenPoint(point, location))
                 m_renderer->setMapTarget(point, location);
             m_renderer->setZoom(m_renderer->getZoom() + input.zoomDelta);
             break;
         }
-        case MapView::Input::CenterOnLocation:
+        case MapRenderInput::CenterOnLocation:
             m_anchor.reset();
             m_renderer->resetMapTarget();
             m_renderer->setZoom(std::max(float(input.zoomDelta), m_renderer->getZoom()));
             m_renderer->setTarget(OsmAnd::Utilities::convertLatLonTo31(
                 {std::clamp(input.position.y(), -85.05112878, 85.05112878), input.position.x()}));
             break;
-        case MapView::Input::AutoZoom:
+        case MapRenderInput::AutoZoom:
             startAutoZoom(input.position, input.zoomDelta);
             break;
-        case MapView::Input::CancelAutoZoom:
+        case MapRenderInput::CancelAutoZoom:
             m_autoZoomTarget.reset();
             break;
-        case MapView::Input::PickRoutePoint:
-        case MapView::Input::PickMeasurementPoint:
-        case MapView::Input::PickMapPoint: {
-            const auto kind = input.type == MapView::Input::PickRoutePoint ? MapPickController::PointKind::Route
-                : input.type == MapView::Input::PickMeasurementPoint ? MapPickController::PointKind::Measurement
+        case MapRenderInput::PickRoutePoint:
+        case MapRenderInput::PickMeasurementPoint:
+        case MapRenderInput::PickMapPoint: {
+            const auto kind = input.type == MapRenderInput::PickRoutePoint ? MapPickController::PointKind::Route
+                : input.type == MapRenderInput::PickMeasurementPoint ? MapPickController::PointKind::Measurement
                 : MapPickController::PointKind::Map;
             m_pick.pickPoint(*m_renderer, point, m_scale, m_openRequest.generation, kind);
             break;
         }
-        case MapView::Input::PickPoi:
+        case MapRenderInput::PickPoi:
             m_pick.pickSymbol(*m_renderer, point, m_scale, m_openRequest.generation, m_aisRenderer, m_pinLayers,
                               m_trackRenderer, m_panoramax, m_mapillary, m_poiOverlayRenderer);
             break;
-        case MapView::Input::MeasureTap:
-        case MapView::Input::MeasureTwoFingerTap: {
-            const bool twoFingers = input.type == MapView::Input::MeasureTwoFingerTap;
+        case MapRenderInput::MeasureTap:
+        case MapRenderInput::MeasureTwoFingerTap: {
+            const bool twoFingers = input.type == MapRenderInput::MeasureTwoFingerTap;
             m_ruler.resolve(*m_renderer, point, twoFingers ? pixel(input.secondPosition) : point, twoFingers);
             break;
         }
-        case MapView::Input::ShowManeuver:
-        case MapView::Input::ShowPlace: {
+        case MapRenderInput::ShowManeuver:
+        case MapRenderInput::ShowPlace: {
             const auto location = OsmAnd::Utilities::convertLatLonTo31({input.position.y(), input.position.x()});
             m_anchor.reset();
             m_renderer->resetMapTarget();
-            if (input.type == MapView::Input::ShowPlace)
+            if (input.type == MapRenderInput::ShowPlace)
                 m_renderer->setZoom(input.zoomDelta > 0
                     ? std::clamp(float(input.zoomDelta), m_renderer->getMinZoomLevel(), m_renderer->getMaxZoomLevel())
                     : std::max(16.0f, m_renderer->getZoom()));
@@ -794,7 +794,7 @@ private:
             m_pick.show(*m_renderer, location, input.caption, m_scale);
             break;
         }
-        case MapView::Input::FitBounds: {
+        case MapRenderInput::FitBounds: {
             const auto &bounds = input.bounds;
             const auto north = OsmAnd::Utilities::get31TileNumberY(bounds.topLeft().latitude());
             const auto south = OsmAnd::Utilities::get31TileNumberY(bounds.bottomRight().latitude());
@@ -809,7 +809,7 @@ private:
             m_pick.hide(*m_renderer, false);
             break;
         }
-        case MapView::Input::HidePlace:
+        case MapRenderInput::HidePlace:
             // Reconsider markers that were obscured by the selection pin.
             m_pick.hide(*m_renderer, true);
             break;
@@ -858,7 +858,7 @@ private:
     int m_boundsMinimumZoom = std::numeric_limits<int>::max();
     ViewportPublication::State m_viewportPublication;
     TrackRenderer m_trackRenderer;
-    QList<MapView::Input> m_inputs;
+    QList<MapRenderInput> m_inputs;
     QSizeF m_logicalSize;
     MapOpenRequests::Snapshot m_openRequest;
     QString m_mapName;

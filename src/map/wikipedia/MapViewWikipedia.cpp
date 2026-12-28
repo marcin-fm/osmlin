@@ -1,18 +1,18 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "map/MapView.h"
+#include "map/appearance/MapAppearanceView.h"
 #include "articles/WikiArticle.h"
 
 #include <algorithm>
 #include <utility>
 
 
-bool MapView::showWikipedia() const
+bool MapAppearanceView::showWikipedia() const
 {
     return m_poiOverlay.showWikipedia();
 }
 
-void MapView::setShowWikipedia(bool show)
+void MapAppearanceView::setShowWikipedia(bool show)
 {
     if (!m_poiOverlay.setShowWikipedia(show))
         return;
@@ -20,17 +20,17 @@ void MapView::setShowWikipedia(bool show)
     update();
 }
 
-QStringList MapView::wikipediaLanguages() const
+QStringList MapAppearanceView::wikipediaLanguages() const
 {
     return m_poiOverlay.languages();
 }
 
-QVariantList MapView::wikipediaLanguageOptions() const
+QVariantList MapAppearanceView::wikipediaLanguageOptions() const
 {
     return WikiArticle::overlayLanguages();
 }
 
-void MapView::setWikipediaLanguages(QStringList languages)
+void MapAppearanceView::setWikipediaLanguages(QStringList languages)
 {
     if (!m_poiOverlay.setLanguages(std::move(languages)))
         return;
@@ -38,12 +38,12 @@ void MapView::setWikipediaLanguages(QStringList languages)
     update();
 }
 
-bool MapView::wikipediaEnabled() const
+bool MapAppearanceView::wikipediaEnabled() const
 {
     return m_poiOverlay.wikipediaEnabled();
 }
 
-void MapView::setWikipediaEnabled(bool enabled)
+void MapAppearanceView::setWikipediaEnabled(bool enabled)
 {
     if (!m_poiOverlay.setWikipediaEnabled(enabled))
         return;
