@@ -91,6 +91,36 @@ static std::shared_ptr<Gpx> loadManagedFilterSource(const QString &directory, co
     return source;
 }
 
+static QList<int> originalPointIndices(const Gpx::TrkSegment &original, const Gpx::TrkSegment &filtered)
+{
+    QList<int> indices;
+    int searchFrom = 0;
+    for (const auto &point : filtered.points) {
+        const int index = original.points.indexOf(point, searchFrom);
+        if (index < 0) {
+            indices.clear();
+            break;
+        }
+        indices.append(index);
+        searchFrom = index + 1;
+    }
+    return indices;
+}
+
+static void remapSegments(QList<Tracks::Segment> &segments, qsizetype first, const QList<int> &indices,
+                          const QList<RouteInfoRange> *routeInfo)
+{
+    for (auto i = first; i < segments.size(); ++i) {
+        auto &rendered = segments[i];
+        for (auto &index : rendered.originalIndices)
+            index = indices.at(index);
+        for (auto &index : rendered.originalFirstIndices)
+            index = indices.at(index);
+        if (routeInfo)
+            rendered.routeInfo = *routeInfo;
+    }
+}
+
 bool FilteredTrackDisplay::refresh(const QString &directory, const QList<Request> &requests)
 {
     ++m_generation;
@@ -178,17 +208,7 @@ void FilteredTrackDisplay::start()
                         if (sourceSegmentIndex >= sourceSegments.size())
                             continue;
                         const auto &original = sourceSegments.at(sourceSegmentIndex);
-                        QList<int> indices;
-                        int searchFrom = 0;
-                        for (const auto &point : segment->points) {
-                            const int index = original->points.indexOf(point, searchFrom);
-                            if (index < 0) {
-                                indices.clear();
-                                break;
-                            }
-                            indices.append(index);
-                            searchFrom = index + 1;
-                        }
+                        const auto indices = originalPointIndices(*original, *segment);
                         QList<int> routePointIndexes;
                         if (routeSegmentIndex < source->routes.size() && source->routes.at(routeSegmentIndex))
                             routePointIndexes = RouteInfoSegments::routePointIndexes(source->routes.at(routeSegmentIndex)->points);
@@ -196,17 +216,8 @@ void FilteredTrackDisplay::start()
                         const auto previousCount = segments.size();
                         joined.append(segment->points);
                         appendSegments(segments, analysis, segment->points, gpxColor(*segment, gpxColor(*track, 0)), {});
-                        for (auto i = previousCount; i < segments.size(); ++i) {
-                            auto &rendered = segments[i];
-                            if (indices.size() != segment->points.size())
-                                continue;
-                            for (auto &index : rendered.originalIndices)
-                                index = indices.at(index);
-                            for (auto &index : rendered.originalFirstIndices)
-                                index = indices.at(index);
-                            if (routeInfo)
-                                rendered.routeInfo = *routeInfo;
-                        }
+                        if (indices.size() == segment->points.size())
+                            remapSegments(segments, previousCount, indices, routeInfo ? &*routeInfo : nullptr);
                         if (!joinedOriginalIndices.isEmpty() && !segment->points.isEmpty()) {
                             const auto &a = joined.at(joined.size() - segment->points.size() - 1)->position;
                             const auto &b = segment->points.first()->position;
@@ -228,16 +239,8 @@ void FilteredTrackDisplay::start()
                     segments.clear();
                     analysis = {};
                     appendSegments(segments, analysis, joined, gpxColor(*filtered.document, 0), {});
-                    for (auto &rendered : segments) {
-                        if (joinedOriginalIndices.size() != joined.size())
-                            continue;
-                        for (auto &index : rendered.originalIndices)
-                            index = joinedOriginalIndices.at(index);
-                        for (auto &index : rendered.originalFirstIndices)
-                            index = joinedOriginalIndices.at(index);
-                        if (joinedRouteInfoComplete)
-                            rendered.routeInfo = joinedRouteInfo;
-                    }
+                    if (joinedOriginalIndices.size() == joined.size())
+                        remapSegments(segments, 0, joinedOriginalIndices, joinedRouteInfoComplete ? &joinedRouteInfo : nullptr);
                 }
                 bool hasTrackPoints = false;
                 for (const auto &track : source->tracks)
@@ -248,8 +251,6 @@ void FilteredTrackDisplay::start()
                     for (const auto &route : filtered.document->routes)
                         appendSegments(segments, analysis, route->points, gpxColor(*route, gpxColor(*filtered.document, 0)), {});
                 }
-            }
-            if (options && source) {
                 result.first.insert(request.file, segments);
                 result.second.insert(request.file, identity);
             }
