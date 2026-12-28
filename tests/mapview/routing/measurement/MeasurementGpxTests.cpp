@@ -151,9 +151,8 @@ void MapViewTest::importsRouteOnlyProfiles()
     QVERIFY(!automaticRoute.toGpx());
 }
 
-void MapViewTest::normalizesPlainTrackExtensionsOnSave()
+static void openPlainTrackWithRouteMetadata(QBuffer &input)
 {
-    QBuffer input;
     input.setData(R"xml(<gpx version="1.1" creator="test"
         xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net">
         <trk><trkseg>
@@ -164,6 +163,32 @@ void MapViewTest::normalizesPlainTrackExtensionsOnSave()
         <trkpt lat="57.2" lon="24.2"/>
         </trkseg></trk></gpx>)xml");
     QVERIFY(input.open(QIODevice::ReadOnly));
+}
+
+static void checkSavedTrackExtensions(const QString &path)
+{
+    // As in GpxUtilities, profile and trkpt_idx belong to route points only.
+    const auto saved = OsmAnd::GpxDocument::loadFrom(path);
+    QVERIFY(saved);
+    QVERIFY(saved->routes.isEmpty());
+    QCOMPARE(saved->tracks.size(), 1);
+    QCOMPARE(saved->tracks.first()->segments.size(), 1);
+    const auto &points = saved->tracks.first()->segments.first()->points;
+    QCOMPARE(points.size(), 3);
+    const auto values = points.at(1)->getValues();
+    QVERIFY(!values.contains(QStringLiteral("profile")));
+    QVERIFY(!values.contains(QStringLiteral("trkpt_idx")));
+    QCOMPARE(values.value(QStringLiteral("sample")).toString(), QStringLiteral("keep"));
+    QCOMPARE(points.at(1)->elevation, 123.);
+    QCOMPARE(points.at(1)->timestamp, QDateTime::fromString(QStringLiteral("2026-12-01T10:01:00Z"), Qt::ISODate));
+}
+
+void MapViewTest::normalizesPlainTrackExtensionsOnSave()
+{
+    QBuffer input;
+    openPlainTrackWithRouteMetadata(input);
+    if (QTest::currentTestFailed())
+        return;
     const auto document = OsmAnd::GpxDocument::loadFrom(input);
     QVERIFY(document);
     MeasureRoute route;
@@ -181,21 +206,13 @@ void MapViewTest::normalizesPlainTrackExtensionsOnSave()
     QVERIFY(exported->saveTo(path, QStringLiteral("OsmAndRouterV2")));
     QCOMPARE(source->getValues(), original);
 
-    // As in GpxUtilities, profile and trkpt_idx belong to route points only.
-    const auto saved = OsmAnd::GpxDocument::loadFrom(path);
-    QVERIFY(saved);
-    QVERIFY(saved->routes.isEmpty());
-    QCOMPARE(saved->tracks.size(), 1);
-    QCOMPARE(saved->tracks.first()->segments.size(), 1);
-    const auto &points = saved->tracks.first()->segments.first()->points;
-    QCOMPARE(points.size(), 3);
-    const auto values = points.at(1)->getValues();
-    QVERIFY(!values.contains(QStringLiteral("profile")));
-    QVERIFY(!values.contains(QStringLiteral("trkpt_idx")));
-    QCOMPARE(values.value(QStringLiteral("sample")).toString(), QStringLiteral("keep"));
-    QCOMPARE(points.at(1)->elevation, 123.);
-    QCOMPARE(points.at(1)->timestamp, QDateTime::fromString(QStringLiteral("2026-12-01T10:01:00Z"), Qt::ISODate));
+    checkSavedTrackExtensions(path);
+}
 
+void MeasurementSegmentTest::preservesNonGapRoutePointProfiles()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
     // Android removes only the exact gap profile from route points; ordinary
     // and unknown route profiles and the route-point index survive export.
     QBuffer routeInput;

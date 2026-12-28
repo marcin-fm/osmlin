@@ -15,6 +15,7 @@ private slots:
     void restoresUnknownModeWhenUndoingReversal();
     void exportsTimeAfterZeroSpeedEdge_data();
     void exportsTimeAfterZeroSpeedEdge();
+    void preservesNonGapRoutePointProfiles();
     void clearsIncomingProfileBeforeStraightPoint();
     void insertsBeforeStraightEndpoints();
     void inheritsFirstOutgoingProfile();
