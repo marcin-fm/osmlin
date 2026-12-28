@@ -397,9 +397,8 @@ void StreetImageryTest::reloadsMapillaryCreatorAttribution()
 
 }
 
-void StreetImageryTest::loadsMapillaryWithFilters()
+static void addFilterSequences(OsmAnd::VectorTile::Tile &source)
 {
-    OsmAnd::VectorTile::Tile source;
     QVERIFY(source.ParseFromString(sampleMapillaryTile().toStdString()));
     auto *sequences = source.mutable_layers(1);
     auto *line = sequences->mutable_features(0);
@@ -422,6 +421,14 @@ void StreetImageryTest::loadsMapillaryWithFilters()
     auto *missing = sequences->add_features();
     missing->CopyFrom(*line);
     missing->clear_tags();
+}
+
+void StreetImageryTest::loadsMapillaryWithFilters()
+{
+    OsmAnd::VectorTile::Tile source;
+    addFilterSequences(source);
+    if (QTest::currentTestFailed())
+        return;
     StreetImageryTileServer server(QByteArray::fromStdString(source.SerializeAsString()), QStringLiteral("/tiles/"));
     QVERIFY(server.listen(QHostAddress::LocalHost));
     const QTemporaryDir directory;
