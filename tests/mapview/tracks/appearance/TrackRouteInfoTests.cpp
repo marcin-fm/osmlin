@@ -280,6 +280,22 @@ void TrackRouteInfoTest::rendersCollapsedRouteEdges()
     QVERIFY(duplicates.setBatchAppearance({"duplicate.gpx"}, {{"coloring", "routeInfo_surface"}}));
     QTRY_VERIFY(showsBoth(fixture.left, fixture.right));
     saveScreenshot(window, QStringLiteral("track-route-duplicate-boundary.png"));
+}
+
+void TrackRouteInfoTest::rendersJoinedSegmentColors()
+{
+    RouteEdgeFixture fixture;
+    fixture.open();
+    if (QTest::currentTestFailed())
+        return;
+    const auto &directory = fixture.directory;
+    auto &rendering = fixture.rendering;
+    auto *window = rendering.window;
+    auto *map = rendering.map;
+    const auto showsBoth = [window](QRgb left, QRgb right) {
+        const auto image = mapImage(window);
+        return showsTrack(image, left) && showsTrack(image, right);
+    };
     // Build separate segment metadata rather than sharing a route table.
     const QByteArray joined = R"(<gpx version="1.1" creator="OsmAndRouterV2" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net"><extensions><osmand:coloring_type>route_info_surface</osmand:coloring_type><osmand:width>bold</osmand:width></extensions><trk>
       <trkseg><trkpt lat="0" lon="-0.004"/><trkpt lat="0" lon="0"/><extensions><osmand:route><osmand:segment startTrkptIdx="0" length="2" types="0,1"/></osmand:route><osmand:types><osmand:type t="highway" v="path"/><osmand:type t="surface" v="gravel"/></osmand:types></extensions></trkseg>
@@ -309,6 +325,7 @@ void TrackRouteInfoTest::rendersCollapsedRouteEdges()
     QTRY_VERIFY(showsBoth(fixture.left, fixture.right));
     saveScreenshot(window, QStringLiteral("track-route-joined.png"));
     Tracks joinedReopened(directory.filePath("joined"));
+    QCOMPARE(joinedReopened.visibleSegments().size(), 1);
     QCOMPARE(joinedReopened.visibleSegments().first().routeInfo.size(), 2);
     QByteArray separated = joined;
     separated.replace("<trkseg><trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.004\"/>",
@@ -318,6 +335,7 @@ void TrackRouteInfoTest::rendersCollapsedRouteEdges()
     Tracks joinedGap(directory.filePath("joined-gap"));
     const int gapRow = joinedGap.rowForFile("gap.gpx");
     QVERIFY(joinedGap.setJoinSegments(gapRow, true));
+    QVERIFY(!joinedGap.visibleSegments().isEmpty());
     QVERIFY(joinedGap.visibleSegments().first().routeInfo.isEmpty());
 }
 

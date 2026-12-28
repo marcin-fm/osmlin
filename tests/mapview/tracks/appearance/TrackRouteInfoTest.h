@@ -9,6 +9,7 @@ class TrackRouteInfoTest : public QObject
 private slots:
     void preservesSurfaceColoringAcrossWidthEditAndExport();
     void rendersCollapsedRouteEdges();
+    void rendersJoinedSegmentColors();
     void fallsBackForMissingRouteRange();
     void distinguishesWinterAndIceEdges();
 };
