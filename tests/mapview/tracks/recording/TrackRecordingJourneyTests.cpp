@@ -596,6 +596,44 @@ void MapViewTest::recordsTrackWithTouch()
     QCOMPARE(segments.last()->points.first()->timestamp.toSecsSinceEpoch(), secondEpoch.toSecsSinceEpoch() + 4);
 }
 
+static void openRecordingMap(QQmlApplicationEngine &engine, Tracks &tracks, TrackRecorder &recorder,
+                             QQuickWindow *&window)
+{
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                 {QStringLiteral("recorder"), QVariant::fromValue(&recorder)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({testMap()}, QPointF(24.1601, 56.9272), 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_COMPARE(map->zoom(), 16);
+}
+
+template<typename Find, typename Tap>
+static void enterWaypointDetails(QQuickWindow *window, const Find &item, const Tap &tap)
+{
+    tap("trackWaypointName");
+    QTRY_VERIFY(item("trackWaypointName")->hasActiveFocus());
+    for (const char key : QByteArray("water"))
+        QTest::keyClick(window, key);
+    QTRY_COMPARE(item("trackWaypointName")->property("text").toString(), QStringLiteral("water"));
+    QVERIFY(item("trackWaypointIcon"));
+    revealControl(item("trackWaypointIcon"));
+    tap("trackWaypointIcon");
+    QTRY_VERIFY(item("trackWaypointIcon")->hasActiveFocus());
+    for (const char key : QByteArray("special_star")) {
+        if (key == '_')
+            QTest::keyClick(window, Qt::Key_Underscore);
+        else
+            QTest::keyClick(window, key);
+    }
+    QTRY_COMPARE(item("trackWaypointIcon")->property("text").toString(), QStringLiteral("special_star"));
+}
+
 void MapViewTest::addsRecordingWaypointWithTouch()
 {
     const QTemporaryDir directory;
@@ -606,18 +644,10 @@ void MapViewTest::addsRecordingWaypointWithTouch()
     recorder.start();
     QCOMPARE(recorder.state(), TrackRecorder::Recording);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
-                                 {QStringLiteral("recorder"), QVariant::fromValue(&recorder)}});
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
-    QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
-    QVERIFY(map);
-    map->restoreMaps({testMap()}, QPointF(24.1601, 56.9272), 16);
-    QTRY_VERIFY(map->mapAvailable());
-    QTRY_COMPARE(map->zoom(), 16);
+    QQuickWindow *window = nullptr;
+    openRecordingMap(engine, tracks, recorder, window);
+    if (QTest::currentTestFailed())
+        return;
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -639,22 +669,9 @@ void MapViewTest::addsRecordingWaypointWithTouch()
     tap("saveWaypointAtPlace");
     QTRY_VERIFY(item("saveWaypointToCurrentRecording") && item("saveWaypointToCurrentRecording")->isVisible());
     QVERIFY(item("saveWaypointToCurrentRecording")->property("checked").toBool());
-    tap("trackWaypointName");
-    QTRY_VERIFY(item("trackWaypointName")->hasActiveFocus());
-    for (const char key : QByteArray("water"))
-        QTest::keyClick(window, key);
-    QTRY_COMPARE(item("trackWaypointName")->property("text").toString(), QStringLiteral("water"));
-    QVERIFY(item("trackWaypointIcon"));
-    revealControl(item("trackWaypointIcon"));
-    tap("trackWaypointIcon");
-    QTRY_VERIFY(item("trackWaypointIcon")->hasActiveFocus());
-    for (const char key : QByteArray("special_star")) {
-        if (key == '_')
-            QTest::keyClick(window, Qt::Key_Underscore);
-        else
-            QTest::keyClick(window, key);
-    }
-    QTRY_COMPARE(item("trackWaypointIcon")->property("text").toString(), QStringLiteral("special_star"));
+    enterWaypointDetails(window, item, tap);
+    if (QTest::currentTestFailed())
+        return;
     saveScreenshot(window, QStringLiteral("phone-recording-waypoint.png"));
     tap("saveTrackWaypoint");
     QTRY_COMPARE(recorder.waypoints().size(), 1);
