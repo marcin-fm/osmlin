@@ -420,12 +420,8 @@ void MapViewTest::searchesNearbyPlaceWithTouch()
     waitForLayers(window);
 }
 
-void MapViewTest::searchesFavoritesWithTouch()
+static void populateFavoriteGroups(Favorites &favorites, const QPointF &location)
 {
-    const QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
-    const QPointF location(24.15, 56.93);
     QVERIFY(favorites.addFavorite(QStringLiteral("River walk"), QStringLiteral("Travel"), location,
                                   QStringLiteral("Riverside"), QStringLiteral("12 River Road"), {}));
     QVERIFY(favorites.add(QStringLiteral("Hidden river"), QStringLiteral("Hidden"), location));
@@ -433,7 +429,72 @@ void MapViewTest::searchesFavoritesWithTouch()
                                QStringLiteral("#123abc"), false, false));
     for (int index = 0; index < 5; ++index)
         QVERIFY(favorites.add(QStringLiteral("Camp %1").arg(index), QStringLiteral("Outdoors"), location));
+}
 
+template<typename Find, typename Tap, typename Row>
+static void shareRiverAddress(QQuickWindow *window, QPointingDevice *touch,
+                              const Find &item, const Tap &tap, const Row &riverRow)
+{
+    auto *results = item("searchResults");
+    QVERIFY(results);
+    QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, riverRow()), Q_ARG(int, 2)));
+    QQuickItem *riverItem = nullptr;
+    QTRY_VERIFY(QMetaObject::invokeMethod(results, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, riverItem),
+                                          Q_ARG(int, riverRow())) && riverItem && riverItem->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, riverItem));
+    QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
+    QVERIFY(item("placeName"));
+    QCOMPARE(item("placeName")->property("text").toString(), QStringLiteral("River walk"));
+    QVERIFY(item("placePanel")->property("saved").toBool());
+    QCOMPARE(item("placePanel")->property("placeAddress").toString(), QStringLiteral("12 River Road"));
+    QVERIFY(item("favoritePlace") && !item("favoritePlace")->isEnabled());
+    QVERIFY(layersReady(window));
+    QVERIFY(item("sharePlace"));
+    revealControl(item("sharePlace"));
+    QVERIFY(!window->grabWindow().isNull());
+    QVERIFY(tap("sharePlace"));
+    auto *shareDialog = window->findChild<QObject *>(QStringLiteral("sharePlaceDialog"));
+    QTRY_VERIFY(shareDialog && shareDialog->property("opened").toBool());
+    const auto beforeCopy = QStringLiteral("before favorite address copy");
+    QGuiApplication::clipboard()->setText(beforeCopy);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), beforeCopy);
+    QVERIFY(tap("copyPlaceAddress"));
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("12 River Road"));
+    QTRY_VERIFY(!shareDialog->property("visible").toBool());
+}
+
+template<typename Find, typename Tap, typename Type, typename Title, typename Row>
+static void browseFavoriteGroups(QQuickWindow *window, MapSearch *search, const Find &item,
+                                 const Tap &tap, const Type &type, const Title &title, const Row &riverRow)
+{
+    QVERIFY(type(QStringLiteral("river")));
+    QTRY_VERIFY(riverRow() >= 0);
+    QVERIFY(type(QStringLiteral("travel")));
+    QTRY_COMPARE(search->query(), QStringLiteral("travel"));
+    QTRY_VERIFY(riverRow() >= 0);
+    QVERIFY(type(QStringLiteral("outdoors")));
+    QTRY_COMPARE(title(), QStringLiteral("Outdoors"));
+    QTRY_VERIFY(item("searchResult") && item("searchResult")->property("canEnterGroup").toBool());
+    QVERIFY(tap("searchResult"));
+    QTRY_COMPARE(search->favoriteScope(), QStringLiteral("Outdoors"));
+    QTRY_COMPARE(search->rowCount(), 5);
+    saveScreenshot(window, QStringLiteral("phone-favorite-search.png"));
+    QVERIFY(tap("backFavoriteScope"));
+    QTRY_VERIFY(search->favoriteScope().isEmpty());
+    QCOMPARE(search->query(), QStringLiteral("outdoors"));
+    QVERIFY(type(QStringLiteral("travel")));
+    QTRY_VERIFY(riverRow() >= 0);
+}
+
+void MapViewTest::searchesFavoritesWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    const QPointF location(24.15, 56.93);
+    populateFavoriteGroups(favorites, location);
+    if (QTest::currentTestFailed())
+        return;
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                           {QStringLiteral("favorites"), QVariant::fromValue(&favorites)}});
@@ -469,56 +530,19 @@ void MapViewTest::searchesFavoritesWithTouch()
     };
     const auto titleRole = search->roleNames().key("placeTitle");
     const auto title = [search, titleRole] { return search->data(search->index(0), titleRole).toString(); };
-
-    QVERIFY(type(QStringLiteral("river")));
     const auto riverRow = [&] {
         for (int row = 0; row < search->rowCount(); ++row)
             if (search->data(search->index(row), titleRole).toString() == u"River walk")
                 return row;
         return -1;
     };
-    QTRY_VERIFY(riverRow() >= 0);
-    QVERIFY(type(QStringLiteral("travel")));
-    QTRY_COMPARE(search->query(), QStringLiteral("travel"));
-    QTRY_VERIFY(riverRow() >= 0);
-    QVERIFY(type(QStringLiteral("outdoors")));
-    QTRY_COMPARE(title(), QStringLiteral("Outdoors"));
-    QTRY_VERIFY(item("searchResult") && item("searchResult")->property("canEnterGroup").toBool());
-    QVERIFY(tap("searchResult"));
-    QTRY_COMPARE(search->favoriteScope(), QStringLiteral("Outdoors"));
-    QTRY_COMPARE(search->rowCount(), 5);
-    saveScreenshot(window, QStringLiteral("phone-favorite-search.png"));
-    QVERIFY(tap("backFavoriteScope"));
-    QTRY_VERIFY(search->favoriteScope().isEmpty());
-    QCOMPARE(search->query(), QStringLiteral("outdoors"));
-    QVERIFY(type(QStringLiteral("travel")));
-    QTRY_VERIFY(riverRow() >= 0);
-    auto *results = item("searchResults");
-    QVERIFY(results);
-    QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, riverRow()), Q_ARG(int, 2)));
-    QQuickItem *riverItem = nullptr;
-    QTRY_VERIFY(QMetaObject::invokeMethod(results, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, riverItem),
-                                          Q_ARG(int, riverRow())) && riverItem && riverItem->isVisible());
-    QVERIFY(CheckedTouch::tapControl(window, touch, riverItem));
-    QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
-    QVERIFY(item("placeName"));
-    QCOMPARE(item("placeName")->property("text").toString(), QStringLiteral("River walk"));
-    QVERIFY(item("placePanel")->property("saved").toBool());
-    QCOMPARE(item("placePanel")->property("placeAddress").toString(), QStringLiteral("12 River Road"));
-    QVERIFY(item("favoritePlace") && !item("favoritePlace")->isEnabled());
-    QVERIFY(layersReady(window));
-    QVERIFY(item("sharePlace"));
-    revealControl(item("sharePlace"));
-    QVERIFY(!window->grabWindow().isNull());
-    QVERIFY(tap("sharePlace"));
-    auto *shareDialog = window->findChild<QObject *>(QStringLiteral("sharePlaceDialog"));
-    QTRY_VERIFY(shareDialog && shareDialog->property("opened").toBool());
-    const auto beforeCopy = QStringLiteral("before favorite address copy");
-    QGuiApplication::clipboard()->setText(beforeCopy);
-    QTRY_COMPARE(QGuiApplication::clipboard()->text(), beforeCopy);
-    QVERIFY(tap("copyPlaceAddress"));
-    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("12 River Road"));
-    QTRY_VERIFY(!shareDialog->property("visible").toBool());
+
+    browseFavoriteGroups(window, search, item, tap, type, title, riverRow);
+    if (QTest::currentTestFailed())
+        return;
+    shareRiverAddress(window, touch, item, tap, riverRow);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(item("placeQuery"));
     search->setQuery(QStringLiteral("river"));
