@@ -353,6 +353,43 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
     }
 }
 
+static void verifyRasterTile(const std::shared_ptr<LocalRasterSource> &source, const QString &title,
+                             bool empty = false)
+{
+    constexpr int zoom = 12;
+    constexpr int x = 373, y = 2061;
+    const QPointF expectedCenter(-147.1728515625, -1.1864386394); // Web Mercator tile midpoint
+    QVERIFY(source);
+    QCOMPARE(source->title(), title);
+    QCOMPARE(int(source->getMinZoom()), zoom);
+    QCOMPARE(int(source->getMaxZoom()), zoom + 1);
+    QCOMPARE(source->initialZoom(), empty ? 0 : zoom);
+    QCOMPARE(source->getTileSize(), 256u);
+    if (!empty)
+        QVERIFY(QLineF(source->center(), expectedCenter).length() < 0.000001);
+    OsmAnd::IRasterMapLayerProvider::Request request;
+    request.zoom = OsmAnd::ZoomLevel(zoom);
+    request.tileId.x = x;
+    request.tileId.y = y;
+    std::shared_ptr<OsmAnd::IMapDataProvider::Data> data;
+    QVERIFY(source->obtainData(request, data));
+    if (empty) {
+        QVERIFY(!data);
+        return;
+    }
+    QVERIFY(data);
+    const auto raster = std::dynamic_pointer_cast<OsmAnd::IRasterMapLayerProvider::Data>(data);
+    QVERIFY(raster && raster->images.value(0));
+    QCOMPARE(raster->images.value(0)->width(), 256);
+    ++request.tileId.y;
+    QVERIFY(source->obtainData(request, data));
+    QVERIFY(!data);
+    --request.tileId.y;
+    request.zoom = OsmAnd::ZoomLevel(zoom - 1);
+    QVERIFY(source->obtainData(request, data));
+    QVERIFY(!data);
+}
+
 void RasterTest::opensLocalRasterSources()
 {
     QTemporaryDir directory;
@@ -362,39 +399,6 @@ void RasterTest::opensLocalRasterSources()
 
     constexpr int zoom = 12;
     constexpr int x = 373, y = 2061;
-    const QPointF expectedCenter(-147.1728515625, -1.1864386394); // Web Mercator tile midpoint
-    const auto verify = [&](const std::shared_ptr<LocalRasterSource> &source, const QString &title,
-                            bool empty = false) {
-        QVERIFY(source);
-        QCOMPARE(source->title(), title);
-        QCOMPARE(int(source->getMinZoom()), zoom);
-        QCOMPARE(int(source->getMaxZoom()), zoom + 1);
-        QCOMPARE(source->initialZoom(), empty ? 0 : zoom);
-        QCOMPARE(source->getTileSize(), 256u);
-        if (!empty)
-            QVERIFY(QLineF(source->center(), expectedCenter).length() < 0.000001);
-        OsmAnd::IRasterMapLayerProvider::Request request;
-        request.zoom = OsmAnd::ZoomLevel(zoom);
-        request.tileId.x = x;
-        request.tileId.y = y;
-        std::shared_ptr<OsmAnd::IMapDataProvider::Data> data;
-        QVERIFY(source->obtainData(request, data));
-        if (empty) {
-            QVERIFY(!data);
-            return;
-        }
-        QVERIFY(data);
-        const auto raster = std::dynamic_pointer_cast<OsmAnd::IRasterMapLayerProvider::Data>(data);
-        QVERIFY(raster && raster->images.value(0));
-        QCOMPARE(raster->images.value(0)->width(), 256);
-        ++request.tileId.y;
-        QVERIFY(source->obtainData(request, data));
-        QVERIFY(!data);
-        --request.tileId.y;
-        request.zoom = OsmAnd::ZoomLevel(zoom - 1);
-        QVERIFY(source->obtainData(request, data));
-        QVERIFY(!data);
-    };
     for (const bool bigPlanet : {false, true}) {
         const auto path = directory.filePath(bigPlanet ? QStringLiteral("BigPlanet.sqlitedb")
                                                        : QStringLiteral("Simple.sqlitedb"));
@@ -402,7 +406,7 @@ void RasterTest::opensLocalRasterSources()
         QFile database(path);
         QVERIFY(database.open(QIODevice::ReadOnly));
         const auto before = database.readAll();
-        verify(LocalRasterSource::open(path), QStringLiteral("Offline tiles"));
+        verifyRasterTile(LocalRasterSource::open(path), QStringLiteral("Offline tiles"));
         QVERIFY(database.seek(0));
         QCOMPARE(database.readAll(), before);
     }
@@ -417,7 +421,7 @@ void RasterTest::opensLocalRasterSources()
             QVERIFY(query.exec(QStringLiteral("DELETE FROM tiles")));
         }
         const auto source = LocalRasterSource::open(path);
-        verify(source, QStringLiteral("Offline tiles"), /*empty=*/true);
+        verifyRasterTile(source, QStringLiteral("Offline tiles"), /*empty=*/true);
         if (QTest::currentTestFailed())
             return;
         {
@@ -434,7 +438,18 @@ void RasterTest::opensLocalRasterSources()
     QVERIFY(MapDownloadFixtures::writeFile(tileDirectory + QStringLiteral("/.metainfo"),
                                           "[ext]\n.png\n[min_zoom]\n12\n[max_zoom]\n13\n"));
     QVERIFY(MapDownloadFixtures::writeFile(tileDirectory + QStringLiteral("/12/373/2061.png.tile"), png));
-    verify(LocalRasterSource::open(tileDirectory), QStringLiteral("Survey"));
+    verifyRasterTile(LocalRasterSource::open(tileDirectory), QStringLiteral("Survey"));
+}
+
+void RasterTest::reopensRasterAfterFailedReads()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto png = RasterTestSupport::pngTile(QColor(Qt::cyan).rgb());
+    QVERIFY(!png.isEmpty());
+
+    constexpr int zoom = 12;
+    constexpr int x = 373, y = 2061;
     const auto invalid = directory.filePath(QStringLiteral("Invalid.sqlitedb"));
     QVERIFY(MapDownloadFixtures::writeFile(invalid, "not a database"));
     QVERIFY(!LocalRasterSource::open(invalid));
@@ -463,7 +478,7 @@ void RasterTest::opensLocalRasterSources()
     QVERIFY(reopenFile.open(QIODevice::ReadOnly));
     const auto original = reopenFile.readAll();
     reopenFile.close();
-    verify(LocalRasterSource::open(reopenPath), QStringLiteral("Offline tiles"));
+    verifyRasterTile(LocalRasterSource::open(reopenPath), QStringLiteral("Offline tiles"));
     QVERIFY(!LocalRasterSource::open(invalid));
     QVERIFY(!LocalRasterSource::open(malformed));
     QVERIFY(!LocalRasterSource::open(queryError));
@@ -471,7 +486,7 @@ void RasterTest::opensLocalRasterSources()
     QVERIFY(!QFile::exists(missing));
     QVERIFY(!LocalRasterSource::open(missing));
     QVERIFY(!QFile::exists(missing));
-    verify(LocalRasterSource::open(reopenPath), QStringLiteral("Offline tiles"));
+    verifyRasterTile(LocalRasterSource::open(reopenPath), QStringLiteral("Offline tiles"));
     QVERIFY(reopenFile.open(QIODevice::ReadOnly));
     QCOMPARE(reopenFile.readAll(), original);
     reopenFile.close();
@@ -489,7 +504,7 @@ void RasterTest::opensLocalRasterSources()
         QVERIFY(query.exec(QStringLiteral("BEGIN EXCLUSIVE")));
         QVERIFY(!LocalRasterSource::open(reopenPath));
         QVERIFY(query.exec(QStringLiteral("ROLLBACK")));
-        verify(LocalRasterSource::open(reopenPath), QStringLiteral("Offline tiles"));
+        verifyRasterTile(LocalRasterSource::open(reopenPath), QStringLiteral("Offline tiles"));
         QVERIFY(!QTest::currentTestFailed());
     }
 }

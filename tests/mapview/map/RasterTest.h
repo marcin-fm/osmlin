@@ -9,6 +9,7 @@ class RasterTest : public QObject
 private slots:
     void switchesPrimaryMapSourceWithTouch();
     void opensLocalRasterSources();
+    void reopensRasterAfterFailedReads();
     void preservesRasterSelectionTransitions();
     void reconcilesRasterRendererLayers();
     void showsLocalRasterWithTouch();
