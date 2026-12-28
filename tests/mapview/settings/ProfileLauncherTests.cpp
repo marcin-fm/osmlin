@@ -30,6 +30,135 @@
 
 using namespace MapViewTestSupport;
 
+static void checkCompactSearchPalette(QQuickWindow *window, MapView *map)
+{
+    auto *compactSearch = sceneItem(window->contentItem(), QStringLiteral("compactAction-searchAction"));
+    QTRY_VERIFY(compactSearch && compactSearch->isVisible());
+    auto *searchIcon = compactSearch->property("contentItem").value<QQuickItem *>();
+    QVERIFY(searchIcon);
+    const auto originalPalette = map->palette();
+    for (const auto &entry : {qMakePair(MapView::Day, QStringLiteral("drawer-search-light.svg")),
+                              qMakePair(MapView::Night, QStringLiteral("drawer-search-dark.svg"))}) {
+        map->setPalette(entry.first);
+        const auto url = QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/") + entry.second);
+        QTRY_COMPARE(searchIcon->property("source").toUrl(), url);
+        QVERIFY(QFile::exists(QStringLiteral(":/qt/qml/Osmlin/") + entry.second));
+    }
+    map->setPalette(originalPalette);
+}
+
+static void configureCompactMap(QQuickWindow *window, MapView *map, QPointingDevice *&compactTouch)
+{
+    auto *compactConfigure = sceneItem(window->contentItem(), QStringLiteral("compactConfigureMap"));
+    compactTouch = QTest::createTouchDevice();
+    QVERIFY(CheckedTouch::tapControl(window, compactTouch, compactConfigure));
+    QQuickItem *compactConfigPage = nullptr;
+    QTRY_VERIFY((compactConfigPage = sceneItem(window->contentItem(), QStringLiteral("configureMapPage")))
+                && compactConfigPage->isVisible());
+    QVERIFY(profileLayersReady(window));
+    QQuickItem *configScroll = nullptr;
+    QTRY_VERIFY((configScroll = compactConfigPage->property("flickable").value<QQuickItem *>())
+                && configScroll->isVisible() && configScroll->width() > 0
+                && configScroll->height() > 0
+                && configScroll->property("contentHeight").toReal() > configScroll->height()
+                && configScroll->property("atYBeginning").toBool()
+                && !configScroll->property("moving").toBool());
+    saveScreenshot(window, QStringLiteral("phone-configure-map-initial.png"));
+    const auto configStartY = configScroll->property("contentY").toReal();
+    const auto configStart = configScroll->mapToScene(QPointF(configScroll->width() * 0.6,
+                                                               configScroll->height() * 0.8)).toPoint();
+    const auto configEnd = configScroll->mapToScene(QPointF(configScroll->width() * 0.6,
+                                                             configScroll->height() * 0.3)).toPoint();
+    const auto scrollConfiguration = [&](QPoint end) {
+        QTest::touchEvent(window, compactTouch).press(0, configStart, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, compactTouch).move(0, (configStart + end) / 2, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, compactTouch).move(0, end, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, compactTouch).release(0, end, window);
+        QTRY_VERIFY(!configScroll->property("moving").toBool());
+    };
+    scrollConfiguration(configEnd);
+    QVERIFY(!QTest::currentTestFailed());
+    QTRY_VERIFY(configScroll->property("contentY").toReal() > configStartY + 30);
+    saveScreenshot(window, QStringLiteral("phone-configure-map-touch-scrolled.png"));
+    auto *poiLabels = sceneItem(window->contentItem(), QStringLiteral("showPoiLabels"));
+    QTRY_VERIFY(poiLabels && poiLabels->isVisible());
+    auto *poiIndicator = poiLabels->property("indicator").value<QQuickItem *>();
+    QVERIFY(poiIndicator);
+    const auto indicatorEnd = poiIndicator->mapToItem(configScroll, QPointF(poiIndicator->width(), 0));
+    const auto indicatorStart = poiIndicator->mapToItem(configScroll, QPointF());
+    if (QGuiApplication::layoutDirection() == Qt::RightToLeft)
+        QVERIFY(indicatorStart.x() >= 16);
+    else
+        QVERIFY(indicatorEnd.x() <= configScroll->width() - 16);
+    const bool labelsWereShown = map->showPoiLabels();
+    const auto poiPoint = sceneCenter(poiIndicator);
+    QTest::touchEvent(window, compactTouch).press(0, poiPoint, window);
+    QTest::touchEvent(window, compactTouch).release(0, poiPoint, window);
+    QTRY_COMPARE(map->showPoiLabels(), !labelsWereShown);
+    map->setShowPoiLabels(labelsWereShown);
+    const auto transportOption = QStringLiteral("transportStops");
+    const auto transportIndicator = [&]() -> QQuickItem * {
+        auto *row = sceneItem(window->contentItem(), transportOption);
+        if (!row || !row->isVisible() || !row->isEnabled())
+            return nullptr;
+        auto *indicator = row->property("indicator").value<QQuickItem *>();
+        if (!indicator || !configScroll->contains(indicator->mapToItem(
+                              configScroll, indicator->boundingRect().center())))
+            return nullptr;
+        return indicator;
+    };
+    for (int attempt = 0; attempt < 4 && !transportIndicator(); ++attempt) {
+        scrollConfiguration((configStart + configEnd) / 2);
+        QVERIFY(!QTest::currentTestFailed());
+    }
+    QTRY_VERIFY(transportIndicator());
+    const bool stopsWereShown = map->renderOptions().contains(transportOption);
+    saveScreenshot(window, QStringLiteral("phone-configure-map-transport-stops-before.png"));
+    QVERIFY(CheckedTouch::tapControl(window, compactTouch, transportIndicator()));
+    QTRY_COMPARE(map->renderOptions().contains(transportOption), !stopsWereShown);
+    saveScreenshot(window, QStringLiteral("phone-configure-map-transport-stops-after.png"));
+    QTRY_VERIFY(transportIndicator());
+    QVERIFY(CheckedTouch::tapControl(window, compactTouch, transportIndicator()));
+    QTRY_COMPARE(map->renderOptions().contains(transportOption), stopsWereShown);
+    for (int attempt = 0; attempt < 12 && !configScroll->property("atYEnd").toBool(); ++attempt) {
+        scrollConfiguration(configEnd);
+        QVERIFY(!QTest::currentTestFailed());
+    }
+    QVERIFY(configScroll->property("atYEnd").toBool());
+    saveScreenshot(window, QStringLiteral("phone-configure-map-bottom.png"));
+    QVERIFY(QMetaObject::invokeMethod(compactConfigPage, "closeRequested"));
+    QVERIFY(profileLayersReady(window));
+}
+
+static void openCompactRoute(QQuickWindow *window, MapView *map, QPointingDevice *compactTouch)
+{
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.16, 56.93}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *compactRoute = sceneItem(window->contentItem(), QStringLiteral("compactAction-routeAction"));
+    QVERIFY(compactRoute && compactRoute->isVisible() && compactRoute->isEnabled());
+    QVERIFY(compactRoute->width() >= 48 && compactRoute->height() >= 48);
+    auto *routeAccessible = QAccessible::queryAccessibleInterface(compactRoute);
+    QVERIFY(routeAccessible);
+    QCOMPARE(routeAccessible->text(QAccessible::Name), QStringLiteral("Directions"));
+    const auto previousPalette = map->palette();
+    for (const auto palette : {MapView::Day, MapView::Night}) {
+        map->setPalette(palette);
+        QTRY_COMPARE(map->nightColors(), palette == MapView::Night);
+        QTRY_VERIFY(compactRoute->isVisible() && compactRoute->isEnabled());
+        const auto routePoint = sceneCenter(compactRoute);
+        QTest::touchEvent(window, compactTouch).press(0, routePoint, window);
+        QTest::touchEvent(window, compactTouch).release(0, routePoint, window);
+        QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routePanel"))->isVisible());
+        QVERIFY(!sceneItem(window->contentItem(), QStringLiteral("compactMapActions"))->isVisible());
+        map->routePlanner()->clear();
+        QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("compactMapActions"))->isVisible());
+    }
+    map->setPalette(previousPalette);
+}
+
 void MapViewTest::opensProfilesAndLauncherActions()
 {
     const QTemporaryDir directory;
@@ -399,123 +528,16 @@ void MapViewTest::opensProfilesAndLauncherActions()
     profiles.setActive(QStringLiteral("pedestrian"));
     window->resize(390, 720);
     QTRY_VERIFY(!drawer->property("isMenu").toBool());
-    auto *compactSearch = sceneItem(window->contentItem(), QStringLiteral("compactAction-searchAction"));
-    QTRY_VERIFY(compactSearch && compactSearch->isVisible());
-    auto *searchIcon = compactSearch->property("contentItem").value<QQuickItem *>();
-    QVERIFY(searchIcon);
-    const auto originalPalette = map->palette();
-    for (const auto &entry : {qMakePair(MapView::Day, QStringLiteral("drawer-search-light.svg")),
-                              qMakePair(MapView::Night, QStringLiteral("drawer-search-dark.svg"))}) {
-        map->setPalette(entry.first);
-        const auto url = QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/") + entry.second);
-        QTRY_COMPARE(searchIcon->property("source").toUrl(), url);
-        QVERIFY(QFile::exists(QStringLiteral(":/qt/qml/Osmlin/") + entry.second));
-    }
-    map->setPalette(originalPalette);
-    auto *compactConfigure = sceneItem(window->contentItem(), QStringLiteral("compactConfigureMap"));
-    auto *compactTouch = QTest::createTouchDevice();
-    QVERIFY(CheckedTouch::tapControl(window, compactTouch, compactConfigure));
-    QQuickItem *compactConfigPage = nullptr;
-    QTRY_VERIFY((compactConfigPage = sceneItem(window->contentItem(), QStringLiteral("configureMapPage")))
-                && compactConfigPage->isVisible());
-    QVERIFY(profileLayersReady(window));
-    QQuickItem *configScroll = nullptr;
-    QTRY_VERIFY((configScroll = compactConfigPage->property("flickable").value<QQuickItem *>())
-                && configScroll->isVisible() && configScroll->width() > 0
-                && configScroll->height() > 0
-                && configScroll->property("contentHeight").toReal() > configScroll->height()
-                && configScroll->property("atYBeginning").toBool()
-                && !configScroll->property("moving").toBool());
-    saveScreenshot(window, QStringLiteral("phone-configure-map-initial.png"));
-    const auto configStartY = configScroll->property("contentY").toReal();
-    const auto configStart = configScroll->mapToScene(QPointF(configScroll->width() * 0.6,
-                                                               configScroll->height() * 0.8)).toPoint();
-    const auto configEnd = configScroll->mapToScene(QPointF(configScroll->width() * 0.6,
-                                                             configScroll->height() * 0.3)).toPoint();
-    const auto scrollConfiguration = [&](QPoint end) {
-        QTest::touchEvent(window, compactTouch).press(0, configStart, window);
-        QTest::qWait(50);
-        QTest::touchEvent(window, compactTouch).move(0, (configStart + end) / 2, window);
-        QTest::qWait(50);
-        QTest::touchEvent(window, compactTouch).move(0, end, window);
-        QTest::qWait(50);
-        QTest::touchEvent(window, compactTouch).release(0, end, window);
-        QTRY_VERIFY(!configScroll->property("moving").toBool());
-    };
-    scrollConfiguration(configEnd);
-    QVERIFY(!QTest::currentTestFailed());
-    QTRY_VERIFY(configScroll->property("contentY").toReal() > configStartY + 30);
-    saveScreenshot(window, QStringLiteral("phone-configure-map-touch-scrolled.png"));
-    auto *poiLabels = sceneItem(window->contentItem(), QStringLiteral("showPoiLabels"));
-    QTRY_VERIFY(poiLabels && poiLabels->isVisible());
-    auto *poiIndicator = poiLabels->property("indicator").value<QQuickItem *>();
-    QVERIFY(poiIndicator);
-    const auto indicatorEnd = poiIndicator->mapToItem(configScroll, QPointF(poiIndicator->width(), 0));
-    const auto indicatorStart = poiIndicator->mapToItem(configScroll, QPointF());
-    if (QGuiApplication::layoutDirection() == Qt::RightToLeft)
-        QVERIFY(indicatorStart.x() >= 16);
-    else
-        QVERIFY(indicatorEnd.x() <= configScroll->width() - 16);
-    const bool labelsWereShown = map->showPoiLabels();
-    const auto poiPoint = sceneCenter(poiIndicator);
-    QTest::touchEvent(window, compactTouch).press(0, poiPoint, window);
-    QTest::touchEvent(window, compactTouch).release(0, poiPoint, window);
-    QTRY_COMPARE(map->showPoiLabels(), !labelsWereShown);
-    map->setShowPoiLabels(labelsWereShown);
-    const auto transportOption = QStringLiteral("transportStops");
-    const auto transportIndicator = [&]() -> QQuickItem * {
-        auto *row = sceneItem(window->contentItem(), transportOption);
-        if (!row || !row->isVisible() || !row->isEnabled())
-            return nullptr;
-        auto *indicator = row->property("indicator").value<QQuickItem *>();
-        if (!indicator || !configScroll->contains(indicator->mapToItem(
-                              configScroll, indicator->boundingRect().center())))
-            return nullptr;
-        return indicator;
-    };
-    for (int attempt = 0; attempt < 4 && !transportIndicator(); ++attempt) {
-        scrollConfiguration((configStart + configEnd) / 2);
-        QVERIFY(!QTest::currentTestFailed());
-    }
-    QTRY_VERIFY(transportIndicator());
-    const bool stopsWereShown = map->renderOptions().contains(transportOption);
-    saveScreenshot(window, QStringLiteral("phone-configure-map-transport-stops-before.png"));
-    QVERIFY(CheckedTouch::tapControl(window, compactTouch, transportIndicator()));
-    QTRY_COMPARE(map->renderOptions().contains(transportOption), !stopsWereShown);
-    saveScreenshot(window, QStringLiteral("phone-configure-map-transport-stops-after.png"));
-    QTRY_VERIFY(transportIndicator());
-    QVERIFY(CheckedTouch::tapControl(window, compactTouch, transportIndicator()));
-    QTRY_COMPARE(map->renderOptions().contains(transportOption), stopsWereShown);
-    for (int attempt = 0; attempt < 12 && !configScroll->property("atYEnd").toBool(); ++attempt) {
-        scrollConfiguration(configEnd);
-        QVERIFY(!QTest::currentTestFailed());
-    }
-    QVERIFY(configScroll->property("atYEnd").toBool());
-    saveScreenshot(window, QStringLiteral("phone-configure-map-bottom.png"));
-    QVERIFY(QMetaObject::invokeMethod(compactConfigPage, "closeRequested"));
-    QVERIFY(profileLayersReady(window));
-    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.16, 56.93}, 16);
-    QTRY_VERIFY(map->mapAvailable());
-    auto *compactRoute = sceneItem(window->contentItem(), QStringLiteral("compactAction-routeAction"));
-    QVERIFY(compactRoute && compactRoute->isVisible() && compactRoute->isEnabled());
-    QVERIFY(compactRoute->width() >= 48 && compactRoute->height() >= 48);
-    auto *routeAccessible = QAccessible::queryAccessibleInterface(compactRoute);
-    QVERIFY(routeAccessible);
-    QCOMPARE(routeAccessible->text(QAccessible::Name), QStringLiteral("Directions"));
-    const auto previousPalette = map->palette();
-    for (const auto palette : {MapView::Day, MapView::Night}) {
-        map->setPalette(palette);
-        QTRY_COMPARE(map->nightColors(), palette == MapView::Night);
-        QTRY_VERIFY(compactRoute->isVisible() && compactRoute->isEnabled());
-        const auto routePoint = sceneCenter(compactRoute);
-        QTest::touchEvent(window, compactTouch).press(0, routePoint, window);
-        QTest::touchEvent(window, compactTouch).release(0, routePoint, window);
-        QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routePanel"))->isVisible());
-        QVERIFY(!sceneItem(window->contentItem(), QStringLiteral("compactMapActions"))->isVisible());
-        map->routePlanner()->clear();
-        QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("compactMapActions"))->isVisible());
-    }
-    map->setPalette(previousPalette);
+    checkCompactSearchPalette(window, map);
+    if (QTest::currentTestFailed())
+        return;
+    QPointingDevice *compactTouch = nullptr;
+    configureCompactMap(window, map, compactTouch);
+    if (QTest::currentTestFailed())
+        return;
+    openCompactRoute(window, map, compactTouch);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
     QTRY_VERIFY(drawer->property("opened").toBool());
     QTRY_VERIFY(configureProfile->isVisible());
