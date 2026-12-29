@@ -9,6 +9,7 @@
 #include <QAccessible>
 #include <QGuiApplication>
 #include <QPointingDevice>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -322,6 +323,96 @@ void MapViewTest::opensWideSearchHeaderWithinWindow()
     QVERIFY(tabs->isVisible());
     QCOMPARE(tabs->property("currentIndex").toInt(), 3);
     QTRY_VERIFY(QRectF(0, 0, window->width(), window->height()).contains(bounds()));
+}
+
+void MapViewTest::showsPopulatedHistoryOnFirstSearchOpen_data()
+{
+    QTest::addColumn<int>("width");
+    QTest::newRow("compact") << 390;
+    QTest::newRow("wide") << 1100;
+}
+
+void MapViewTest::showsPopulatedHistoryOnFirstSearchOpen()
+{
+    QFETCH(int, width);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SearchHistory navigation(directory.filePath(QStringLiteral("navigation.json")), nullptr, nullptr,
+                             SearchHistory::Source::Navigation);
+    SearchHeaderWindow fixture(directory, width, 720);
+    QVERIFY(fixture.history.record(QStringLiteral("Saved place"), QStringLiteral("Address"), {13, 51}));
+    QCOMPARE(fixture.engine.rootObjects().size(), 1);
+    QVERIFY(fixture.engine.rootObjects().constFirst()->setProperty(
+        "navigationHistory", QVariant::fromValue(&navigation)));
+    fixture.show();
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *searchAction = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(searchAction && stack);
+    auto *layers = stack->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    fixture.openSearch(searchAction, layers);
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(fixture.item("placeQuery") && fixture.item("searchTabs"));
+    waitForLayers(window);
+
+    const auto checkHistory = [&] {
+        QPointer<QQuickItem> tabs = fixture.item("searchTabs");
+        QPointer<QQuickItem> results = fixture.item("searchResults");
+        QVERIFY(tabs && tabs->isVisible());
+        QTRY_VERIFY(tabs && tabs->property("currentIndex").toInt() == 2);
+        auto *query = fixture.item("placeQuery");
+        QTRY_VERIFY((query = fixture.item("placeQuery")) && query->isVisible());
+        QCOMPARE(query->property("text").toString(), QString());
+        QPointer<QQuickItem> filter;
+        QPointer<QQuickItem> source;
+        QPointer<QQuickItem> sort;
+        QTRY_VERIFY((filter = fixture.item("searchHistoryFilter")) && filter->isVisible());
+        QCOMPARE(filter->property("text").toString(), QString());
+        QTRY_VERIFY((source = fixture.item("searchHistorySourceFilter")) && source->isVisible() && source->isEnabled());
+        QTRY_VERIFY((sort = fixture.item("searchHistorySort")) && sort->isVisible() && sort->isEnabled());
+        QVERIFY(filter && source && sort);
+        QCOMPARE(source->property("currentIndex").toInt(), 0);
+        QCOMPARE(sort->property("currentIndex").toInt(), 0);
+        QTRY_VERIFY((results = fixture.item("searchResults")) && results->isVisible()
+                    && results->property("count").toInt() == 1);
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY(results && QMetaObject::invokeMethod(results, "itemAtIndex",
+                    Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, 0)) && row
+                    && row->property("placeTitle").toString() == QStringLiteral("Saved place"));
+    };
+    // This is the first Search page in this fixture, with a record already present.
+    checkHistory();
+    if (QTest::currentTestFailed())
+        return;
+    QPointer<QQuickItem> historyTab = fixture.item("searchHistoryTab");
+    QVERIFY(historyTab && historyTab->isVisible() && historyTab->isEnabled());
+    QVERIFY(historyTab->width() > 0 && historyTab->height() > 0);
+    const QPoint hit = sceneCenter(historyTab);
+    QVERIFY(hit.x() >= 0 && hit.x() < window->width()
+            && hit.y() >= 0 && hit.y() < window->height());
+    QVERIFY(historyTab->contains(historyTab->mapFromScene(hit)));
+    for (auto *ancestor = historyTab->parentItem(); ancestor; ancestor = ancestor->parentItem())
+        if (ancestor->clip())
+            QVERIFY(ancestor->mapRectToScene(ancestor->boundingRect()).contains(hit));
+    QSignalSpy clicked(historyTab, SIGNAL(clicked()));
+    QVERIFY(clicked.isValid());
+    QVERIFY(fixture.tap(historyTab));
+    QTRY_COMPARE(clicked.size(), 1);
+    checkHistory();
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(fixture.tap(fixture.item("searchEverywhere")));
+    QTRY_VERIFY(fixture.item("searchTabs")
+                && fixture.item("searchTabs")->property("currentIndex").toInt() == 0);
+    QVERIFY(historyTab && fixture.tap(historyTab));
+    QTRY_COMPARE(clicked.size(), 2);
+    QVERIFY(historyTab);
+    waitForLayers(window);
+    checkHistory();
 }
 
 void MapViewTest::opensHistoryFromWhitespaceSearchWithTouch()
