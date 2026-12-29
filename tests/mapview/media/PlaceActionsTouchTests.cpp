@@ -6,8 +6,10 @@
 
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
+#include <QGuiApplication>
 #include <QQuickWindow>
 #include <QImage>
+#include <QStyleHints>
 #include <QtTest>
 
 using namespace MapViewTestSupport;
@@ -26,6 +28,16 @@ struct PlaceActionsFixture {
         map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
     }
 };
+
+void selectPlaceWithHold(QQuickWindow *window, MapView *map, QPointingDevice *touch, const QPoint &point)
+{
+    QSignalSpy selected(map, &MapView::mapPointSelected);
+    QVERIFY(selected.isValid());
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_COMPARE(selected.size(), 1);
+}
 
 void beginHeldPinch(QQuickWindow *window, QPointingDevice *touch, const QPoint &origin)
 {
@@ -77,8 +89,8 @@ void MediaNotesTest::placeActionsTransitionControl()
     QTRY_COMPARE(map->zoom(), 16);
     auto *touch = QTest::createTouchDevice();
     const QPoint center(195, 360);
-    QTest::touchEvent(window, touch).press(0, center, window);
-    QTest::touchEvent(window, touch).release(0, center, window);
+    selectPlaceWithHold(window, map, touch, center);
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(panel->property("opened").toBool());
     QTest::qWait(500);
     if (mode == 0) {
@@ -197,8 +209,8 @@ void MediaNotesTest::placeActionsHeldGesture()
     QTRY_COMPARE(map->zoom(), 16);
     auto *touch = QTest::createTouchDevice();
     const QPoint center(195, 360), origin(195, 150);
-    QTest::touchEvent(window, touch).press(0, center, window);
-    QTest::touchEvent(window, touch).release(0, center, window);
+    selectPlaceWithHold(window, map, touch, center);
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(panel->property("opened").toBool());
     QTest::qWait(500);
     if (pinching) {
@@ -301,8 +313,8 @@ void MediaNotesTest::placeActionsPartialRelease()
     QTRY_VERIFY(map->mapAvailable());
     auto *touch = QTest::createTouchDevice();
     const QPoint center(195, 360), origin(195, 150);
-    QTest::touchEvent(window, touch).press(0, center, window);
-    QTest::touchEvent(window, touch).release(0, center, window);
+    selectPlaceWithHold(window, map, touch, center);
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(panel->property("opened").toBool());
     QTest::qWait(500);
     const QPoint first = origin - QPoint(70, 0), second = origin + QPoint(70, 0);
@@ -366,8 +378,8 @@ void MediaNotesTest::placeActionsFreshSheetPinch()
     QTRY_VERIFY(map->mapAvailable());
     auto *touch = QTest::createTouchDevice();
     const QPoint center(195, 360);
-    QTest::touchEvent(window, touch).press(0, center, window);
-    QTest::touchEvent(window, touch).release(0, center, window);
+    selectPlaceWithHold(window, map, touch, center);
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(panel->property("opened").toBool());
     QVERIFY(QMetaObject::invokeMethod(sheet, "open"));
     QTRY_VERIFY(sheet->property("opened").toBool());
@@ -415,8 +427,8 @@ void MediaNotesTest::placeActionsTouchCancel()
     QTRY_VERIFY(map->mapAvailable());
     auto *touch = QTest::createTouchDevice();
     const QPoint center(195, 360), origin(195, 150);
-    QTest::touchEvent(window, touch).press(0, center, window);
-    QTest::touchEvent(window, touch).release(0, center, window);
+    selectPlaceWithHold(window, map, touch, center);
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(panel->property("opened").toBool());
     QTest::qWait(500);
     beginHeldPinch(window, touch, origin);
@@ -550,8 +562,8 @@ void MediaNotesTest::placeActionsDesktopChooserLifecycle()
 
     auto *touch = QTest::createTouchDevice();
     const QPoint position = sceneCenter(map) + QPoint(40, 35);
-    QTest::touchEvent(window, touch).press(0, position, window);
-    QTest::touchEvent(window, touch).release(0, position, window);
+    selectPlaceWithHold(window, map, touch, position);
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(panel->property("opened").toBool());
     QVERIFY(!panel->property("compactLayout").toBool());
 
