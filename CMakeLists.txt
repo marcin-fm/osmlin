@@ -1429,6 +1429,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/GuidanceTests.cpp
         tests/mapview/routing/guidance/ResumePublicationTests.cpp
         tests/mapview/routing/speech/VoiceGuidanceTests.cpp
+        tests/mapview/routing/guidance/TrackReversalTests.cpp
         tests/mapview/routing/guidance/TrackGuidanceTests.cpp
         tests/mapview/routing/guidance/TrackSelectionDiagnosticTests.cpp
         tests/mapview/routing/simulation/PausedRetargetTests.cpp
