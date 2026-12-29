@@ -34,7 +34,7 @@ void MapViewTest::rejectsStaleRouteStopsWithTouch()
         import Osmlin
 
         Controls.ApplicationWindow {
-            width: 480; height: 900; visible: true
+            width: 320; height: 900; visible: true
             required property RoutePlanner testPlanner
             Loader {
                 id: pageLoader
@@ -62,6 +62,34 @@ void MapViewTest::rejectsStaleRouteStopsWithTouch()
     QVERIFY(loader);
     QCOMPARE(planner.draftStops(), committedStops);
 
+    // Replace a stop at the same coordinate before the view processes either
+    // change. The visible delegate must not retain its old label.
+    planner.removeStop(0);
+    QVERIFY(planner.insertStop(first, 0, QStringLiteral("Original restaurant")));
+    QTRY_VERIFY(item("routeStopLabel0"));
+    QTRY_COMPARE(item("routeStopLabel0")->property("text").toString(),
+                 QStringLiteral("1. Original restaurant"));
+    planner.removeStop(0);
+    QVERIFY(planner.insertStop(first, 0, QStringLiteral("Replacement restaurant")));
+    QTRY_VERIFY(item("routeStopLabel0"));
+    QTRY_COMPARE(item("routeStopLabel0")->property("text").toString(),
+                 QStringLiteral("1. Replacement restaurant"));
+    planner.removeStop(0);
+    const auto longName = QStringLiteral("A very long restaurant name that must wrap across several lines without overlapping the next stop or its controls");
+    QVERIFY(planner.insertStop(first, 0, longName));
+    QTRY_VERIFY(item("routeStopLabel0") && item("routeStopLabel1"));
+    QTRY_COMPARE(item("routeStopLabel0")->property("text").toString(), QStringLiteral("1. ") + longName);
+    QTRY_VERIFY(item("routeStopLabel0")->implicitHeight() <= item("routeStopLabel0")->height());
+    QTRY_VERIFY(item("routeStopLabel0")->mapToScene(QPointF(0, item("routeStopLabel0")->height())).y()
+                <= item("routeStopLabel1")->mapToScene(QPointF(0, 0)).y());
+    planner.removeStop(0);
+    const auto unbrokenName = QString(100, QLatin1Char('W'));
+    QVERIFY(planner.insertStop(first, 0, unbrokenName));
+    QTRY_COMPARE(item("routeStopLabel0")->property("text").toString(), QStringLiteral("1. ") + unbrokenName);
+    QTRY_VERIFY(item("routeStopLabel0")->implicitHeight() <= item("routeStopLabel0")->height());
+    QTRY_VERIFY(item("routeStopLabel0")->mapToScene(QPointF(0, item("routeStopLabel0")->height())).y()
+                <= item("routeStopLabel1")->mapToScene(QPointF(0, 0)).y());
+
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const char *name) -> bool {
         auto *control = item(name);
@@ -85,6 +113,12 @@ void MapViewTest::rejectsStaleRouteStopsWithTouch()
     QVERIFY(tap("moveRouteStopUp1"));
     QTRY_COMPARE(planner.draftStops(), (QList<QPointF>{second, first}));
     QCOMPARE(planner.stops(), committedStops);
+    QTRY_VERIFY(item("routeStopLabel1"));
+    QTRY_COMPARE(item("routeStopLabel1")->property("text").toString(), QStringLiteral("2. ") + unbrokenName);
+    QVERIFY(tap("removeRouteStop1"));
+    QTRY_COMPARE(planner.draftStops(), (QList<QPointF>{second}));
+    QVERIFY(planner.insertStop(first, 1, unbrokenName));
+    QTRY_COMPARE(planner.draftStops(), (QList<QPointF>{second, first}));
 
     QVERIFY(planner.quickActionPoint(replacement, 1));
     QCOMPARE(planner.accessibilityDestination(), QGeoCoordinate(0, 4));

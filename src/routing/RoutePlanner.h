@@ -1,5 +1,4 @@
 #pragma once
-
 #include "options/RoutingOptionStore.h"
 #include "options/AvoidedRoads.h"
 #include "options/RoutingProfileTransaction.h"
@@ -280,6 +279,7 @@ public:
     bool hasDestination() const { return m_planning.targets.destinationSet() || (followingTrack() && !m_result.m_route.points.isEmpty()); }
     QGeoCoordinate routeStart() const;
     QList<QPointF> draftStops() const { return m_planning.draft.stops(); }
+    Q_INVOKABLE QString draftStopName(const QPointF &point) const { return m_planning.draft.stopName(point); }
     QGeoCoordinate draftStart() const;
     QGeoCoordinate draftDestination() const;
     QGeoCoordinate nextTarget() const;

@@ -39,7 +39,7 @@ QGeoCoordinate RouteTargets::nextExplicitTarget(qsizetype passed) const
 
 StopEditTransaction::Snapshot RouteTargets::snapshot(const QString &profile, bool hasStart) const
 {
-    return {m_stops, m_start, m_end, profile, m_destinationSet, hasStart};
+    return {m_stops, m_start, m_end, profile, m_destinationSet, hasStart, m_stopNames};
 }
 
 void RouteTargets::chooseEnd(QPointF point)
@@ -51,12 +51,14 @@ void RouteTargets::chooseEnd(QPointF point)
 void RouteTargets::clearItinerary()
 {
     m_stops.clear();
+    m_stopNames.clear();
     m_destinationSet = false;
 }
 
 void RouteTargets::retainStops(QList<QPointF> remaining)
 {
     m_stops = std::move(remaining);
+    m_stopNames.removeIf([this](const auto &entry) { return !m_stops.contains(entry.first); });
 }
 
 RouteQuickAction::Removal RouteTargets::removeNext(bool ready, bool hasDestination, bool guiding, bool paused,
@@ -74,6 +76,7 @@ bool RouteTargets::restoreDeparture(QPointF start, QList<QPointF> stops)
     const bool changed = stops != m_stops;
     m_start = start;
     m_stops = std::move(stops);
+    m_stopNames.removeIf([this](const auto &entry) { return !m_stops.contains(entry.first); });
     return changed;
 }
 
@@ -87,7 +90,7 @@ void RouteTargets::applyQuickAction(const RouteQuickAction::Decision &decision, 
         && decision.operation != Operation::InsertTrackOrTransit)
         return;
     if (decision.operation == Operation::Retarget)
-        m_stops = remainingStops;
+        retainStops(remainingStops);
     if (action == 1) {
         m_end = point;
     } else if (action == 2) {
@@ -101,9 +104,17 @@ void RouteTargets::applyQuickAction(const RouteQuickAction::Decision &decision, 
 void RouteTargets::commitDraft(const StopEditTransaction::Delta &delta)
 {
     m_stops = delta.stops;
+    m_stopNames = delta.stopNames;
     m_end = delta.end;
     if (delta.startChanged)
         m_start = *delta.start;
+}
+
+void RouteTargets::setStopName(const QPointF &point, const QString &name)
+{
+    m_stopNames.removeIf([&point](const auto &entry) { return entry.first == point; });
+    if (m_stops.contains(point) && !name.trimmed().isEmpty())
+        m_stopNames.append({point, name});
 }
 
 bool RouteTargets::reverseItinerary()
@@ -144,7 +155,9 @@ bool RouteTargets::removeWaypoint(qsizetype index)
 {
     if (index < 0 || index >= m_stops.size())
         return false;
-    m_stops.removeAt(index);
+    const auto removed = m_stops.takeAt(index);
+    if (!m_stops.contains(removed))
+        setStopName(removed, {});
     return true;
 }
 
@@ -164,6 +177,7 @@ bool RouteTargets::moveTarget(qsizetype index, int direction)
     if (next < last && index < last)
         return moveWaypoint(index, next);
     qSwap(m_end, m_stops[qMin(index, next)]);
+    m_stopNames.removeIf([this](const auto &entry) { return !m_stops.contains(entry.first); });
     return true;
 }
 
@@ -174,13 +188,14 @@ RouteTargets::Removal RouteTargets::removeTarget(qsizetype index, const QPointF 
     if (index < m_stops.size()) {
         if (m_stops.at(index) != expected)
             return Removal::Rejected;
-        m_stops.removeAt(index);
+        removeWaypoint(index);
     } else {
         if (m_end != expected)
             return Removal::Rejected;
         if (m_stops.isEmpty())
             return Removal::ClearRoute;
         m_end = m_stops.takeLast();
+        m_stopNames.removeIf([this](const auto &entry) { return !m_stops.contains(entry.first); });
     }
     return Removal::Changed;
 }

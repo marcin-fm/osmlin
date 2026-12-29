@@ -72,7 +72,10 @@ public:
     {
         if (draft.active())
             return draft.insert(point, position, name, address) ? Edit::Draft : Edit::Rejected;
-        return targets.insertWaypoint(point, position, hasStart) ? Edit::Committed : Edit::Rejected;
+        if (!targets.insertWaypoint(point, position, hasStart))
+            return Edit::Rejected;
+        targets.setStopName(point, name);
+        return Edit::Committed;
     }
 
     static Change inserted(const QPointF &point, const QString &name, bool address)

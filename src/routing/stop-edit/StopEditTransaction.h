@@ -18,6 +18,7 @@ public:
         QString profile;
         bool destinationSet;
         bool hasStart;
+        QList<QPair<QPointF, QString>> stopNames;
     };
     struct SelectedTarget {
         QPointF point;
@@ -32,6 +33,7 @@ public:
         std::optional<QPointF> start;
         QPointF end;
         QList<SelectedTarget> selectedTargets;
+        QList<QPair<QPointF, QString>> stopNames;
         bool changed() const { return stopsDiffer || startChanged || endChanged; }
     };
 
@@ -42,6 +44,7 @@ public:
     Delta delta(const Snapshot &current) const;
 
     const QList<QPointF> &stops() const { return m_stops; }
+    QString stopName(const QPointF &point) const;
     const std::optional<QPointF> &start() const { return m_start; }
     const QPointF &end() const { return m_end; }
     bool destinationSet() const { return m_original.destinationSet; }

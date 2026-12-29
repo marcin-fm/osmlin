@@ -40,6 +40,7 @@ public:
     bool reverseItinerary();
 
     bool insertWaypoint(const QPointF &point, int position, bool hasStart);
+    void setStopName(const QPointF &point, const QString &name);
     bool moveWaypoint(qsizetype from, qsizetype to);
     bool removeWaypoint(qsizetype index);
     bool orderWaypoints(const QGeoCoordinate &origin);
@@ -52,5 +53,6 @@ private:
     friend class TrackTargetTest;
     QPointF m_start, m_end;
     QList<QPointF> m_stops;
+    QList<QPair<QPointF, QString>> m_stopNames;
     bool m_destinationSet = false;
 };

@@ -9,8 +9,16 @@ void StopEditTransaction::begin(const Snapshot &snapshot)
     m_active = true;
     m_original = snapshot;
     m_stops = snapshot.stops;
+    m_stopNames = snapshot.stopNames;
     m_start = snapshot.hasStart ? std::optional{snapshot.start} : std::nullopt;
     m_end = snapshot.end;
+}
+
+QString StopEditTransaction::stopName(const QPointF &point) const
+{
+    const auto named = std::find_if(m_stopNames.cbegin(), m_stopNames.cend(),
+        [&point](const auto &entry) { return entry.first == point; });
+    return named == m_stopNames.cend() ? QString{} : named->second;
 }
 
 void StopEditTransaction::clear()
@@ -29,7 +37,8 @@ bool StopEditTransaction::matches(const Snapshot &current) const
 {
     return current.stops == m_original.stops && current.start == m_original.start
         && current.end == m_original.end && current.profile == m_original.profile
-        && current.destinationSet == m_original.destinationSet && current.hasStart == m_original.hasStart;
+        && current.destinationSet == m_original.destinationSet && current.hasStart == m_original.hasStart
+        && current.stopNames == m_original.stopNames;
 }
 
 bool StopEditTransaction::insert(const QPointF &point, int position, const QString &name, bool address)
@@ -102,9 +111,9 @@ bool StopEditTransaction::replaceEndpoint(const QPointF &point, bool replaceStar
 
 StopEditTransaction::Delta StopEditTransaction::delta(const Snapshot &current) const
 {
-    Delta result{current.stops != m_stops,
+    Delta result{current.stops != m_stops || current.stopNames != m_stopNames,
                  bool(m_start && (!m_original.hasStart || *m_start != current.start)),
-                 current.end != m_end, m_stops, m_start, m_end, {}};
+                 current.end != m_end, m_stops, m_start, m_end, {}, m_stopNames};
     if (!result.changed())
         return result;
     if (result.endChanged)

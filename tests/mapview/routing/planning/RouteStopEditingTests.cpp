@@ -40,8 +40,10 @@ void MapViewTest::editsRouteStopDraft()
 
     draft.beginStopEdit();
     QVERIFY(draft.insertStop(last, 1, QStringLiteral("Removed address"), true));
+    QCOMPARE(draft.draftStopName(last), QStringLiteral("Removed address"));
     draft.removeStop(2);
     QVERIFY(draft.insertStop(last, 1));
+    QVERIFY(draft.draftStopName(last).isEmpty());
     draft.moveStop(2, 0);
     draft.removeStop(1);
     QVERIFY(draft.insertStop(final, 2));
@@ -68,6 +70,42 @@ void MapViewTest::editsRouteStopDraft()
     QVERIFY(!draft.applyStopEdit());
     draft.cancelStopEdit();
     QCOMPARE(draft.stops(), (QList<QPointF>{last, late, destination}));
+    const QPointF first(1, 0), second(2, 0), unnamed(3, 0);
+    RoutePlanner planner;
+    planner.setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(planner.beginThrough({start, QPointF(5, 0)}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.beginStopEdit();
+    QVERIFY(planner.insertStop(first, 1, QStringLiteral("Restaurant")));
+    QVERIFY(planner.insertStop(second, 1, QStringLiteral("Cafe")));
+    QVERIFY(planner.insertStop(unnamed, 1));
+    QCOMPARE(planner.draftStopName(first), QStringLiteral("Restaurant"));
+    QCOMPARE(planner.draftStopName(second), QStringLiteral("Cafe"));
+    QVERIFY(planner.draftStopName(unnamed).isEmpty());
+    planner.moveStop(1, 0);
+    QCOMPARE(planner.draftStops(), (QList<QPointF>{second, first, unnamed}));
+    QVERIFY(planner.applyStopEdit());
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.beginStopEdit();
+    QCOMPARE(planner.draftStopName(first), QStringLiteral("Restaurant"));
+    QCOMPARE(planner.draftStopName(second), QStringLiteral("Cafe"));
+    planner.removeStop(0);
+    QVERIFY(planner.insertStop(second, 1));
+    QVERIFY(planner.draftStopName(second).isEmpty());
+    QVERIFY(planner.applyStopEdit());
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.beginStopEdit();
+    QCOMPARE(planner.draftStopName(first), QStringLiteral("Restaurant"));
+    QVERIFY(planner.draftStopName(second).isEmpty());
+    planner.removeStop(0);
+    QVERIFY(planner.insertStop(first, 0, QStringLiteral("New restaurant")));
+    QCOMPARE(planner.draftStopName(first), QStringLiteral("New restaurant"));
+    QVERIFY(planner.applyStopEdit());
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QVERIFY(planner.beginThrough({start, first, QPointF(5, 0)}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.beginStopEdit();
+    QVERIFY(planner.draftStopName(first).isEmpty());
 }
 
 void RoutePlannerPublicationTest::selectsCoincidentStopAndDestination()

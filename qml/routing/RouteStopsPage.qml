@@ -103,14 +103,20 @@ Kirigami.ScrollablePage {
             required property point modelData
             required property int index
             width: ListView.view.width
-            height: Kirigami.Units.gridUnit * 2.5
+            height: Math.max(Kirigami.Units.gridUnit * 2.5, implicitHeight)
 
             QQC.Label {
+                objectName: "routeStopLabel" + stop.index
                 Layout.fillWidth: true
                 Layout.leftMargin: Kirigami.Units.smallSpacing
                 wrapMode: Text.Wrap
-                text: qsTranslate("Main", "%1. %2, %3").arg(stop.index + 1)
-                    .arg(stop.modelData.y.toFixed(5)).arg(stop.modelData.x.toFixed(5))
+                text: {
+                    const stops = stopsPage.planner.draftStops
+                    const name = stops.length ? stopsPage.planner.draftStopName(stop.modelData) : ""
+                    const label = name.trim().length ? name
+                        : qsTranslate("Main", "%1, %2").arg(stop.modelData.y.toFixed(5)).arg(stop.modelData.x.toFixed(5))
+                    return qsTranslate("Main", "%1. %2").arg(stop.index + 1).arg(label)
+                }
             }
             QQC.ToolButton {
                 objectName: "moveRouteStopUp" + stop.index
