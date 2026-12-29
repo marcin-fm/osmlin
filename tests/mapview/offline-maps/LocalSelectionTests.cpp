@@ -85,6 +85,21 @@ static void selectInstalledMap(QQuickWindow *window, QPointingDevice *touch,
                  "Local map checkbox must be checked before batch backup");
 }
 
+static void tapDialogButton(QQuickWindow *window, QPointingDevice *touch, const QString &text)
+{
+    auto *button = visibleItemWithText(window, text);
+    QVERIFY(button);
+    const auto topLeft = button->mapToScene(QPointF());
+    const auto bottomRight = button->mapToScene(QPointF(button->width(), button->height()));
+    qInfo() << "Dialog button" << text << "bounds" << topLeft << bottomRight;
+    QVERIFY(window->contentItem()->contains(topLeft));
+    QVERIFY(window->contentItem()->contains(bottomRight - QPointF(1, 1)));
+    QSignalSpy clicked(button, SIGNAL(clicked()));
+    QVERIFY(clicked.isValid());
+    QVERIFY(CheckedTouch::tapControl(window, touch, button));
+    QTRY_COMPARE(clicked.count(), 1);
+}
+
 void OfflineMapsTest::selectsLocalMapsOnPhone()
 {
     QTemporaryDir directory;
@@ -102,8 +117,8 @@ void OfflineMapsTest::selectsLocalMapsOnPhone()
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window);
     QVERIFY(QTest::qWaitForWindowExposed(window));
-    window->showMaximized();
-    QTRY_COMPARE(window->visibility(), QWindow::Maximized);
+    QTRY_COMPARE(window->width(), 390);
+    QTRY_COMPARE(window->height(), 720);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("offlineMapsAction")), "trigger"));
     waitForLayers(window);
     auto *touch = QTest::createTouchDevice();
@@ -141,8 +156,23 @@ void OfflineMapsTest::selectsLocalMapsOnPhone()
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_VERIFY(visibleItemWithText(window, QStringLiteral("Permanently delete 1 selected map?")));
+    const QRectF bounds(dialog->property("x").toReal(), dialog->property("y").toReal(),
+                        dialog->property("width").toReal(), dialog->property("height").toReal());
+    qInfo() << "Dialog bounds" << bounds;
+    QVERIFY(bounds.width() > 0 && bounds.height() > 0);
+    QVERIFY(bounds.left() >= 0 && bounds.top() >= 0);
+    QVERIFY(bounds.right() <= window->width() && bounds.bottom() <= window->height());
+    QVERIFY(qAbs(bounds.center().x() - window->width() / 2.0) <= 1);
+    QVERIFY(qAbs(bounds.center().y() - window->height() / 2.0) <= 1);
     saveScreenshot(window, QStringLiteral("phone-local-map-delete-one.png"));
     QVERIFY(QFile::exists(directory.filePath(QStringLiteral("Riga.obf"))));
+    tapDialogButton(window, touch, QStringLiteral("Cancel"));
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(QFile::exists(directory.filePath(QStringLiteral("Riga.obf"))));
+    QVERIFY(tapLocalMapControl(window, touch, QStringLiteral("batchDeleteMapsButton")));
+    QTRY_VERIFY(dialog->property("opened").toBool());
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(QFile::exists(directory.filePath(QStringLiteral("Riga.obf"))));
@@ -181,13 +211,48 @@ void OfflineMapsTest::selectsLocalMapsOnPhone()
     QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_VERIFY(visibleItemWithText(window, QStringLiteral("Permanently delete 2 selected maps?")));
     saveScreenshot(window, QStringLiteral("phone-local-map-delete-two.png"));
-    QTest::keyClick(window, Qt::Key_Escape);
+    tapDialogButton(window, touch, QStringLiteral("Cancel"));
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(QFile::exists(directory.filePath(QStringLiteral("backup/Riga.obf"))));
+    QVERIFY(QFile::exists(directory.filePath(QStringLiteral("backup/Second.obf"))));
     QVERIFY(tapLocalMapControl(window, touch, QStringLiteral("batchRestoreMapsButton")));
     QTRY_COMPARE(accessibleResult->text(QAccessible::Name), QStringLiteral("2 maps processed."));
     QVERIFY(QFile::exists(directory.filePath(QStringLiteral("Riga.obf"))));
     QVERIFY(QFile::exists(directory.filePath(QStringLiteral("Second.obf"))));
     saveScreenshot(window, QStringLiteral("phone-local-map-restore-two.png"));
+    for (int index : {0, 1}) {
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row),
+                                              Q_ARG(int, index)) && row);
+        auto *box = sceneItem(row, QStringLiteral("localMapSelection"));
+        QVERIFY(box && !box->property("checked").toBool());
+        QVERIFY(CheckedTouch::tapControl(window, touch, box));
+        QTRY_VERIFY(box->property("checked").toBool());
+    }
+    QVERIFY(tapLocalMapControl(window, touch, QStringLiteral("batchDeleteMapsButton")));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    tapDialogButton(window, touch, QStringLiteral("OK"));
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QTRY_VERIFY(!QFile::exists(directory.filePath(QStringLiteral("Riga.obf"))));
+    QTRY_VERIFY(!QFile::exists(directory.filePath(QStringLiteral("Second.obf"))));
+    QVERIFY(QFile::copy(testMap().toLocalFile(), directory.filePath(QStringLiteral("Riga.obf"))));
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty() && downloads.rowCount() == 1);
+    QTRY_VERIFY(selection() && selection()->isVisible() && !selection()->property("checked").toBool());
+    QVERIFY(tapLocalMapControl(window, touch, QStringLiteral("localMapSelection")));
+    QTRY_VERIFY(selection()->property("checked").toBool());
+    QVERIFY(tapLocalMapControl(window, touch, QStringLiteral("batchDeleteMapsButton")));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(visibleItemWithText(window, QStringLiteral("Permanently delete 1 selected map?")));
+    tapDialogButton(window, touch, QStringLiteral("OK"));
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QTRY_VERIFY(!QFile::exists(directory.filePath(QStringLiteral("Riga.obf"))));
 }
 
 static void writeLocalSortResources(const QTemporaryDir &directory)
