@@ -110,6 +110,54 @@ void SavedPlaceSelectionTest::ordersEmbeddedAndStandaloneSelection()
              (QStringList{QStringLiteral("panel:1"), QStringLiteral("address:1"), QStringLiteral("map:1")}));
 }
 
+void SavedPlaceSelectionTest::tapsBackAfterScrollingFavoriteNameOffscreen()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 520},
+                                          {QStringLiteral("favorites"), QVariant::fromValue(&favorites)}});
+    QVERIFY(window);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("addFavoriteDialog"));
+    QVERIFY(dialog && dialog->property("compactLayout").toBool());
+    QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "showFor", Q_ARG(QPointF, QPointF(7.42, 43.74)),
+                                               Q_ARG(QString, QString()), Q_ARG(QString, QString()),
+                                               Q_ARG(QString, QString())));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *name = sceneItem(window->contentItem(), QStringLiteral("favoriteName"));
+    auto *description = sceneItem(window->contentItem(), QStringLiteral("favoriteDescription"));
+    auto *scroll = sceneItem(window->contentItem(), QStringLiteral("addFavoriteScroll"));
+    auto *back = sceneItem(window->contentItem(), QStringLiteral("backFromFavorite"));
+    auto *confirmation = dialog->findChild<QObject *>(QStringLiteral("favoriteExitConfirmation"));
+    QVERIFY(name && description && scroll && back && confirmation);
+    QVERIFY(description->setProperty("text", QStringLiteral("Riverside")));
+    QTRY_VERIFY(name->hasActiveFocus());
+    auto *view = scroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(view);
+    QVERIFY(view->setProperty("contentY", 8));
+    QVERIFY(name->hasActiveFocus());
+
+    auto *touch = QTest::createTouchDevice();
+    const auto start = view->mapToScene(QPointF(view->width() * 0.75, view->height() - 40)).toPoint();
+    const auto end = view->mapToScene(QPointF(view->width() * 0.75, 40)).toPoint();
+    auto swipe = QTest::touchEvent(window, touch, false);
+    swipe.press(0, start, window).commit();
+    for (int step = 1; step <= 6; ++step) {
+        QTest::qWait(20);
+        swipe.move(0, start + (end - start) * step / 6, window).commit();
+    }
+    swipe.release(0, end, window).commit();
+    QTRY_VERIFY(view->property("atYEnd").toBool() && !view->property("moving").toBool());
+    QVERIFY(name->mapToItem(scroll, QPointF(0, name->height())).y() <= 0);
+    QVERIFY(!name->hasActiveFocus());
+    QVERIFY(!confirmation->property("visible").toBool());
+    QVERIFY(CheckedTouch::tapControl(window, touch, back));
+    QTRY_VERIFY(confirmation->property("opened").toBool());
+    QCOMPARE(description->property("text").toString(), QStringLiteral("Riverside"));
+    QCOMPARE(favorites.rowCount(), 0);
+}
+
 static void checkSavedPlaceActions(QQuickWindow *window)
 {
     for (const auto &[name, label] : {

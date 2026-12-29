@@ -8,6 +8,7 @@ class SavedPlaceSelectionTest : public QObject
 
 private slots:
     void ordersEmbeddedAndStandaloneSelection();
+    void tapsBackAfterScrollingFavoriteNameOffscreen();
     void rejectsFavoriteUnderRegularFile();
     void importsLegacyParkingReminder();
     void rejectsEditOfRemovedCoincidentFavorite();

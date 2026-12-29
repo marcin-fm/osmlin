@@ -147,6 +147,24 @@ QQC.Dialog {
             width: scroll.availableWidth - 2 * x
             rowSpacing: dialog.compactLayout ? Kirigami.Units.largeSpacing : Kirigami.Units.smallSpacing
 
+            component EditorField: QQC.TextField {
+                id: field
+                Layout.fillWidth: true
+                Layout.minimumHeight: dialog.compactLayout ? 48 : implicitHeight
+                Accessible.name: placeholderText
+
+                // Mobile cursor handles live outside the scroll view's clip and can cover Back.
+                Connections {
+                    target: scroll.contentItem
+                    enabled: dialog.compactLayout && field.activeFocus
+                    function onContentYChanged() {
+                        const top = field.mapToItem(scroll, 0, 0).y
+                        if (top + field.height <= 0 || top >= scroll.height)
+                            field.focus = false
+                    }
+                }
+            }
+
             component SectionLabel: QQC.Label {
                 Layout.fillWidth: true
                 Layout.topMargin: 8
@@ -201,13 +219,10 @@ QQC.Dialog {
                 Layout.row: 1
                 Layout.fillWidth: true
 
-                QQC.TextField {
+                EditorField {
                     id: favoriteName
                     objectName: "favoriteName"
-                    Layout.fillWidth: true
-                    Layout.minimumHeight: dialog.compactLayout ? 48 : implicitHeight
                     placeholderText: qsTranslate("Main", "Name")
-                    Accessible.name: placeholderText
                     onTextChanged: if (text.trim()) dialog.missingName = false
                     onAccepted: if (save.enabled) save.trigger()
                 }
@@ -219,23 +234,17 @@ QQC.Dialog {
                     text: qsTr("Please provide a name for the point")
                 }
             }
-            QQC.TextField {
+            EditorField {
                 id: favoriteAddress
                 objectName: "favoriteAddress"
-                Layout.fillWidth: true
-                Layout.minimumHeight: dialog.compactLayout ? 48 : implicitHeight
                 Layout.row: dialog.compactLayout ? 2 : 4
                 placeholderText: qsTranslate("Main", "Address")
-                Accessible.name: placeholderText
             }
-            QQC.TextField {
+            EditorField {
                 id: favoriteDescription
                 objectName: "favoriteDescription"
-                Layout.fillWidth: true
-                Layout.minimumHeight: dialog.compactLayout ? 48 : implicitHeight
                 Layout.row: 3
                 placeholderText: qsTranslate("Main", "Description")
-                Accessible.name: placeholderText
             }
             Kirigami.Separator {
                 Layout.row: 4
@@ -246,14 +255,11 @@ QQC.Dialog {
                 Layout.row: 5
                 text: qsTr("Select group")
             }
-            QQC.TextField {
+            EditorField {
                 id: favoriteGroup
                 objectName: "favoriteGroup"
                 Layout.row: dialog.compactLayout ? 6 : 2
-                Layout.fillWidth: true
-                Layout.minimumHeight: dialog.compactLayout ? 48 : implicitHeight
                 placeholderText: qsTranslate("Main", "Group (optional)")
-                Accessible.name: placeholderText
                 onAccepted: if (save.enabled) save.trigger()
             }
             Kirigami.Separator {
@@ -265,27 +271,21 @@ QQC.Dialog {
                 Layout.row: 8
                 text: qsTr("Select icon")
             }
-            QQC.TextField {
+            EditorField {
                 id: favoriteIcon
                 objectName: "favoriteIcon"
                 Layout.row: dialog.compactLayout ? 9 : 6
-                Layout.fillWidth: true
-                Layout.minimumHeight: dialog.compactLayout ? 48 : implicitHeight
                 placeholderText: qsTranslate("Main", "Icon (group default)")
-                Accessible.name: placeholderText
             }
             SectionLabel {
                 Layout.row: 10
                 text: qsTr("Select color")
             }
-            QQC.TextField {
+            EditorField {
                 id: favoriteColor
                 objectName: "favoriteColor"
                 Layout.row: dialog.compactLayout ? 11 : 5
-                Layout.fillWidth: true
-                Layout.minimumHeight: dialog.compactLayout ? 48 : implicitHeight
                 placeholderText: qsTranslate("Main", "Color (group default)")
-                Accessible.name: placeholderText
             }
             SectionLabel {
                 Layout.row: 12
