@@ -143,6 +143,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [x] Complete transit itinerary details.
     - [x] Show transfer counts and available service intervals.
     - [x] Open an individual leg on the map and return to the same itinerary.
+    - [ ] Use available transit timetables to calculate and show scheduled departure times.
   - [ ] Fill remaining GPX-following options — Android [FollowTrackFragment](../OsmAnd/OsmAnd/src/net/osmand/plus/routepreparationmenu/FollowTrackFragment.java); osmlin [RoutePanel](qml/routing/RoutePanel.qml).
     - [ ] Open the editor or snap-to-road workflow directly for the track selected in Follow track.
     - [ ] Import a GPX file from Follow track and select it for navigation after a successful import.

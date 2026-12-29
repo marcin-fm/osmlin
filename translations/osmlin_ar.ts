@@ -59,6 +59,7 @@
 <message><source>Boat</source><translation>قارب</translation></message>
 </context>
 <context><name>Main</name>
+<message><source>osmlin does not currently show scheduled departure times.</source><translation>لا يعرض osmlin حاليًا أوقات المغادرة المجدولة.</translation></message>
 <message><source>Route calculation method</source><translation>طريقة حساب المسار</translation></message>
 <message><source>Auto (Fastest available)</source><translation>أوتوماتيكي (الأسرع المتاح)</translation></message>
 <message><source>Standard only</source><translation>قياسي فقط</translation></message>

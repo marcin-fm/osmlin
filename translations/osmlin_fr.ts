@@ -59,6 +59,7 @@
 <message><source>Boat</source><translation>Bateau</translation></message>
 </context>
 <context><name>Main</name>
+<message><source>osmlin does not currently show scheduled departure times.</source><translation>osmlin n’affiche pas encore les horaires de départ prévus.</translation></message>
 <message><source>Route calculation method</source><translation>Méthode de calcul d’itinéraire</translation></message>
 <message><source>Auto (Fastest available)</source><translation>Automatique (le plus rapide)</translation></message>
 <message><source>Standard only</source><translation>Standard uniquement</translation></message>

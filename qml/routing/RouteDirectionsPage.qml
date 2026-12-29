@@ -61,6 +61,15 @@ Kirigami.ScrollablePage {
                      && (directions.planner.transitChoices[0].intervals ?? "").length > 0
             text: visible ? qsTranslate("Main", "Interval: %1").arg(directions.planner.transitChoices[0].intervals) : ""
         }
+        QQC.Label {
+            objectName: "transitScheduleNotice"
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.smallSpacing
+            wrapMode: Text.Wrap
+            visible: directions.planner.publicTransport && directions.planner.state === RoutePlanner.Ready
+                     && directions.planner.transitLegs.length > 0
+            text: qsTranslate("Main", "osmlin does not currently show scheduled departure times.")
+        }
     }
     actions: [
         Kirigami.Action {

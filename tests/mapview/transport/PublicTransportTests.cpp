@@ -765,7 +765,11 @@ void PublicTransportTest::showsTransitItineraryWithTouch()
     QCOMPARE(rideDetails.value(QStringLiteral("walking")).toBool(), false);
     QCOMPARE(rideDetails.value(QStringLiteral("estimated")).toBool(), false);
     QVERIFY(rideDetails.contains(QStringLiteral("interval")));
-    QVERIFY(rideDetails.value(QStringLiteral("description")).toString().contains(QStringLiteral("Departure times unavailable")));
+    QVERIFY(!rideDetails.value(QStringLiteral("description")).toString().contains(
+        QStringLiteral("departure times unavailable"), Qt::CaseInsensitive));
+    QTRY_VERIFY(item(QStringLiteral("transitScheduleNotice")) && item(QStringLiteral("transitScheduleNotice"))->isVisible());
+    QCOMPARE(item(QStringLiteral("transitScheduleNotice"))->property("text").toString(),
+             QStringLiteral("osmlin does not currently show scheduled departure times."));
     const auto stops = rideDetails.value(QStringLiteral("stops")).toList();
     QCOMPARE(stops.size(), 3);
     QCOMPARE(stops.first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("S-Bahnhof Strehlen"));
@@ -866,6 +870,11 @@ void PublicTransportTest::showsTransitItineraryWithTouch()
     QVERIFY(choices.at(1).toMap().value(QStringLiteral("intervals")).toString().contains(QStringLiteral("00:15")));
     QVERIFY(choices.at(1).toMap().value(QStringLiteral("intervals")).toString().contains(QStringLiteral("20")));
     planner->setTransitIndex(1);
+    for (const int rideIndex : {1, 2}) {
+        QVERIFY(!planner->transitLegs().at(rideIndex).toMap().value(QStringLiteral("description")).toString().contains(
+            QStringLiteral("departure times unavailable"), Qt::CaseInsensitive));
+    }
+    QVERIFY(item(QStringLiteral("transitScheduleNotice"))->isVisible());
     QCOMPARE(planner->transitLegs().at(2).toMap().value(QStringLiteral("transferTime")).toDouble(), 180.0);
     QVERIFY(planner->transitLegs().at(2).toMap().value(QStringLiteral("description")).toString().contains(QStringLiteral("Change:")));
     QVERIFY(layersReady(window));

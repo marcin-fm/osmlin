@@ -78,7 +78,6 @@ QVariantList RoutePlanner::transitLegs() const
                     RoutePresentation::formatDuration(leg.transferTime));
             if (!leg.interval.trimmed().isEmpty())
                 description += tr(" · Interval: %1").arg(leg.interval);
-            description += tr(" · Departure times unavailable");
             if (leg.estimated)
                 description += tr(" · Route geometry unavailable; map line is approximate");
             description += tr(" · %1").arg(RoutePresentation::formatDuration(leg.duration));
