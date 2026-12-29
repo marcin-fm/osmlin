@@ -208,6 +208,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
     - [ ] Offer to open a one-hour event starting at parking expiry in the system calendar, alongside saving a reminder file.
     - [x] Start a nearby search from the selected place, using its coordinates as the search origin.
+    - [x] Show complete format names, coordinates and the map link in the expanded place copy buttons on narrow phones.
     - [ ] Open the associated travel article route or GPX track from a travel route point's place details.
     - [ ] List and open offline travel guides linked to a place by route ID. Prefer the interface language, then the map language, then any available translation.
     - [ ] Show nearby Popular Places in POI and favorite details when Wikipedia data is available, and let users open a listed place.

@@ -181,8 +181,21 @@ void openFormatMenu(QQuickWindow *window, QPointingDevice *touch)
     QVERIFY(CheckedTouch::tapControl(window, touch, formatButton));
 }
 
+void checkCopyLabel(QQuickItem *action, const QString &name, const QString &expected)
+{
+    auto *label = sceneItem(action, name);
+    QVERIFY(label && label->isVisible());
+    QCOMPARE(label->property("text").toString(), expected);
+    QCOMPARE(label->property("truncated"), QVariant(false));
+    QVERIFY(label->property("contentWidth").toReal() <= label->width() + 1);
+    QVERIFY(label->property("contentHeight").toReal() <= label->height() + 1);
+    QVERIFY(action->boundingRect().contains(label->mapRectToItem(action, label->boundingRect())));
+}
+
 void copyCoordinate(QQuickWindow *window, QPointingDevice *touch, QQuickItem *action, const QString &expected)
 {
+    QVERIFY(action);
+    checkCopyLabel(action, QStringLiteral("coordinateCopyValue"), expected);
     QVERIFY(revealAndTap(window, touch, action));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), expected);
 }
@@ -292,13 +305,23 @@ void PreferencesTest::changesCoordinateFormatsWithTouch()
     QTRY_COMPARE(placePanel->height(), availableHeight);
     QVERIFY(revealAndTap(window, touch, item("togglePlaceCoordinates")));
     QTRY_VERIFY(item("copyShortPlaceCoordinates")->isVisible());
+    window->setMinimumWidth(240);
+    window->setWidth(240);
+    QTRY_COMPARE(window->width(), 240);
     QVERIFY(layersReady(window));
     saveScreenshot(window, QStringLiteral("phone-place-coordinate-rows.png"));
     copyCoordinate(window, touch, item("copyShortPlaceCoordinates"), QStringLiteral("46.95108 7.43863"));
     if (QTest::currentTestFailed())
         return;
     QTRY_VERIFY(item("copyFormat-builtin:ddd") && item("copyFormat-builtin:ddd")->isVisible());
-    copyCoordinate(window, touch, item("copyFormat-builtin:ddd"), CoordinateFormats::format(QStringLiteral("builtin:ddd"), location));
+    copyCoordinate(window, touch, item("copyFormat-builtin:ddd"), QStringLiteral("46.95108° N, 7.43863° E"));
+    if (QTest::currentTestFailed())
+        return;
+    auto *minutes = item("copyFormat-builtin:ddm4");
+    QVERIFY(minutes && minutes->isVisible());
+    checkCopyLabel(minutes, QStringLiteral("coordinateCopyFormat"),
+                   QStringLiteral("Degrees and decimal minutes (4 decimals):"));
+    copyCoordinate(window, touch, minutes, QStringLiteral("46°57.0648′ N, 07°26.3178′ E"));
     if (QTest::currentTestFailed())
         return;
     const auto mapUrl = QStringLiteral("https://osmand.net/map?pin=46.95108,7.43863#%1/46.95108/7.43863")
@@ -307,7 +330,7 @@ void PreferencesTest::changesCoordinateFormatsWithTouch()
     if (QTest::currentTestFailed())
         return;
     saveScreenshot(window, QStringLiteral("phone-place-coordinate-link.png"));
-    window->setHeight(420);
+    window->resize(390, 420);
     auto *collapse = item("togglePlaceDetails");
     auto *navigation = item("routeToPlace");
     auto *shortcuts = item("placePrimaryActions");

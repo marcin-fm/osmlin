@@ -146,19 +146,21 @@ ColumnLayout {
             color: copyRow.down || copyRow.visualFocus ? copyRow.palette.midlight : copyRow.palette.button
             border.color: copyRow.palette.mid
         }
-        contentItem: RowLayout {
+        contentItem: ColumnLayout {
             spacing: 4
             QQC.Label {
+                objectName: "coordinateCopyFormat"
                 visible: text.length > 0
-                Layout.maximumWidth: copyRow.availableWidth * 0.48
+                Layout.fillWidth: true
                 text: copyRow.prefix ? copyRow.prefix + ":" : ""
-                elide: Text.ElideRight
+                wrapMode: Text.Wrap
             }
             QQC.Label {
+                objectName: "coordinateCopyValue"
                 Layout.fillWidth: true
                 text: copyRow.text
                 color: copyRow.enabled ? copyRow.palette.link : copyRow.palette.disabled.buttonText
-                elide: Text.ElideRight
+                wrapMode: Text.Wrap
             }
         }
     }
