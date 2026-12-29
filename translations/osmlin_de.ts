@@ -228,6 +228,13 @@
 <message><source>Copy geo link</source><translation>Geo-Link kopieren</translation></message>
 <message><source>Copy map link</source><translation>Kartenlink kopieren</translation></message>
 </context>
+<context><name>RegionDataPrompt</name>
+<message><source>Download data to browse maps by region.</source><translation>Laden Sie Daten herunter, um Karten nach Region zu durchsuchen.</translation></message>
+<message><source>Download region data</source><translation>Regionsdaten herunterladen</translation></message>
+<message><source>Region data file</source><translation>Datei mit Regionsdaten</translation></message>
+<message><source>Downloading region data…</source><translation>Regionsdaten werden heruntergeladen…</translation></message>
+<message><source>Region data download failed: %1</source><translation>Download der Regionsdaten fehlgeschlagen: %1</translation></message>
+</context>
 <context><name>MapillarySettingsDialog</name>
 <message><source>Street-level imagery</source><translation>Straßenbilder</translation></message>
 <message><source>Panoramax street imagery</source><translation>Panoramax-Straßenbilder</translation></message>

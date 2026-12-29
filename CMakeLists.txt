@@ -626,6 +626,7 @@ set(osmlin_qml_files
     qml/offline-maps/LiveUpdatesDialog.qml
     qml/offline-maps/LocalMapSelectionController.qml
     qml/offline-maps/CatalogDetailsDialog.qml
+    qml/offline-maps/RegionDataPrompt.qml
     qml/offline-maps/OfflineMapsPage.qml
     qml/controls/CompactTabButton.qml
     qml/places/AddFavoriteDialog.qml

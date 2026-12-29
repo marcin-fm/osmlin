@@ -143,6 +143,18 @@ static bool checkMarkerMessages(const QLocale &locale, const QObject *object)
     return object->property("marker").toString() == expected[0].arg(QStringLiteral("Same (1)"));
 }
 
+static bool checkRegionMessages(const QTranslator &translator)
+{
+    for (const auto *message : {"Download data to browse maps by region.", "Download region data",
+                                "Region data file", "Downloading region data…"}) {
+        if (translator.translate("RegionDataPrompt", message).isEmpty()) {
+            std::fprintf(stderr, "Missing RegionDataPrompt translation: %s\n", message);
+            return false;
+        }
+    }
+    return translator.translate("RegionDataPrompt", "Region data download failed: %1").count(QStringLiteral("%1")) == 1;
+}
+
 static bool checkProfileUnitMessages(const QTranslator &translator, const QLocale &locale)
 {
     for (const auto *message : {"Length", "Altitude", "Speed", "Units of length:",
@@ -186,6 +198,8 @@ int main(int argc, char **argv)
     if (!translator.load(locale, QStringLiteral("osmlin"), QStringLiteral("_"), QString::fromLocal8Bit(argv[2])))
         return 3;
     app.installTranslator(&translator);
+    if (!checkRegionMessages(translator))
+        return 1;
     if (!checkMeasurementSummary(locale)) {
         std::fprintf(stderr, "Incorrect MeasureRoutePanel point count for %s\n", argv[1]);
         return 1;

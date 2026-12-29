@@ -79,28 +79,11 @@ Kirigami.ScrollablePage {
             text: qsTr("No nearby map could be identified. Browse all regions below; these maps are not necessarily nearby.")
         }
 
-        QQC.Label {
-            objectName: "regionBoundariesUnavailable"
+        RegionDataPrompt {
             Layout.fillWidth: true
-            visible: !page.downloads.regionBoundariesAvailable
-            wrapMode: Text.Wrap
-            text: qsTr("Region boundaries are unavailable at %1. The catalog will be shown without regional grouping.")
-                .arg(page.downloads.regionBoundariesPath)
-        }
-
-        QQC.Button {
-            objectName: "downloadRegionBoundaries"
-            visible: !page.downloads.regionBoundariesAvailable
-            enabled: !page.downloads.regionDownloadActive
-            text: page.downloads.regionDownloadActive ? qsTr("Downloading region data…")
-                : qsTr("Download region data")
-            onClicked: page.downloads.downloadRegionBoundaries()
-        }
-        QQC.Label {
-            Layout.fillWidth: true
-            visible: page.downloads.regionDownloadError.length > 0
-            wrapMode: Text.Wrap
-            text: qsTr("Region data download failed: %1").arg(page.downloads.regionDownloadError)
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            downloads: page.downloads
         }
 
         QQC.Button {

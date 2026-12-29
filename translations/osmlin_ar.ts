@@ -228,6 +228,13 @@
 <message><source>Copy geo link</source><translation>نسخ رابط الموقع الجغرافي</translation></message>
 <message><source>Copy map link</source><translation>نسخ رابط الخريطة</translation></message>
 </context>
+<context><name>RegionDataPrompt</name>
+<message><source>Download data to browse maps by region.</source><translation>نزّل البيانات لتصفّح الخرائط حسب المنطقة.</translation></message>
+<message><source>Download region data</source><translation>تنزيل بيانات المناطق</translation></message>
+<message><source>Region data file</source><translation>ملف بيانات المناطق</translation></message>
+<message><source>Downloading region data…</source><translation>جارٍ تنزيل بيانات المناطق…</translation></message>
+<message><source>Region data download failed: %1</source><translation>تعذّر تنزيل بيانات المناطق: %1</translation></message>
+</context>
 <context><name>MapillarySettingsDialog</name>
 <message><source>Street-level imagery</source><translation>صور الشوارع</translation></message>
 <message><source>Panoramax street imagery</source><translation>صور الشوارع من بانوراماكس</translation></message>
