@@ -1,6 +1,7 @@
 #include "SelectedPlacePin.h"
 
 #include "map/marker-artwork/MarkerArtwork.h"
+#include "MapRenderPrimitives.h"
 
 #include <OsmAndCore/Map/MapMarkerBuilder.h>
 #include <OsmAndCore/Map/MapSymbol.h>
@@ -15,12 +16,11 @@ void SelectedPlacePin::show(OsmAnd::IMapRenderer &renderer, const OsmAnd::PointI
             .setHaloColor(OsmAnd::ColorARGB(0xffffffffu))
             .setHaloRadius(qRound(2 * scale));
         m_provider = std::make_shared<OsmAnd::MapMarkersCollection>();
-        m_marker = OsmAnd::MapMarkerBuilder()
-            .setPosition(location)
+        OsmAnd::MapMarkerBuilder builder;
+        MapRenderPrimitives::anchorPlacePin(builder, scale);
+        m_marker = builder.setPosition(location)
             .setBaseOrder(-200001)
             .setPinIcon(MarkerArtwork::placePin(scale, QColor(QStringLiteral("#2166ca"))))
-            .setPinIconVerticalAlignment(OsmAnd::MapMarker::Bottom)
-            .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
             .setCaptionStyle(captionStyle)
             .setCaptionTopSpace(4 * scale)
             .buildAndAddToCollection(m_provider);

@@ -79,7 +79,7 @@ void PinLayerOwner::updateMarkers(OsmAnd::IMapRenderer &renderer, qreal scale)
         if (icon == icons.cend())
             icon = icons.insert(marker.color, placePin(scale, MapMarkers::color(marker.color)).sp);
         const auto symbol = addBottomPin(m_mapMarkers, markerId, marker.location,
-                                         -190000 + markerId, OsmAnd::SingleSkImage(*icon));
+                                         -190000 + markerId, OsmAnd::SingleSkImage(*icon), scale);
         ++markerId;
         symbol->setUpdateAfterCreated(true);
     }
@@ -120,8 +120,11 @@ void PinLayerOwner::updateMedia(OsmAnd::IMapRenderer &renderer, qreal scale, boo
 
     m_mediaPins = std::make_shared<OsmAnd::MapMarkersCollection>();
     const auto icon = placePin(scale, QColor(QStringLiteral("#6643a5")));
-    for (int id = 0; id < m_mediaItems.size(); ++id)
-        addCenteredPin(m_mediaPins, id,
-            OsmAnd::Utilities::convertLatLonTo31(pinLocation(m_mediaItems.at(id))), -191000, icon, true);
+    for (int id = 0; id < m_mediaItems.size(); ++id) {
+        OsmAnd::MapMarkerBuilder builder;
+        anchorPlacePin(builder, scale);
+        builder.setMarkerId(id).setPosition(OsmAnd::Utilities::convertLatLonTo31(pinLocation(m_mediaItems.at(id))))
+            .setBaseOrder(-191000).setUpdateAfterCreated(true).setPinIcon(icon).buildAndAddToCollection(m_mediaPins);
+    }
     renderer.addSymbolsProvider(m_mediaPins, true);
 }

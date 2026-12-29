@@ -116,11 +116,11 @@ void TrackRenderer::update(OsmAnd::IMapRenderer &renderer, int zoom, qreal scale
                         if (!(start ? segment.start : segment.finish))
                             continue;
                         const auto point = start ? segment.points.first() : segment.points.last();
-                        OsmAnd::MapMarkerBuilder().setMarkerId(order++).setBaseOrder(-50001)
+                        OsmAnd::MapMarkerBuilder builder;
+                        anchorPlacePin(builder, scale);
+                        builder.setMarkerId(order++).setBaseOrder(-50001)
                             .setPosition(OsmAnd::Utilities::convertLatLonTo31({point.y(), point.x()}))
                             .setPinIcon(placePin(scale, start ? QColor("#2eaa54") : QColor("#d43535")))
-                            .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
-                            .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
                             .buildAndAddToCollection(m_endpoints);
                     }
                 }

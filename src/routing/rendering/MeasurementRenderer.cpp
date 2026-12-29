@@ -40,7 +40,7 @@ void MeasurementRenderer::update(OsmAnd::IMapRenderer &renderer, qreal scale)
     }
     for (int index = 0; index < m_points.size(); ++index) {
         addBottomPin(m_pins, index, m_points.at(index), -195000,
-                     index == m_selection ? selectedPin : pin);
+                     index == m_selection ? selectedPin : pin, scale);
     }
     renderer.addSymbolsProvider(m_lines);
     renderer.addSymbolsProvider(m_pins);

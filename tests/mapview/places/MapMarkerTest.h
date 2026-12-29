@@ -29,6 +29,7 @@ private slots:
     void favoriteHistoryCheckpoints();
     void recoversFavoriteHistory();
     void rendersFavoritePinAtMapCenter();
+    void anchorsPointedPinAtCoordinate();
     void enablesFavoriteMarkersWithTouch();
     void recoversWaypointHistoryAcrossMarkerCommit();
     void blocksWritesWithMalformedHistoryJournal();

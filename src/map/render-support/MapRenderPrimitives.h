@@ -14,6 +14,15 @@
 namespace OsmAnd { class VectorLinesCollection; }
 
 namespace MapRenderPrimitives {
+// Core's Top alignment moves the image above its position. The painted
+// place-pin point is two logical pixels above the bottom of its canvas.
+inline OsmAnd::MapMarkerBuilder &anchorPlacePin(OsmAnd::MapMarkerBuilder &builder, qreal scale)
+{
+    return builder.setPinIconVerticalAlignment(OsmAnd::MapMarker::Top)
+        .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
+        .setPinIconOffset({0, qRound(2 * scale)});
+}
+
 template <typename Provider>
 void removeSymbolsProvider(OsmAnd::IMapRenderer &renderer, std::shared_ptr<Provider> &provider)
 {
@@ -56,25 +65,25 @@ const Pin *nearestPin(OsmAnd::IMapRenderer &renderer, qreal scale,
 }
 
 inline auto addBottomPin(const std::shared_ptr<OsmAnd::MapMarkersCollection> &collection,
-                         int id, const QPointF &location, int order, const OsmAnd::SingleSkImage &icon)
+                         int id, const QPointF &location, int order, const OsmAnd::SingleSkImage &icon,
+                         qreal scale)
 {
     const auto latitude = std::clamp(location.y(), -85.05112878, 85.05112878);
-    return OsmAnd::MapMarkerBuilder()
-        .setMarkerId(id)
+    OsmAnd::MapMarkerBuilder builder;
+    anchorPlacePin(builder, scale);
+    return builder.setMarkerId(id)
         .setPosition(OsmAnd::Utilities::convertLatLonTo31({latitude, location.x()}))
         .setBaseOrder(order)
         .setPinIcon(icon)
-        .setPinIconVerticalAlignment(OsmAnd::MapMarker::Bottom)
-        .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
         .buildAndAddToCollection(collection);
 }
 
 template <typename Icon>
-void addCenteredPin(const std::shared_ptr<OsmAnd::MapMarkersCollection> &collection,
+auto addCenteredPin(const std::shared_ptr<OsmAnd::MapMarkersCollection> &collection,
                     int id, const OsmAnd::PointI &position, int order, const Icon &icon,
                     bool updateAfterCreated = false)
 {
-    OsmAnd::MapMarkerBuilder()
+    return OsmAnd::MapMarkerBuilder()
         .setMarkerId(id)
         .setPosition(position)
         .setBaseOrder(order)

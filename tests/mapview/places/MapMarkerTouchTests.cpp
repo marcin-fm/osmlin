@@ -60,13 +60,14 @@ struct MarkerFrames
 
     auto pinArea(const QPoint &anchor, qreal scale) const
     {
-        // Core's Bottom alignment offsets the icon center down by half its
-        // height, so the 32x40 artwork starts at the selected point.
+        // The colored head of the 32x40 pointed artwork is above its anchor.
+        // Restrict the crop to that side so the old inverted alignment fails.
         const int halfWidth = qCeil(16 * scale) + 2;
-        const int height = qCeil(40 * scale) + 2;
         const QPoint pixelAnchor = anchor * scale;
-        return QRect(pixelAnchor.x() - halfWidth, pixelAnchor.y() - 2,
-                     2 * halfWidth + 1, height + 3);
+        const int top = pixelAnchor.y() - qCeil(38 * scale) - 2;
+        const int bottom = pixelAnchor.y() - qCeil(8 * scale);
+        return QRect(QPoint(pixelAnchor.x() - halfWidth, top),
+                     QPoint(pixelAnchor.x() + halfWidth, bottom));
     }
 
     auto frameMatchesWindow(const QImage &frame) const

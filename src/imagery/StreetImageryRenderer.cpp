@@ -56,8 +56,10 @@ void StreetImageryRenderer::update(OsmAnd::IMapRenderer &renderer, int zoom, qre
     const auto icon = MarkerArtwork::placePin(scale, QColor::fromRgba(m_color));
     int markerId = 0;
     for (const auto &picture : m_features.pictures) {
-        addCenteredPin(m_pins, markerId++,
-                       OsmAnd::Utilities::convertLatLonTo31(pinLocation(picture)), -85000, icon);
+        OsmAnd::MapMarkerBuilder builder;
+        anchorPlacePin(builder, scale);
+        builder.setMarkerId(markerId++).setPosition(OsmAnd::Utilities::convertLatLonTo31(pinLocation(picture)))
+            .setBaseOrder(-85000).setPinIcon(icon).buildAndAddToCollection(m_pins);
     }
     renderer.addSymbolsProvider(m_pins, true);
 }

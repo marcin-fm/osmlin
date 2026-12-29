@@ -5,11 +5,37 @@
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "places/Favorites.h"
+#include "map/marker-artwork/MarkerArtwork.h"
+#include "map/render-support/MapRenderPrimitives.h"
+#include <OsmAndCore/Map/BillboardRasterMapSymbol.h>
 
 #include <QTemporaryDir>
 #include <QtTest>
 
 using namespace MapViewTestSupport;
+
+void MapMarkerTest::anchorsPointedPinAtCoordinate()
+{
+    const auto collection = std::make_shared<OsmAnd::MapMarkersCollection>();
+    const auto image = MarkerArtwork::placePin(1.5, Qt::blue);
+    OsmAnd::MapMarkerBuilder builder;
+    MapRenderPrimitives::anchorPlacePin(builder, 1.5);
+    const auto marker = builder.setPinIcon(image).buildAndAddToCollection(collection);
+    const auto group = marker->createSymbolsGroup(0);
+    QVERIFY(group);
+    QVERIFY(!group->symbols.isEmpty());
+    const auto symbol = std::dynamic_pointer_cast<OsmAnd::BillboardRasterMapSymbol>(group->symbols.first());
+    QVERIFY(symbol);
+    QCOMPARE(symbol->offset.x, 0);
+    QCOMPARE(symbol->offset.y, -27);
+
+    const auto dot = MarkerArtwork::locationDot(1.5);
+    const auto centered = MapRenderPrimitives::addCenteredPin(collection, 2, {123, 456}, 0, dot);
+    const auto centeredGroup = centered->createSymbolsGroup(0);
+    const auto centeredSymbol = std::dynamic_pointer_cast<OsmAnd::BillboardRasterMapSymbol>(centeredGroup->symbols.first());
+    QVERIFY(centeredSymbol);
+    QCOMPARE(centeredSymbol->offset.y, 0);
+}
 
 void MapMarkerTest::rendersFavoritePinAtMapCenter()
 {
