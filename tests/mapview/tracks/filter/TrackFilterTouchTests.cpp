@@ -13,6 +13,19 @@
 #include <QtTest>
 
 namespace {
+bool filterFitsWindow(QQuickWindow *window, QQuickItem *scroll, QQuickItem *footer)
+{
+    const auto *panel = scroll->parentItem();
+    const QRectF viewport(QPointF(), window->size());
+    const auto bounds = panel->mapRectToScene(panel->boundingRect());
+    const auto body = scroll->mapRectToScene(scroll->boundingRect());
+    const auto actions = footer->mapRectToScene(footer->boundingRect());
+    return viewport.adjusted(1, 1, -1, -1).contains(bounds)
+        && qAbs(bounds.center().x() - viewport.center().x()) <= 1
+        && bounds.adjusted(8, 0, -8, 0).contains(body)
+        && bounds.contains(actions) && actions.top() >= body.bottom();
+}
+
 template<typename Item, typename Tap>
 void verifyFilterRanges(QQuickWindow *window, QObject *dialog, QQuickItem *flick,
                         const Item &item, const Tap &tap)
@@ -134,6 +147,9 @@ void MapViewTest::filtersTrackWithTouch()
     QVERIFY(scroll);
     auto *flick = scroll->property("contentItem").value<QQuickItem *>();
     QVERIFY(flick && flick->property("atYEnd").isValid());
+    auto *footer = dialog->property("footer").value<QQuickItem *>();
+    QVERIFY(footer && footer->isVisible());
+    QTRY_VERIFY(filterFitsWindow(window, scroll, footer));
     verifyFilterRanges(window, dialog, flick, item, tap);
     if (QTest::currentTestFailed())
         return;
@@ -223,12 +239,13 @@ void MapViewTest::filtersTrackWithTouch()
     auto *popup = destination->property("popup").value<QObject *>();
     QVERIFY(popup);
     tap(sceneCenter(destination));
-    QTRY_VERIFY(popup->property("visible").toBool());
+    QTRY_VERIFY(popup->property("opened").toBool());
     auto *choices = popup->property("contentItem").value<QQuickItem *>();
     QVERIFY(choices);
     QTRY_VERIFY(sceneItem(choices, QStringLiteral("gpsFilterDestination-Trips")));
     tap(sceneCenter(sceneItem(choices, QStringLiteral("gpsFilterDestination-Trips"))));
     QTRY_COMPARE(destination->property("currentValue").toString(), QStringLiteral("Trips"));
+    QTRY_VERIFY(!popup->property("visible").toBool());
     QTRY_VERIFY(save->isEnabled() && !copyError->isVisible());
     scrollToBottom();
     saveScreenshot(window, QStringLiteral("phone-track-gps-filter-copy-destination.png"));
@@ -310,4 +327,17 @@ void MapViewTest::filtersTrackWithTouch()
     checkAvailability("hdop", false);
     QCOMPARE(dialog->property("summary").toMap().value(QStringLiteral("retained")).toInt(), 2);
     saveScreenshot(window, QStringLiteral("phone-track-gps-filter-mixed-data.png"));
+
+    window->resize(1000, 720);
+    QTRY_VERIFY(window->width() == 1000 && filterFitsWindow(window, scroll, footer));
+    QVERIFY(scroll->width() < window->width() * 0.75);
+    saveScreenshot(window, QStringLiteral("desktop-track-gps-filter.png"));
+
+    window->resize(390, 400);
+    QTRY_VERIFY(window->height() == 400 && filterFitsWindow(window, scroll, footer));
+    QTRY_VERIFY(flick->property("atYBeginning").toBool() && !flick->property("atYEnd").toBool());
+    scrollToBottom();
+    for (auto *button : {newFolder, save})
+        QTRY_VERIFY(flick->boundingRect().contains(button->mapRectToItem(flick, button->boundingRect())));
+    saveScreenshot(window, QStringLiteral("short-track-gps-filter-bottom.png"));
 }

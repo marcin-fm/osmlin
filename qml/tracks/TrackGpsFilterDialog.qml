@@ -25,9 +25,12 @@ QQC.Dialog {
     title: qsTr("GPS filter")
     modal: true
     anchors.centerIn: overlay
-    width: Math.min(Kirigami.Units.gridUnit * 26, (overlay?.width ?? 480) - 2 * Kirigami.Units.smallSpacing)
-    height: Math.min(implicitHeight, (overlay?.height ?? 640) - 2 * Kirigami.Units.smallSpacing)
+    margins: Kirigami.Units.largeSpacing
+    padding: Kirigami.Units.gridUnit
+    width: Math.min(Kirigami.Units.gridUnit * 26, Math.max(0, (overlay?.width ?? 480) - 2 * margins))
+    height: Math.min(implicitHeight, Math.max(0, (overlay?.height ?? 640) - 2 * margins))
     standardButtons: QQC.Dialog.Cancel
+    onAboutToShow: scroll.contentItem.contentY = 0
 
     function start(file: string, name: string) {
         fileName = file
@@ -78,6 +81,7 @@ QQC.Dialog {
         property string error
         title: qsTr("New folder")
         anchors.centerIn: dialog.overlay
+        margins: dialog.margins
         width: Math.min(dialog.width, Kirigami.Units.gridUnit * 22)
         modal: true
         standardButtons: QQC.Dialog.Cancel
@@ -127,8 +131,10 @@ QQC.Dialog {
         id: scroll
         objectName: "gpsFilterScroll"
         contentWidth: availableWidth
-        implicitHeight: filters.implicitHeight
+        contentHeight: filters.implicitHeight
+        implicitHeight: contentHeight
         clip: true
+        QQC.ScrollBar.horizontal.policy: QQC.ScrollBar.AlwaysOff
 
         ColumnLayout {
             id: filters
@@ -137,6 +143,7 @@ QQC.Dialog {
             QQC.Label {
                 text: qsTr("Smoothing: %1 m").arg(smoothing.value)
                 Layout.fillWidth: true
+                wrapMode: Text.Wrap
             }
             QQC.Slider {
                 id: smoothing
@@ -212,6 +219,7 @@ QQC.Dialog {
                         objectName: "gpsFilterAvailableRange-" + row.modelData.key
                         Layout.fillWidth: true
                         visible: row.singleValue && row.enabledFilter
+                        wrapMode: Text.Wrap
                         text: visible ? qsTr("Available range: %1 to %2")
                             .arg(Number(row.ranges[0]).toLocaleString(Qt.locale(), "f", 2))
                             .arg(Number(row.ranges[1]).toLocaleString(Qt.locale(), "f", 2)) : ""
