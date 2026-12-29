@@ -42,6 +42,51 @@
 
 using namespace MapViewTestSupport;
 
+void ProfilesTest::narrowDrawerFitsProfileAndUploadLabels()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadPhoneProfilesWindow(engine, profiles);
+    QVERIFY(window);
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    auto *upload = window->findChild<QObject *>(QStringLiteral("osmBulkUploadAction"));
+    QVERIFY(drawer && upload && !drawer->property("isMenu").toBool());
+    QVERIFY(upload->setProperty("visible", true));
+    // At 1.5x scale the drawer occupies 192 logical pixels of a 360-pixel screen.
+    QVERIFY(drawer->setProperty("width", 192));
+    QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    QCOMPARE(drawer->property("width").toReal(), 192.0);
+    auto *content = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    auto *profile = sceneItem(content, QStringLiteral("drawerProfileSwitch"));
+    auto *subtitle = sceneItem(content, QStringLiteral("drawerHeaderProfileSubtitle"));
+    auto *row = sceneItem(content, QStringLiteral("compactDrawerAction-osmBulkUploadAction"));
+    auto *label = sceneItem(content, QStringLiteral("compactDrawerAction-osmBulkUploadAction-label"));
+    QVERIFY(profile && subtitle && row && label);
+    const auto fits = [](QQuickItem *text, QQuickItem *control) {
+        return text->isVisible() && text->width() > 0 && text->height() > 0
+            && !text->property("truncated").toBool()
+            && text->property("contentWidth").toReal() <= text->width()
+            && text->property("contentHeight").toReal() <= text->height()
+            && control->boundingRect().contains(text->mapRectToItem(control, text->boundingRect()));
+    };
+    QCOMPARE(subtitle->property("text").toString(), QStringLiteral("OsmAnd profile"));
+    QCOMPARE(label->property("text").toString(), QStringLiteral("Upload OpenStreetMap drafts"));
+    QTRY_VERIFY(fits(subtitle, profile) && fits(label, row));
+    QVERIFY(label->property("lineCount").toInt() > 1);
+    const auto height = row->height();
+    QVERIFY(subtitle->setProperty("text", QStringLiteral("Typ: Öffentliche Verkehrsmittel")));
+    const auto translated = QStringLiteral("Gespeicherte OpenStreetMap-Änderungsentwürfe hochladen");
+    QVERIFY(upload->setProperty("text", translated));
+    QTRY_COMPARE(label->property("text").toString(), translated);
+    QTRY_VERIFY(row->height() > height && subtitle->property("lineCount").toInt() > 1);
+    QTRY_VERIFY(fits(subtitle, profile) && fits(label, row));
+}
+
 void ProfilesTest::profileHeaderLargeTextWithTouch()
 {
     const QFont previousFont = QGuiApplication::font();

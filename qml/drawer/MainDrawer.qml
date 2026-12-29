@@ -91,7 +91,7 @@ Kirigami.GlobalDrawer {
             Accessible.description: qsTranslate("Main", "Switch profile")
             onClicked: drawer.choosingProfile = !drawer.choosingProfile
             contentItem: RowLayout {
-                spacing: 16
+                spacing: 12
                 Item {
                     Layout.preferredWidth: 40
                     Layout.preferredHeight: 40
@@ -121,6 +121,8 @@ Kirigami.GlobalDrawer {
                         Layout.fillWidth: true
                         text: drawer.title
                         font.bold: true
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
                         elide: Text.ElideRight
                     }
                     QQC.Label {
@@ -129,7 +131,7 @@ Kirigami.GlobalDrawer {
                         text: drawer.header.subtitleForProfile(drawer.header.activeProfile)
                         visible: text.length > 0
                         opacity: 0.7
-                        elide: Text.ElideRight
+                        wrapMode: Text.Wrap
                     }
                 }
                 Kirigami.Icon {
@@ -155,10 +157,11 @@ Kirigami.GlobalDrawer {
             text: qsTranslate("Main", "Configure profile")
             contentItem: QQC.Label {
                 text: drawerConfigure.text
+                wrapMode: Text.Wrap
                 color: drawerHeader.darkTheme ? "#e68c14" : "#237bff"
                 verticalAlignment: Text.AlignVCenter
             }
-            leftPadding: 68
+            leftPadding: 60
             rightPadding: 12
             Accessible.name: text
             onClicked: {
@@ -217,6 +220,8 @@ Kirigami.GlobalDrawer {
                             text: profileRow.text
                             color: Kirigami.Theme.textColor
                             Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
                             elide: Text.ElideRight
                         }
                         QQC.Label {
@@ -226,7 +231,7 @@ Kirigami.GlobalDrawer {
                             color: Kirigami.Theme.textColor
                             opacity: 0.7
                             Layout.fillWidth: true
-                            elide: Text.ElideRight
+                            wrapMode: Text.Wrap
                         }
                     }
                 }
@@ -269,7 +274,7 @@ Kirigami.GlobalDrawer {
                 readonly property url bundledIcon: drawer.bundledIconForAction(modelData)
                 objectName: "compactDrawerAction-" + modelData.objectName
                 Layout.fillWidth: true
-                Layout.preferredHeight: visible ? 50 : 0
+                implicitHeight: Math.max(50, implicitContentHeight + topPadding + bottomPadding)
                 visible: modelData.visible
                 enabled: modelData.enabled
                 text: modelData.text
@@ -297,7 +302,7 @@ Kirigami.GlobalDrawer {
                         text: compactDrawerAction.text
                         color: compactDrawerAction.enabled ? compactDrawerAction.palette.buttonText
                                                            : drawer.foreground
-                        elide: Text.ElideRight
+                        wrapMode: Text.Wrap
                         opacity: compactDrawerAction.enabled ? 1 : 0.55
                     }
                 }

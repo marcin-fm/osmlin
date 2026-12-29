@@ -12,6 +12,7 @@ private slots:
     void configuresCompactMapAndDirections();
     void restoresLauncherProfileChoice();
     void profileHeaderLargeTextWithTouch();
+    void narrowDrawerFitsProfileAndUploadLabels();
     void persistsAccessibilitySpeechRate();
     void changesAccessibilitySpeechRateWithTouch();
     void pausesAndResumesNavigationWithTouch();
