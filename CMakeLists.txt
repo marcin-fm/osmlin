@@ -1454,6 +1454,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/planning/TrackFallbackTests.cpp
         tests/mapview/routing/TrackTargetTests.cpp
         tests/mapview/routing/GpxExportTests.cpp
+        tests/mapview/help/HelpBrowserTests.cpp
         tests/mapview/help/HelpTests.cpp
         tests/mapview/help/HelpTest.h
         tests/mapview/routing/RoutePlacesTests.cpp
