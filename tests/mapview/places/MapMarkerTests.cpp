@@ -89,8 +89,25 @@ void MapMarkerTest::storesMapMarkers()
     QCOMPARE(restored.rowCount(), 1);
     QVERIFY(restored.setPassed(0, false));
     QCOMPARE(restored.activeMarkers().constFirst().name, QStringLiteral("Second"));
+    QVERIFY(!restored.canUndoMoveToHistory());
+    MapMarkers restoredAgain(path);
+    QVERIFY(!restoredAgain.canUndoMoveToHistory());
     QVERIFY(restored.remove(0));
     QCOMPARE(restored.rowCount(), 0);
+
+    QVERIFY(restored.add(QStringLiteral("One"), {24, 56}));
+    QVERIFY(restored.add(QStringLiteral("Two"), {25, 57}));
+    QVERIFY(restored.moveActiveToHistory());
+    QVERIFY(restored.setPassed(0, false));
+    QVERIFY(restored.canUndoMoveToHistory());
+    MapMarkers partial(path);
+    QVERIFY(partial.canUndoMoveToHistory());
+    QVERIFY(partial.undoMoveToHistory());
+    QCOMPARE(partial.activeMarkers().size(), 2);
+    QVERIFY(!partial.canUndoMoveToHistory());
+    MapMarkers complete(path);
+    QVERIFY(!complete.canUndoMoveToHistory());
+    QCOMPARE(complete.activeMarkers().size(), 2);
 }
 
 void MapMarkerTest::preservesMissingLegacyCreationTime()

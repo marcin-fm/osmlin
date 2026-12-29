@@ -470,7 +470,17 @@ bool MapMarkers::setPassed(int row, bool passed)
     marker.visitedAt = 0;
     markers.prepend(std::move(marker));
     orderHistory(markers);
-    return m_history->save(std::move(markers), {current}, 0);
+    const auto previous = m_lastHistoryMove;
+    m_lastHistoryMove.removeIf([&](const auto &saved) {
+        return saved.id == current.id && saved.visitedAt == current.visitedAt;
+    });
+    if (!m_history->save(std::move(markers), {current}, 0)) {
+        m_lastHistoryMove = previous;
+        return false;
+    }
+    if (previous.size() != m_lastHistoryMove.size())
+        emit historyMoveChanged();
+    return true;
 }
 
 bool MapMarkers::canUndoMoveToHistory() const
