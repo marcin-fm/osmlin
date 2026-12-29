@@ -254,31 +254,34 @@ Kirigami.ScrollablePage {
             }
             onClicked: page.articleChosen(modelData)
         }
+
+        Kirigami.PlaceholderMessage {
+            parent: list
+            anchors.centerIn: parent
+            width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2, Kirigami.Units.gridUnit * 24)
+            visible: list.count === 0 && (tabs.currentIndex === 1
+                || (!page.guide.busy && !page.guide.saved.length
+                    && (!page.compactLayout || page.guide.books.length > 0)))
+            text: tabs.currentIndex === 1 ? qsTr("No saved articles")
+                : !page.guide.books.length ? qsTr("No travel books")
+                : searchField.text.trim().length === 1 ? qsTr("Enter at least two characters")
+                : searchField.text.trim().length ? qsTr("No matching articles") : qsTr("No nearby articles")
+            explanation: tabs.currentIndex === 0 && !page.guide.books.length
+                ? qsTr("Open a Wikivoyage travel book to read guides offline.") : ""
+            helpfulAction: tabs.currentIndex === 0 && !page.guide.books.length ? openBooksAction : null
+        }
+
+        Kirigami.Action {
+            id: openBooksAction
+            text: qsTr("Open travel books…")
+            onTriggered: picker.open()
+        }
     }
 
     QQC.BusyIndicator {
         anchors.centerIn: parent
         visible: tabs.currentIndex === 0 && page.guide.busy
         running: visible
-    }
-
-    Kirigami.PlaceholderMessage {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2, Kirigami.Units.gridUnit * 24)
-        visible: list.count === 0 && (tabs.currentIndex !== 0 || !page.guide.busy)
-            && !(tabs.currentIndex === 0 && page.guide.saved.length > 0)
-            && !(page.compactLayout && (tabs.currentIndex === 1 || !page.guide.books.length))
-        text: tabs.currentIndex === 1 ? qsTr("No saved articles")
-            : !page.guide.books.length ? qsTr("No travel books")
-            : searchField.text.trim().length === 1 ? qsTr("Enter at least two characters")
-            : searchField.text.trim().length ? qsTr("No matching articles") : qsTr("No nearby articles")
-        explanation: tabs.currentIndex === 0 && !page.guide.books.length
-            ? qsTr("Open a Wikivoyage travel book to read guides offline.") : ""
-        helpfulAction: Kirigami.Action {
-            text: qsTr("Open travel books…")
-            visible: tabs.currentIndex === 0 && page.guide.books.length === 0
-            onTriggered: picker.open()
-        }
     }
 
     Kirigami.Dialog {
