@@ -14,8 +14,10 @@
 
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QtTest>
 
 using namespace MapViewTestSupport;
@@ -44,6 +46,48 @@ static void restoresMapLabelPreferenceSettings()
     QCOMPARE(labels.language, QStringLiteral("fr"));
     QVERIFY(!labels.transliterate);
     QVERIFY(labels.showLocal);
+}
+
+static void verifyMapLanguageNames()
+{
+    const auto choices = MapLabelPreferences::languages();
+    QCOMPARE(choices.size(), 93);
+    QCOMPARE(choices[0].toMap().value(QStringLiteral("id")).toString(), QString());
+    QCOMPARE(choices[1].toMap().value(QStringLiteral("id")).toString(), QStringLiteral("en"));
+    QStringList names;
+    for (const auto &choice : choices) {
+        const auto row = choice.toMap();
+        const auto id = row.value(QStringLiteral("id")).toString();
+        const auto name = row.value(QStringLiteral("name")).toString();
+        QVERIFY2(!name.isEmpty() && name != id, qPrintable(id));
+        if (id == QStringLiteral("crh"))
+            QCOMPARE(name, QStringLiteral("Crimean Tatar"));
+        names.append(name);
+    }
+    QCOMPARE(names.last(), QStringLiteral("Western Frisian"));
+    const auto crimean = names.indexOf(QStringLiteral("Crimean Tatar"));
+    QVERIFY(crimean > 1 && crimean + 1 < names.size());
+    QCOMPARE(names[crimean - 1], QStringLiteral("Chinese"));
+    QCOMPARE(names[crimean + 1], QStringLiteral("Croatian"));
+    QCOMPARE(MapLabelPreferences::languageName(QStringLiteral("crh")), QStringLiteral("Crimean Tatar"));
+    QCOMPARE(MapLabelPreferences::languageName(QStringLiteral("sh")), QStringLiteral("Serbo-Croatian"));
+    QCOMPARE(MapLabelPreferences::languageName(QStringLiteral("tl")), QStringLiteral("Tagalog"));
+
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral("osmlin_fr"), QCoreApplication::applicationDirPath()));
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+    const auto remove = qScopeGuard([&] { QCoreApplication::removeTranslator(&translator); });
+    const auto translated = MapLabelPreferences::languages();
+    QStringList ids;
+    for (const auto &choice : translated)
+        ids.append(choice.toMap().value(QStringLiteral("id")).toString());
+    QCOMPARE(ids.size(), 93);
+    QCOMPARE(MapLabelPreferences::languageName(QStringLiteral("crh")), QStringLiteral("Tatar de Crimée"));
+    QCOMPARE(ids[0], QString());
+    QCOMPARE(ids[1], QStringLiteral("en"));
+    QVERIFY(ids.indexOf(QStringLiteral("ta")) > 1);
+    QVERIFY(ids.indexOf(QStringLiteral("crh")) > ids.indexOf(QStringLiteral("ta")));
+    QVERIFY(ids.indexOf(QStringLiteral("crh")) < ids.indexOf(QStringLiteral("cs")));
 }
 
 void MapViewTest::selectsMapLabelPreferences()
@@ -80,12 +124,9 @@ void MapViewTest::selectsMapLabelPreferences()
     labels.applyTo(environment, detail - 1, QStringLiteral("de"));
     QCOMPARE(environment.getLanguagePreference(), Preference::LocalizedOrNative);
 
-    const auto choices = MapLabelPreferences::languages();
-    QVERIFY(choices.size() > 80);
-    QCOMPARE(choices[0].toMap().value(QStringLiteral("id")).toString(), QString());
-    QCOMPARE(choices[1].toMap().value(QStringLiteral("id")).toString(), QStringLiteral("en"));
     QVERIFY(MapLabelPreferences::supports(QStringLiteral("zh-hant")));
     QVERIFY(!MapLabelPreferences::supports(QStringLiteral("en-US")));
+    verifyMapLanguageNames();
 }
 
 void MapChromeTest::restoresMapLabelsAcrossProfilesAndSessions()
@@ -145,6 +186,21 @@ static bool swipeLanguageList(QQuickWindow *window, QPointingDevice *touch,
         return list->property("contentY").toReal() > previousY
             && !list->property("moving").toBool();
     });
+}
+
+static void verifyCrimeanTatarSearch(QQuickWindow *window, QQuickItem *filter, QQuickItem *list)
+{
+    for (const auto key : {Qt::Key_C, Qt::Key_R, Qt::Key_I, Qt::Key_M})
+        QTest::keyClick(window, key);
+    QCOMPARE(filter->property("text").toString(), QStringLiteral("crim"));
+    QTRY_COMPARE(list->property("count").toInt(), 1);
+    auto *choice = MapComboTouch::waitForControl(window, QStringLiteral("mapLanguage-crh"));
+    QVERIFY(choice);
+    QCOMPARE(choice->property("text").toString(), QStringLiteral("Crimean Tatar"));
+    for (const auto key : {Qt::Key_Backspace, Qt::Key_Backspace, Qt::Key_H})
+        QTest::keyClick(window, key);
+    QCOMPARE(filter->property("text").toString(), QStringLiteral("crh"));
+    QTRY_COMPARE(list->property("count").toInt(), 1);
 }
 
 static void verifyLanguageControls(QQuickWindow *window)
@@ -232,6 +288,18 @@ void MapViewTest::changesMapLanguageWithTouch()
     QVERIFY(map->mapLabelLanguage().isEmpty());
     QVERIFY(!map->showLocalMapLabels());
     QVERIFY(!map->transliterationConfigured());
+
+    QVERIFY(tap(QStringLiteral("mapLanguage")));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("mapLanguageFilter") && item("mapLanguageFilter")->hasActiveFocus());
+    verifyCrimeanTatarSearch(window, item("mapLanguageFilter"), languageList);
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(tap(QStringLiteral("mapLanguage-crh")));
+    QTRY_COMPARE(dialog->property("pendingLanguage").toString(), QStringLiteral("crh"));
+    QVERIFY(tap(QStringLiteral("cancelMapLanguage")));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(map->mapLabelLanguage().isEmpty());
 
     QVERIFY(tap(QStringLiteral("mapLanguage")));
     QTRY_VERIFY(dialog->property("opened").toBool());

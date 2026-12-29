@@ -232,6 +232,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 ## Map, resources and widgets
 
 - [ ] **Complete map configuration** — Android [configure map](../OsmAnd/OsmAnd/src/net/osmand/plus/configmap/); osmlin [ConfigureMapPage](qml/map/ConfigureMapPage.qml), [MapRenderAttributes](src/map/MapRenderAttributes.cpp).
+  - [x] Display and sort map languages by localized name, including Crimean Tatar, and search by name or code.
   - [x] Finish Android-style preview and Apply/Cancel behavior for map appearance settings.
     - [x] Preview map mode and apply or cancel the selection.
     - [x] Preview map style, magnification and text scale and apply or cancel the selection.

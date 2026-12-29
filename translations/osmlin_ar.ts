@@ -110,6 +110,102 @@
 <message><source>Settings</source><translation>إعدادات</translation></message>
 </context>
 
+<context><name>MapLabelPreferences</name>
+<message><source>Local names</source><translation>الأسماء المحلية</translation></message>
+<message><source>English</source><translation>الإنجليزية</translation></message>
+<message><source>Afrikaans</source><translation>الأفريكانية</translation></message>
+<message><source>Albanian (Tosk)</source><translation>الألبانية (توسك)</translation></message>
+<message><source>Arabic</source><translation>العربية</translation></message>
+<message><source>Azerbaijani</source><translation>الأذربيجانية</translation></message>
+<message><source>Belarusian</source><translation>البيلاروسية</translation></message>
+<message><source>Berber</source><translation>البربرية</translation></message>
+<message><source>Bulgarian</source><translation>البلغارية</translation></message>
+<message><source>Bangla</source><translation>البنغالية</translation></message>
+<message><source>Bishnupriya</source><translation>بيشنوبريا</translation></message>
+<message><source>Breton</source><translation>البريتونية</translation></message>
+<message><source>Bosnian</source><translation>البوسنية</translation></message>
+<message><source>Catalan</source><translation>الكتالانية</translation></message>
+<message><source>Cebuano</source><translation>السيبوانية</translation></message>
+<message><source>Central Kurdish</source><translation>الكردية الوسطى</translation></message>
+<message><source>Crimean Tatar</source><translation>التتارية القرمية</translation></message>
+<message><source>Czech</source><translation>التشيكية</translation></message>
+<message><source>Welsh</source><translation>الويلزية</translation></message>
+<message><source>Danish</source><translation>الدانماركية</translation></message>
+<message><source>German</source><translation>الألمانية</translation></message>
+<message><source>Greek</source><translation>اليونانية</translation></message>
+<message><source>Esperanto</source><translation>إسبرانتو</translation></message>
+<message><source>Spanish</source><translation>الإسبانية</translation></message>
+<message><source>Estonian</source><translation>الإستونية</translation></message>
+<message><source>Basque</source><translation>الباسكية</translation></message>
+<message><source>Persian</source><translation>الفارسية</translation></message>
+<message><source>Finnish</source><translation>الفنلندية</translation></message>
+<message><source>French</source><translation>الفرنسية</translation></message>
+<message><source>Western Frisian</source><translation>فريسك</translation></message>
+<message><source>Irish</source><translation>الأيرلندية</translation></message>
+<message><source>Galician</source><translation>الغاليسية</translation></message>
+<message><source>Hebrew</source><translation>العبرية</translation></message>
+<message><source>Hindi</source><translation>الهندية</translation></message>
+<message><source>Upper Sorbian</source><translation>الصوربية (العليا)</translation></message>
+<message><source>Croatian</source><translation>الكرواتية</translation></message>
+<message><source>Haitian Creole</source><translation>الهايتية</translation></message>
+<message><source>Hungarian</source><translation>المجرية</translation></message>
+<message><source>Armenian</source><translation>الأرمينية</translation></message>
+<message><source>Indonesian</source><translation>الإندونيسية</translation></message>
+<message><source>Icelandic</source><translation>الأيسلندية</translation></message>
+<message><source>Italian</source><translation>الإيطالية</translation></message>
+<message><source>Japanese</source><translation>اليابانية</translation></message>
+<message><source>Georgian</source><translation>الجورجية</translation></message>
+<message><source>Kabyle</source><translation>القبائلية</translation></message>
+<message><source>Kazakh</source><translation>الكازاخستانية</translation></message>
+<message><source>Kannada</source><translation>الكنادية</translation></message>
+<message><source>Korean</source><translation>الكورية</translation></message>
+<message><source>Kurdish</source><translation>الكردية</translation></message>
+<message><source>Latin</source><translation>اللاتينية</translation></message>
+<message><source>Luxembourgish</source><translation>اللوكسمبرجية</translation></message>
+<message><source>Lao</source><translation>لغة لاو</translation></message>
+<message><source>Lithuanian</source><translation>الليتوانية</translation></message>
+<message><source>Latvian</source><translation>اللاتفية</translation></message>
+<message><source>Māori</source><translation>ماوري</translation></message>
+<message><source>Macedonian</source><translation>المقدونية</translation></message>
+<message><source>Malayalam</source><translation>المالايلامية</translation></message>
+<message><source>Marathi</source><translation>الماراثية</translation></message>
+<message><source>Malay</source><translation>الماليزية</translation></message>
+<message><source>Low German</source><translation>الألمانية الدنيا</translation></message>
+<message><source>Newar / Nepal Bhasa</source><translation>نيوار / نيبال بهاسا</translation></message>
+<message><source>Dutch</source><translation>الهولندية</translation></message>
+<message><source>Norwegian Nynorsk</source><translation>نينورسك النرويجية</translation></message>
+<message><source>Norwegian Bokmål</source><translation>بوكمول النرويجية</translation></message>
+<message><source>Navajo</source><translation>نافاجو</translation></message>
+<message><source>Occitan</source><translation>الأوكسيتانية</translation></message>
+<message><source>Ossetic</source><translation>الأوسيتية</translation></message>
+<message><source>Polish</source><translation>البولندية</translation></message>
+<message><source>Piedmontese</source><translation>البيدمونتية</translation></message>
+<message><source>Portuguese</source><translation>البرتغالية</translation></message>
+<message><source>Romanian</source><translation>الرومانية</translation></message>
+<message><source>Russian</source><translation>الروسية</translation></message>
+<message><source>Santali</source><translation>السنتالية</translation></message>
+<message><source>Sardinian</source><translation>السردينية</translation></message>
+<message><source>Serbo-Croatian</source><translation>صربيو-كرواتي</translation></message>
+<message><source>Slovak</source><translation>سلوفاكي</translation></message>
+<message><source>Slovenian</source><translation>سلوفيني</translation></message>
+<message><source>Albanian</source><translation>ألباني</translation></message>
+<message><source>Serbian (Cyrillic)</source><translation>صربي (سيريلي)</translation></message>
+<message><source>Serbian (Latin)</source><translation>صربي (لاتيني)</translation></message>
+<message><source>Swedish</source><translation>سويدي</translation></message>
+<message><source>Swahili</source><translation>سواحيلي</translation></message>
+<message><source>Tamil</source><translation>تاميلي</translation></message>
+<message><source>Telugu</source><translation>التيلوغية</translation></message>
+<message><source>Thai</source><translation>التايلندية</translation></message>
+<message><source>Tagalog</source><translation>التاغالوغية</translation></message>
+<message><source>Turkish</source><translation>التركية</translation></message>
+<message><source>Ukrainian</source><translation>الأوكرانية</translation></message>
+<message><source>Vietnamese</source><translation>الفيتنامية</translation></message>
+<message><source>Volapük</source><translation>فولابوك</translation></message>
+<message><source>Chinese</source><translation>الصينية</translation></message>
+<message><source>Simplified Chinese</source><translation>الصينية المبسطة</translation></message>
+<message><source>Traditional Chinese</source><translation>الصينية التقليدية</translation></message>
+</context>
+
 <context><name>MapRenderAttributesDialog</name>
 <message><source>Depth contours</source><translation>خطوط العمق</translation></message>
 </context>

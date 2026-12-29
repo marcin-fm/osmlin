@@ -110,6 +110,102 @@
 <message><source>Settings</source><translation>Paramètres</translation></message>
 </context>
 
+<context><name>MapLabelPreferences</name>
+<message><source>Local names</source><translation>Noms locaux</translation></message>
+<message><source>English</source><translation>Anglais</translation></message>
+<message><source>Afrikaans</source><translation>Afrikaans</translation></message>
+<message><source>Albanian (Tosk)</source><translation>Tosque</translation></message>
+<message><source>Arabic</source><translation>Arabe</translation></message>
+<message><source>Azerbaijani</source><translation>Azéri</translation></message>
+<message><source>Belarusian</source><translation>Biélorusse</translation></message>
+<message><source>Berber</source><translation>Berbère</translation></message>
+<message><source>Bulgarian</source><translation>Bulgare</translation></message>
+<message><source>Bangla</source><translation>Bengali</translation></message>
+<message><source>Bishnupriya</source><translation>Bishnupriya</translation></message>
+<message><source>Breton</source><translation>Breton</translation></message>
+<message><source>Bosnian</source><translation>Bosnien</translation></message>
+<message><source>Catalan</source><translation>Catalan</translation></message>
+<message><source>Cebuano</source><translation>Cébouano</translation></message>
+<message><source>Central Kurdish</source><translation>Sorani</translation></message>
+<message><source>Crimean Tatar</source><translation>Tatar de Crimée</translation></message>
+<message><source>Czech</source><translation>Tchèque</translation></message>
+<message><source>Welsh</source><translation>Gallois</translation></message>
+<message><source>Danish</source><translation>Danois</translation></message>
+<message><source>German</source><translation>Allemand</translation></message>
+<message><source>Greek</source><translation>Grec</translation></message>
+<message><source>Esperanto</source><translation>Esperanto</translation></message>
+<message><source>Spanish</source><translation>Espagnol</translation></message>
+<message><source>Estonian</source><translation>Estonien</translation></message>
+<message><source>Basque</source><translation>Basque</translation></message>
+<message><source>Persian</source><translation>Persan</translation></message>
+<message><source>Finnish</source><translation>Finnois</translation></message>
+<message><source>French</source><translation>Français</translation></message>
+<message><source>Western Frisian</source><translation>Frison occidental</translation></message>
+<message><source>Irish</source><translation>Irlandais</translation></message>
+<message><source>Galician</source><translation>Galicien</translation></message>
+<message><source>Hebrew</source><translation>Hébreu</translation></message>
+<message><source>Hindi</source><translation>Hindi</translation></message>
+<message><source>Upper Sorbian</source><translation>Sorabe (haut)</translation></message>
+<message><source>Croatian</source><translation>Croate</translation></message>
+<message><source>Haitian Creole</source><translation>Haïtien</translation></message>
+<message><source>Hungarian</source><translation>Hongrois</translation></message>
+<message><source>Armenian</source><translation>Arménien</translation></message>
+<message><source>Indonesian</source><translation>Indonésien</translation></message>
+<message><source>Icelandic</source><translation>Islandais</translation></message>
+<message><source>Italian</source><translation>Italien</translation></message>
+<message><source>Japanese</source><translation>Japonais</translation></message>
+<message><source>Georgian</source><translation>Géorgien</translation></message>
+<message><source>Kabyle</source><translation>Kabyle</translation></message>
+<message><source>Kazakh</source><translation>Kazakh</translation></message>
+<message><source>Kannada</source><translation>Kannada</translation></message>
+<message><source>Korean</source><translation>Coréen</translation></message>
+<message><source>Kurdish</source><translation>Kurde</translation></message>
+<message><source>Latin</source><translation>Latin</translation></message>
+<message><source>Luxembourgish</source><translation>Luxembourgeois</translation></message>
+<message><source>Lao</source><translation>Laotien</translation></message>
+<message><source>Lithuanian</source><translation>Lituanien</translation></message>
+<message><source>Latvian</source><translation>Letton</translation></message>
+<message><source>Māori</source><translation>Māori</translation></message>
+<message><source>Macedonian</source><translation>Macédonien</translation></message>
+<message><source>Malayalam</source><translation>Malayâlam</translation></message>
+<message><source>Marathi</source><translation>Marathe</translation></message>
+<message><source>Malay</source><translation>Malaisien</translation></message>
+<message><source>Low German</source><translation>Bas allemand</translation></message>
+<message><source>Newar / Nepal Bhasa</source><translation>Néwari / Népal Bhasa</translation></message>
+<message><source>Dutch</source><translation>Néerlandais</translation></message>
+<message><source>Norwegian Nynorsk</source><translation>Norvégien Nynorsk</translation></message>
+<message><source>Norwegian Bokmål</source><translation>Norvégien bokmål</translation></message>
+<message><source>Navajo</source><translation>Navajo</translation></message>
+<message><source>Occitan</source><translation>Occitan</translation></message>
+<message><source>Ossetic</source><translation>Ossète</translation></message>
+<message><source>Polish</source><translation>Polonais</translation></message>
+<message><source>Piedmontese</source><translation>Piémontais</translation></message>
+<message><source>Portuguese</source><translation>Portugais</translation></message>
+<message><source>Romanian</source><translation>Roumain</translation></message>
+<message><source>Russian</source><translation>Russe</translation></message>
+<message><source>Santali</source><translation>Santali</translation></message>
+<message><source>Sardinian</source><translation>Sarde</translation></message>
+<message><source>Serbo-Croatian</source><translation>Serbo-croate</translation></message>
+<message><source>Slovak</source><translation>Slovaque</translation></message>
+<message><source>Slovenian</source><translation>Slovène</translation></message>
+<message><source>Albanian</source><translation>Albanais</translation></message>
+<message><source>Serbian (Cyrillic)</source><translation>Serbe (cyrillique)</translation></message>
+<message><source>Serbian (Latin)</source><translation>Serbe (latin)</translation></message>
+<message><source>Swedish</source><translation>Suédois</translation></message>
+<message><source>Swahili</source><translation>Swahili</translation></message>
+<message><source>Tamil</source><translation>Tamoul</translation></message>
+<message><source>Telugu</source><translation>Télougou</translation></message>
+<message><source>Thai</source><translation>Thaïlandais</translation></message>
+<message><source>Tagalog</source><translation>Tagalog</translation></message>
+<message><source>Turkish</source><translation>Turc</translation></message>
+<message><source>Ukrainian</source><translation>Ukrainien</translation></message>
+<message><source>Vietnamese</source><translation>Vietnamien</translation></message>
+<message><source>Volapük</source><translation>Volapük</translation></message>
+<message><source>Chinese</source><translation>Chinois</translation></message>
+<message><source>Simplified Chinese</source><translation>Chinois simplifié</translation></message>
+<message><source>Traditional Chinese</source><translation>Chinois traditionnel</translation></message>
+</context>
+
 <context><name>MapRenderAttributesDialog</name>
 <message><source>Depth contours</source><translation>Courbes de profondeur</translation></message>
 </context>
