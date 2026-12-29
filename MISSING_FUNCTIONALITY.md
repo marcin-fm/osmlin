@@ -838,6 +838,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Verify the actual compositor inhibition lifecycle on a Phosh device.
   - [ ] Complete interface localization and large-text support — [translation catalogs](translations/README.md).
     - [x] Localize offline-map batch results and deletion confirmation with plural forms.
+    - [x] Use localized point counts in the Plan a route summary.
     - [x] Localize primary map and common menu actions in French, German and Arabic.
     - [x] Localize place-sharing actions in French, German and Arabic.
     - [x] Localize street imagery filters and calendar controls in French, German and Arabic.

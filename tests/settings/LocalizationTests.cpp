@@ -96,6 +96,28 @@ static bool checkRoutePanelMessages()
     return true;
 }
 
+static bool checkMeasurementSummary(const QLocale &locale)
+{
+    const auto one = QCoreApplication::translate("MeasureRoutePanel", "%1 · 1 point");
+    const auto plural = [](int count) {
+        return QCoreApplication::translate("MeasureRoutePanel", "%1 · %Ln points", nullptr, count);
+    };
+    switch (locale.language()) {
+    case QLocale::French:
+        return one == QStringLiteral("%1 · 1 point") && plural(0) == QStringLiteral("%1 · 0 point")
+            && plural(2) == QStringLiteral("%1 · 2 points");
+    case QLocale::German:
+        return one == QStringLiteral("%1 · 1 Punkt") && plural(0) == QStringLiteral("%1 · 0 Punkte")
+            && plural(2) == QStringLiteral("%1 · 2 Punkte");
+    case QLocale::Arabic:
+        return one == QStringLiteral("%1 · نقطة واحدة") && plural(0) == QStringLiteral("%1 · ٠ نقطة")
+            && plural(2) == QStringLiteral("%1 · نقطتان") && plural(3) == QStringLiteral("%1 · ٣ نقاط")
+            && plural(11) == QStringLiteral("%1 · ١١ نقطة") && plural(100) == QStringLiteral("%1 · ١٠٠ نقطة");
+    default:
+        return false;
+    }
+}
+
 static bool checkMarkerMessages(const QLocale &locale, const QObject *object)
 {
     const char *sources[] = {"Restore marker %1", "Mark %1 as passed", "Actions for marker %1"};
@@ -164,6 +186,10 @@ int main(int argc, char **argv)
     if (!translator.load(locale, QStringLiteral("osmlin"), QStringLiteral("_"), QString::fromLocal8Bit(argv[2])))
         return 3;
     app.installTranslator(&translator);
+    if (!checkMeasurementSummary(locale)) {
+        std::fprintf(stderr, "Incorrect MeasureRoutePanel point count for %s\n", argv[1]);
+        return 1;
+    }
     const QString food = historyPoiCategoryTitle(QStringLiteral("sustenance"));
     const QString store = historyPoiCategoryTitle(QStringLiteral("shop"));
     const bool categoryTranslated = locale.language() == QLocale::French

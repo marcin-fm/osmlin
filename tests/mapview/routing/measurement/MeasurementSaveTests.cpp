@@ -86,6 +86,9 @@ void MapViewTest::rendersMeasurementGeometryUpdates()
     QQuickItem *panel = nullptr;
     QTRY_VERIFY((panel = sceneItem(window->contentItem(), QStringLiteral("measureRoutePanel")))
                 && panel->isVisible());
+    auto *summary = sceneItem(panel, QStringLiteral("measurementDistance"));
+    QVERIFY(summary && summary->isVisible());
+    QTRY_COMPARE(summary->property("text").toString(), QStringLiteral("0 m · 0 points"));
 
     const QPointF oldMidpoint(190, 220);
     const QPointF newMidpoint(190, 280);
@@ -102,8 +105,10 @@ void MapViewTest::rendersMeasurementGeometryUpdates()
     };
     tap({100, 220});
     QTRY_COMPARE(measurement->points().size(), 1);
+    QTRY_COMPARE(summary->property("text").toString(), QStringLiteral("0 m · 1 point"));
     tap({280, 220});
     QTRY_COMPARE(measurement->points().size(), 2);
+    QTRY_VERIFY(summary->property("text").toString().endsWith(QStringLiteral(" · 2 points")));
     QTRY_VERIFY_WITH_TIMEOUT(countOrange(window, map, window->grabWindow(), oldMidpoint) >= 10, 15000);
 
     // Move the existing endpoint through the real renderer's screen projection.
@@ -123,6 +128,7 @@ void MapViewTest::rendersMeasurementGeometryUpdates()
 
     QVERIFY(measurement->clear());
     QCOMPARE(measurement->points().size(), 0);
+    QTRY_COMPARE(summary->property("text").toString(), QStringLiteral("0 m · 0 points"));
     QTRY_VERIFY_WITH_TIMEOUT(([&] {
         const auto frame = window->grabWindow();
         return !frame.isNull() && countOrange(window, map, frame, oldMidpoint) < 10

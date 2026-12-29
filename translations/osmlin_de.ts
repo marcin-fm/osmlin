@@ -156,6 +156,10 @@
 <message><source>A Mapillary access token is required. Set OSMLIN_MAPILLARY_ACCESS_TOKEN before starting osmlin.</source><translation>Mapillary benötigt ein Zugriffstoken. Setzen Sie OSMLIN_MAPILLARY_ACCESS_TOKEN vor dem Start von osmlin.</translation></message>
 <message><source>Enter valid dates with the start on or before the end.</source><translation>Gültige Daten eingeben. Das Startdatum darf nicht nach dem Enddatum liegen.</translation></message>
 </context>
+<context><name>MeasureRoutePanel</name>
+<message><source>%1 · 1 point</source><translation>%1 · 1 Punkt</translation></message>
+<message numerus="yes"><source>%1 · %Ln points</source><translation><numerusform>%1 · %Ln Punkt</numerusform><numerusform>%1 · %Ln Punkte</numerusform></translation></message>
+</context>
 <context><name>RoutePanel</name>
 <message><source>Resume saved navigation?</source><translation>Gespeicherte Navigation fortsetzen?</translation></message>
 <message><source>You have arrived.</source><translation>Sie sind angekommen.</translation></message>

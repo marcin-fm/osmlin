@@ -71,9 +71,12 @@ QQC.Pane {
         QQC.Label {
             objectName: "measurementDistance"
             Layout.fillWidth: true
-            text: qsTr("%1 · %n point(s)", "", panel.editor.points.length)
-                .arg(UnitFormatter.distance(panel.editor.distanceMeters,
+            text: {
+                const count = panel.editor.points.length
+                const summary = count === 1 ? qsTr("%1 · 1 point") : qsTr("%1 · %Ln points", "", count)
+                return summary.arg(UnitFormatter.distance(panel.editor.distanceMeters,
                     panel.profiles?.distanceUnit ?? UnitFormatter.KilometersMeters))
+            }
         }
 
         QQC.Label {
