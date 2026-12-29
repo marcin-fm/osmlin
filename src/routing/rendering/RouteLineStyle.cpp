@@ -18,17 +18,22 @@ void setInputs(OsmAnd::MapStyleEvaluator &evaluator, bool night, int zoom)
 
 }
 
-quint32 RouteLineStyle::routeColor(const std::shared_ptr<const OsmAnd::IMapStyle> &style, bool night, int zoom)
+QPair<quint32, float> RouteLineStyle::ordinary(const std::shared_ptr<const OsmAnd::IMapStyle> &style, bool night,
+                                              int zoom, float scale)
 {
     const auto definitions = OsmAnd::MapStyleBuiltinValueDefinitions::get();
-    OsmAnd::MapStyleEvaluator evaluator(style, 1);
+    OsmAnd::MapStyleEvaluator evaluator(style, scale);
     setInputs(evaluator, night, zoom);
     quint32 color = 0xff2678e5;
+    float width = 12 * scale;
     OsmAnd::MapStyleEvaluationResult result(style->getValueDefinitionsCount());
     const auto attribute = style->getAttribute(QStringLiteral("route"));
-    if (attribute && evaluator.evaluate(attribute, &result))
+    if (attribute && evaluator.evaluate(attribute, &result)) {
         result.getIntegerValue(definitions->id_OUTPUT_COLOR, color);
-    return color;
+        result.getFloatValue(definitions->id_OUTPUT_STROKE_WIDTH, width);
+    }
+    // Styles can mix density-scaled points and fixed pixels. addLine expects logical units.
+    return {color, width / scale};
 }
 
 QPair<quint32, float> RouteLineStyle::transit(const std::shared_ptr<const OsmAnd::IMapStyle> &style, bool night,

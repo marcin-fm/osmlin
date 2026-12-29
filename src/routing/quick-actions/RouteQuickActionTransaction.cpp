@@ -81,6 +81,8 @@ bool RouteQuickActionTransaction::applyPoint(const QPointF &point, int action)
                     return true;
             } else {
                 p.setState(RoutePlanner::PickDestination);
+                if (current())
+                    emit p.nextTargetChanged();
             }
         }
         return true;

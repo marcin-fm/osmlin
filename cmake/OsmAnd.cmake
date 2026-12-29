@@ -1,5 +1,8 @@
 set(OSMAND_ROOT "${CMAKE_BINARY_DIR}/native")
 set(OSMAND_UPSTREAM "${PROJECT_SOURCE_DIR}/.." CACHE PATH "Directory containing the OsmAnd checkouts")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${PROJECT_SOURCE_DIR}/scripts/prepare-native.sh"
+    "${PROJECT_SOURCE_DIR}/patches/native/core-marker-upload.patch")
 execute_process(
     COMMAND bash "${PROJECT_SOURCE_DIR}/scripts/prepare-native.sh" "${OSMAND_ROOT}" "${OSMAND_UPSTREAM}"
     COMMAND_ERROR_IS_FATAL ANY

@@ -8,9 +8,78 @@
 #include <OsmAndCore/Map/MapStylesCollection.h>
 #include <OsmAndCore/Map/VectorLinesCollection.h>
 #include <utility>
+#include <atomic>
 
 using namespace MapRenderPrimitives;
 using namespace MarkerArtwork;
+
+namespace {
+class RouteFlags final : public OsmAnd::MapMarkersCollection
+{
+public:
+    bool obtainData(const OsmAnd::IMapDataProvider::Request &request,
+                    std::shared_ptr<OsmAnd::IMapDataProvider::Data> &data,
+                    std::shared_ptr<OsmAnd::Metric> *metric) override
+    {
+        if (!MapMarkersCollection::obtainData(request, data, metric))
+            return false;
+        if (data) {
+            const auto keyed = std::static_pointer_cast<OsmAnd::IMapKeyedSymbolsProvider::Data>(data);
+            if (const auto group = std::static_pointer_cast<OsmAnd::MapMarker::SymbolsGroup>(keyed->symbolsGroup))
+                group->uploadPending = uploaded;
+        }
+        return true;
+    }
+
+    const std::shared_ptr<std::atomic_bool> uploaded = std::make_shared<std::atomic_bool>(false);
+};
+}
+
+void RouteRenderer::synchronizeEndpoints(const QGeoCoordinate &start, const QGeoCoordinate &destination)
+{
+    if (m_start == start && m_destination == destination)
+        return;
+    m_start = start;
+    m_destination = destination;
+    m_flagsPending = true;
+}
+
+void RouteRenderer::updateEndpoints(OsmAnd::IMapRenderer &renderer, qreal scale)
+{
+    if (!std::exchange(m_flagsPending, false)) {
+        if (m_flags && std::static_pointer_cast<RouteFlags>(m_flags)->uploaded->exchange(false)
+            && ++m_flagUploadFrames < 8) {
+            renderer.forcedFrameInvalidate();
+        } else if (std::exchange(m_flagUploadFrames, 0)) {
+            renderer.setUpdateSymbols(true);
+        }
+        return;
+    }
+    m_flagUploadFrames = 0;
+    removeSymbolsProvider(renderer, m_flags);
+    if (!m_start.isValid() && !m_destination.isValid())
+        return;
+    m_flags = std::make_shared<RouteFlags>();
+    const auto addFlag = [&](const QGeoCoordinate &point, int id, const QString &path) {
+        if (!point.isValid())
+            return;
+        const QImage flag(path);
+        // The red foot of each xxhdpi flag is 6 dp right and 3 dp up from the lower left.
+        OsmAnd::MapMarkerBuilder()
+            .setMarkerId(id)
+            .setPosition(OsmAnd::Utilities::convertLatLonTo31({point.latitude(), point.longitude()}))
+            .setBaseOrder(-103000 - id)
+            .setPinIcon(symbolImage(flag.scaled(flag.size() * (scale / 3), Qt::IgnoreAspectRatio,
+                                                Qt::SmoothTransformation)))
+            .setPinIconVerticalAlignment(OsmAnd::MapMarker::Top)
+            .setPinIconHorisontalAlignment(OsmAnd::MapMarker::Right)
+            .setPinIconOffset({-qRound(6 * scale), qRound(3 * scale)})
+            .buildAndAddToCollection(m_flags);
+    };
+    addFlag(m_start, 0, QStringLiteral(":/qt/qml/Osmlin/map_start_point.png"));
+    addFlag(m_destination, 1, QStringLiteral(":/qt/qml/Osmlin/map_target_point.png"));
+    renderer.addSymbolsProvider(m_flags, true);
+}
 
 void RouteRenderer::synchronize(quint64 revision, const QList<QPointF> &route,
                                 const QList<RouteProvider::TransitLeg> &legs)
@@ -23,12 +92,18 @@ void RouteRenderer::synchronize(quint64 revision, const QList<QPointF> &route,
 
 void RouteRenderer::invalidate()
 {
+    m_flagsPending |= m_start.isValid() || m_destination.isValid();
     m_pending |= !m_route.isEmpty() || !m_legs.isEmpty();
 }
 
 void RouteRenderer::update(OsmAnd::IMapRenderer &renderer, int zoom, qreal scale,
                            const std::shared_ptr<const OsmAnd::ResolvedMapStyle> &style, bool night)
 {
+    if (m_scale != scale) {
+        m_scale = scale;
+        invalidate();
+    }
+    updateEndpoints(renderer, scale);
     if (!std::exchange(m_pending, false) && (zoom == m_zoom || (m_route.isEmpty() && m_legs.isEmpty())))
         return;
     m_zoom = zoom;
@@ -39,8 +114,8 @@ void RouteRenderer::update(OsmAnd::IMapRenderer &renderer, int zoom, qreal scale
 
     m_lines = std::make_shared<OsmAnd::VectorLinesCollection>();
     if (m_route.size() >= 2) {
-        const auto color = RouteLineStyle::routeColor(style, night, zoom);
-        addLine(scale, m_lines, m_route, color, 0, 6, -100000);
+        const auto [color, width] = RouteLineStyle::ordinary(style, night, zoom, scale);
+        addLine(scale, m_lines, m_route, color, 0, width, -100000);
     }
     if (!m_legs.isEmpty())
         m_stops = std::make_shared<OsmAnd::MapMarkersCollection>();

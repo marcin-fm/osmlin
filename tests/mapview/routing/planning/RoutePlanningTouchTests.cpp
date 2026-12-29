@@ -30,6 +30,7 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <atomic>
 #include <utility>
 
 using namespace MapViewTestSupport;
@@ -49,6 +50,11 @@ void MapViewTest::clearsOrdinaryRoutePixels()
     QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
+    const auto renderedFrames = std::make_shared<std::atomic_uint>(0);
+    map->m_renderObserver = [renderedFrames](const auto *renderer, qreal) {
+        if (renderer)
+            renderedFrames->fetch_add(1, std::memory_order_relaxed);
+    };
     const QPointF center(24.164603, 56.924599);
     const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
     map->restoreMaps({fixture}, center, 16);
@@ -61,7 +67,13 @@ void MapViewTest::clearsOrdinaryRoutePixels()
 
     auto *planner = map->routePlanner();
     planner->setProfile(RouteProvider::aircraftProfile);
-    QVERIFY(planner->beginThrough({QPointF(24.159547, 56.92607), QPointF(24.169659, 56.923128)}));
+    const auto startFlag = qRgb(0x7c, 0xb3, 0x42);
+    const auto destinationPost = qRgb(0x4d, 0x65, 0xf8);
+    planner->beginFrom(center + QPointF(-0.0012, 0.0007));
+    QCOMPARE(planner->state(), RoutePlanner::PickDestination);
+    QTRY_VERIFY_WITH_TIMEOUT(showsTrack(mapImage(window), startFlag), 15000);
+    QVERIFY(!showsTrack(mapImage(window), destinationPost));
+    planner->choosePoint(center + QPointF(0.0012, -0.0007));
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     QVERIFY(planner->points().size() >= 2);
     auto *panel = sceneItem(window->contentItem(), QStringLiteral("routePanel"));
@@ -96,16 +108,55 @@ void MapViewTest::clearsOrdinaryRoutePixels()
     QImage before;
     QTRY_VERIFY_WITH_TIMEOUT(([&] {
         before = mapImage(window);
-        return cameraStable() && hasMapDetail(before) && showsTrack(before, color);
+        return cameraStable() && hasMapDetail(before) && showsTrack(before, color)
+            && showsTrack(before, startFlag) && showsTrack(before, destinationPost);
     })(), 15000);
 
+    // Replacing a collection with the same number of flags must refresh their
+    // positions, without relying on a camera change to update accepted symbols.
+    const auto left = [](const QImage &image) { return image.copy(0, 0, image.width() / 2, image.height()); };
+    const auto right = [](const QImage &image) {
+        return image.copy(image.width() / 2, 0, image.width() - image.width() / 2, image.height());
+    };
+    QVERIFY(showsTrack(left(before), startFlag));
+    QVERIFY(showsTrack(right(before), destinationPost));
+    planner->reverse();
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(([&] {
+        const auto image = mapImage(window);
+        return cameraStable() && showsTrack(right(image), startFlag)
+            && showsTrack(left(image), destinationPost)
+            && !showsTrack(left(image), startFlag) && !showsTrack(right(image), destinationPost);
+    })(), 15000);
+
+    // The upload-triggered refresh must settle rather than redraw indefinitely.
+    QTest::qWait(2000);
+    const auto framesBeforeIdle = renderedFrames->load(std::memory_order_relaxed);
+    QTest::qWait(1000);
+    QVERIFY(renderedFrames->load(std::memory_order_relaxed) - framesBeforeIdle <= 2);
+
+    map->setVisible(false);
+    QTest::qWait(500);
+    const auto framesWhileHidden = renderedFrames->load(std::memory_order_relaxed);
+    QTest::qWait(1000);
+    QCOMPARE(renderedFrames->load(std::memory_order_relaxed), framesWhileHidden);
+    map->setVisible(true);
+    QTRY_VERIFY_WITH_TIMEOUT(([&] {
+        const auto image = mapImage(window);
+        return cameraStable() && showsTrack(right(image), startFlag)
+            && showsTrack(left(image), destinationPost);
+    })(), 15000);
+
+    // Replace and clear without waiting for the new collection to upload.
+    planner->reverse();
     planner->clear();
     QCOMPARE(planner->state(), RoutePlanner::Idle);
     QVERIFY(planner->points().isEmpty());
     int clearCaptures = 0;
     QTRY_VERIFY_WITH_TIMEOUT(([&] {
         const auto image = mapImage(window);
-        if (!cameraStable() || !hasMapDetail(image) || hasRouteColor(image))
+        if (!cameraStable() || !hasMapDetail(image) || hasRouteColor(image)
+            || showsTrack(image, startFlag) || showsTrack(image, destinationPost))
             clearCaptures = 0;
         else
             ++clearCaptures;
@@ -114,6 +165,7 @@ void MapViewTest::clearsOrdinaryRoutePixels()
     QVERIFY(cameraStable());
     QVERIFY(viewportChanges.isEmpty());
     QVERIFY(elevationChanges.isEmpty());
+    map->m_renderObserver = {};
 }
 
 namespace {

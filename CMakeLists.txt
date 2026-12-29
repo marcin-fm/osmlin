@@ -746,6 +746,8 @@ set(osmlin_qml_resources ${help_qml_resources} qml/tracks/formatting/TrackDurati
     qml/map/menu.svg qml/map/menu-dark.svg qml/settings/units-length.svg qml/settings/units-altitude.svg qml/settings/units-speed.svg qml/settings/units-angle.svg
     qml/settings/screen-control.svg
     qml/routing/route-start-flag.svg qml/routing/route-destination-flag.svg qml/routing/route-reverse.svg
+    # OsmAnd res/drawable-xxhdpi, as used by PointNavigationLayer.
+    qml/routing/map_start_point.png qml/routing/map_target_point.png
     qml/weather/contour-temperature.svg qml/weather/contour-precipitation.svg qml/weather/contour-wind.svg
     qml/weather/contour-clouds.svg qml/weather/contour-pressure.svg
     qml/map/drawer-close-light.svg qml/map/drawer-close-dark.svg

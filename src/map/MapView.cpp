@@ -149,6 +149,7 @@ MapView::MapView(QQuickItem *parent)
         if (m_location)
             m_location->clearLostFix();
     });
+    connect(&m_routePlanner, &RoutePlanner::nextTargetChanged, this, [this] { update(); });
     connect(&m_routePlanner, &RoutePlanner::routeChanged, this, [this] {
         stopTunnelEstimate();
         if (m_transitLineIsLeg)

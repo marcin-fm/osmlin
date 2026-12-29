@@ -30,8 +30,8 @@ void RouteLineStyleTest::initTestCase()
         <renderingConstant name="default3DBuildingHeight" value="3.0"/>
         <renderingConstant name="default3DBuildingLevelHeight" value="3.0"/>
         <renderingAttribute name="route">
-          <case nightMode="true" color="#112233"/>
-          <case nightMode="false" minzoom="15" color="#445566"/>
+          <case nightMode="true" color="#112233" strokeWidth="9:8"/>
+          <case nightMode="false" minzoom="15" color="#445566" strokeWidth="12:8"/>
           <case nightMode="false" maxzoom="14" color="#778899"/>
         </renderingAttribute>
         <renderingAttribute name="walkingRouteLine">
@@ -70,10 +70,11 @@ void RouteLineStyleTest::initTestCase()
 
 void RouteLineStyleTest::ordinaryRoute()
 {
-    QCOMPARE(RouteLineStyle::routeColor(m_style, false, 14), quint32(0xff778899));
-    QCOMPARE(RouteLineStyle::routeColor(m_style, false, 15), quint32(0xff445566));
-    QCOMPARE(RouteLineStyle::routeColor(m_style, true, 15), quint32(0xff112233));
-    QCOMPARE(RouteLineStyle::routeColor(m_emptyStyle, false, 15), quint32(0xff2678e5));
+    QCOMPARE(RouteLineStyle::ordinary(m_style, false, 14, 1), qMakePair(0xff778899u, 12.f));
+    QCOMPARE(RouteLineStyle::ordinary(m_style, false, 15, 1), qMakePair(0xff445566u, 20.f));
+    QCOMPARE(RouteLineStyle::ordinary(m_style, false, 15, 2), qMakePair(0xff445566u, 16.f));
+    QCOMPARE(RouteLineStyle::ordinary(m_style, true, 15, 1), qMakePair(0xff112233u, 17.f));
+    QCOMPARE(RouteLineStyle::ordinary(m_emptyStyle, false, 15, 2), qMakePair(0xff2678e5u, 12.f));
 }
 
 void RouteLineStyleTest::transit_data()

@@ -64,7 +64,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 ## Navigation
 
 - [ ] Complete Android navigation route-line appearance — [RouteLineAppearanceFragment](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/RouteLineAppearanceFragment.java).
-  - [x] Draw the default navigation route using the current map style's day/night route color.
+  - [x] Draw the default navigation route using the current map style's day/night route color and stroke width.
+  - [x] Show the start and destination flags as points are selected and remove them when the route is cleared.
   - [ ] Set route-line coloring per profile, including custom day and night colors and route-attribute or gradient coloring with palette selection.
   - [ ] Set route-line width and turn-arrow visibility per profile.
   - [ ] Preview changes on the map, persist them on Apply, and restore the previous appearance on Cancel.

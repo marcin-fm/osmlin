@@ -667,7 +667,8 @@ QGeoCoordinate RoutePlanner::bearingTarget() const
 
 QGeoCoordinate RoutePlanner::routeStart() const
 {
-    if (!m_planning.targets.destinationSet() || m_state == Idle || m_state == PickStart || followingTrack())
+    if (m_state == Idle || m_state == PickStart || followingTrack()
+        || (m_state != PickDestination && !m_planning.targets.destinationSet()))
         return {};
     return geoCoordinate(m_planning.targets.start());
 }
@@ -814,8 +815,11 @@ void RoutePlanner::choosePoint(const QPointF &point)
         m_planning.targets.chooseStart(point);
         if (m_planning.targets.destinationSet())
             calculate();
-        else
+        else {
             setState(PickDestination);
+            if (current())
+                emit nextTargetChanged();
+        }
     } else if (m_state == PickDestination) {
         ++m_destinationChoicePublication;
         m_planning.targets.chooseEnd(point);

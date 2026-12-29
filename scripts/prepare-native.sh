@@ -62,6 +62,7 @@ prepare OsmAnd-core 8559d61432357d9c303dc7e28313fe5598008748 core \
     "$patches/core-cmake-qt6.patch" \
     "$patches/core-qt6-symbol-count.patch" \
     "$patches/core-polygon-upload.patch" \
+    "$patches/core-marker-upload.patch" \
     "$patches/core-address-street-city.patch" \
     "$patches/core-address-postcodes.patch" \
     "$patches/core-gpx-hidden-group.patch" \
@@ -78,6 +79,14 @@ prepare OsmAnd-core 8559d61432357d9c303dc7e28313fe5598008748 core \
     "$patches/core-weather-request-flags.patch" \
     "$patches/core-weather-network-optout.patch" \
     "$patches/core-webclient-reply-lifetime.patch"
+# Existing native trees predate the marker upload hook. Apply it in place
+# without replacing the tree (and its downloaded dependencies).
+if ! GIT_CEILING_DIRECTORIES="$native_root" git -C "$native_root/core" apply --reverse --check "$patches/core-marker-upload.patch" 2>/dev/null; then
+    if ! GIT_CEILING_DIRECTORIES="$native_root" git -C "$native_root/core" apply "$patches/core-marker-upload.patch"; then
+        echo "Cannot apply marker upload patch to $native_root/core. Preserve local changes and resolve the conflict, or configure a fresh build directory." >&2
+        exit 1
+    fi
+fi
 prepare OsmAnd-resources 8169ef810ad19580743dd5f614d3f85db61d69ba resources \
     "$patches/resources-cmake.patch" \
     "$patches/resources-depfile.patch"

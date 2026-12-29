@@ -1,0 +1,16 @@
+--- a/include/OsmAndCore/Map/MapMarker.h
++++ b/include/OsmAndCore/Map/MapMarker.h
+@@ -6,2 +6,3 @@
+ #include <OsmAndCore/QtExtensions.h>
++#include <atomic>
+ #include <OsmAndCore/ignore_warnings_on_external_includes.h>
+@@ -67,2 +68,9 @@
+             virtual bool updatesPresent();
++            // Optional, set by the provider before publishing the group.
++            std::shared_ptr<std::atomic_bool> uploadPending;
++            void onUploadedToGPU() override
++            {
++                if (uploadPending)
++                    uploadPending->store(true);
++            }
+             virtual UpdateResult update(const MapState& mapState);

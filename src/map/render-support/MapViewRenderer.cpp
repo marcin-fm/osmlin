@@ -205,6 +205,8 @@ public:
                                        LocationRadius::Freshness::isFresh(
                                            rawFix.timestamp(), QDateTime::currentDateTimeUtc()),
                                        view->m_locationRadiusVisibility);
+        m_routeRenderer.synchronizeEndpoints(view->m_routePlanner.routeStart(),
+                                            view->m_routePlanner.accessibilityDestination());
         if (m_routeRenderer.revision() != view->m_routeRevision) {
             const auto route = view->m_routePlanner.points();
             const auto *itinerary = view->m_routePlanner.transitItinerary();
