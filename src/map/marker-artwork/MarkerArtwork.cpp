@@ -54,17 +54,17 @@ OsmAnd::SingleSkImage placePin(qreal scale, const QColor &color)
     QImage image(qRound(32 * scale), qRound(40 * scale), QImage::Format_ARGB32_Premultiplied);
     paintMarker(image, scale, [&](QPainter &painter) {
         QPainterPath outline;
-        outline.moveTo(16, 38);
+        outline.moveTo(16, PlacePinTipY);
         outline.cubicTo(12, 31, 2, 24, 2, 16);
         outline.cubicTo(2, 8, 8, 2, 16, 2);
         outline.cubicTo(24, 2, 30, 8, 30, 16);
-        outline.cubicTo(30, 24, 20, 31, 16, 38);
+        outline.cubicTo(30, 24, 20, 31, 16, PlacePinTipY);
         painter.setPen(QPen(Qt::white, 2));
         painter.setBrush(color);
         painter.drawPath(outline);
         painter.setPen(Qt::NoPen);
         painter.setBrush(Qt::white);
-        painter.drawEllipse(QPointF(16, 16), 5, 5);
+        painter.drawEllipse(QPointF(16, PlacePinHeadY), 5, 5);
     });
 
     return symbolImage(image);

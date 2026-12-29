@@ -1,6 +1,7 @@
 #pragma once
 
 #include "imagery/StreetImageryTile.h"
+#include "map/marker-artwork/MarkerArtwork.h"
 #include "tracks/Tracks.h"
 #include <OsmAndCore/Map/IMapRenderer.h>
 #include <OsmAndCore/Map/MapMarkerBuilder.h>
@@ -43,9 +44,21 @@ inline OsmAnd::LatLon pinLocation(const StreetImagery::Picture &picture)
     return {picture.coordinate.latitude(), picture.coordinate.longitude()};
 }
 
+inline double pinHitDistanceSquared(const OsmAnd::PointI &position, const OsmAnd::PointI &tap,
+                                    qreal scale, bool pointed)
+{
+    const double x = double(tap.x) - position.x;
+    const double y = double(tap.y) - position.y;
+    const double tipDistance = x * x + y * y;
+    if (!pointed)
+        return tipDistance;
+    const double headY = y + (MarkerArtwork::PlacePinTipY - MarkerArtwork::PlacePinHeadY) * scale;
+    return std::min(tipDistance, x * x + headY * headY);
+}
+
 template <typename Pin>
 const Pin *nearestPin(OsmAnd::IMapRenderer &renderer, qreal scale,
-                      const OsmAnd::PointI &point, const QList<Pin> &items)
+                      const OsmAnd::PointI &point, const QList<Pin> &items, bool pointed = false)
 {
     const Pin *closest = nullptr;
     auto nearestDistance = std::pow(18 * scale, 2);
@@ -54,8 +67,7 @@ const Pin *nearestPin(OsmAnd::IMapRenderer &renderer, qreal scale,
         if (!renderer.obtainScreenPointFromPosition(
                 OsmAnd::Utilities::convertLatLonTo31(pinLocation(note)), pixel, true))
             continue;
-        const auto delta = pixel - point;
-        const double distance = double(delta.x) * delta.x + double(delta.y) * delta.y;
+        const double distance = pinHitDistanceSquared(pixel, point, scale, pointed);
         if (distance < nearestDistance) {
             nearestDistance = distance;
             closest = &note;

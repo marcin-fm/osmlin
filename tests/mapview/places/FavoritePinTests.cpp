@@ -14,6 +14,22 @@
 
 using namespace MapViewTestSupport;
 
+void MapMarkerTest::hitTestsPointedAndCenteredPins()
+{
+    using MapRenderPrimitives::pinHitDistanceSquared;
+    const double radiusSquared = 27 * 27;
+    const OsmAnd::PointI tip{100, 100};
+    QVERIFY(pinHitDistanceSquared(tip, {100, 100}, 1.5, true) < radiusSquared);
+    QVERIFY(pinHitDistanceSquared(tip, {100, 67}, 1.5, true) < radiusSquared);
+    QVERIFY(pinHitDistanceSquared(tip, {130, 67}, 1.5, true) > radiusSquared);
+    QVERIFY(pinHitDistanceSquared(tip, {100, 35}, 1.5, true) > radiusSquared);
+    QVERIFY(pinHitDistanceSquared(tip, {100, 133}, 1.5, true) > radiusSquared);
+    QVERIFY(pinHitDistanceSquared(tip, {100, 67}, 1.5, false) > radiusSquared);
+    QVERIFY(pinHitDistanceSquared(tip, {100, 100}, 1.5, false) < radiusSquared);
+    QVERIFY(pinHitDistanceSquared(tip, {100, 67}, 1.5, true)
+            < pinHitDistanceSquared({125, 100}, {100, 67}, 1.5, true));
+}
+
 void MapMarkerTest::anchorsPointedPinAtCoordinate()
 {
     const auto collection = std::make_shared<OsmAnd::MapMarkersCollection>();

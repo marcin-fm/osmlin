@@ -67,6 +67,6 @@ void StreetImageryRenderer::update(OsmAnd::IMapRenderer &renderer, int zoom, qre
 std::optional<QString> StreetImageryRenderer::pictureAt(OsmAnd::IMapRenderer &renderer,
                                                          const OsmAnd::PointI &point, qreal scale) const
 {
-    const auto *picture = m_pins ? nearestPin(renderer, scale, point, m_features.pictures) : nullptr;
+    const auto *picture = m_pins ? nearestPin(renderer, scale, point, m_features.pictures, true) : nullptr;
     return picture ? std::optional<QString>(picture->id) : std::nullopt;
 }

@@ -42,7 +42,7 @@ void MapPickController::pickSymbol(OsmAnd::IMapRenderer &renderer, const OsmAnd:
     }
     const auto *osmNote = MapRenderPrimitives::nearestPin(renderer, scale, point, pins.notes());
     const auto *mediaNote = !osmNote && qRound(renderer.getZoom()) >= MediaNotes::MinimumZoom
-        ? MapRenderPrimitives::nearestPin(renderer, scale, point, pins.media()) : nullptr;
+        ? MapRenderPrimitives::nearestPin(renderer, scale, point, pins.media(), true) : nullptr;
     if (osmNote || mediaNote) {
         queueSelection(generation, [id = osmNote ? osmNote->id : mediaNote->id, media = mediaNote != nullptr](MapView *view) {
             if (media)

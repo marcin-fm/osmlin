@@ -7,6 +7,8 @@
 #include <QString>
 
 namespace MarkerArtwork {
+inline constexpr int PlacePinTipY = 38;
+inline constexpr int PlacePinHeadY = 16;
 OsmAnd::SingleSkImage symbolImage(const QImage &image);
 OsmAnd::SingleSkImage transitStopIcon(qreal scale, bool night, quint32 color, bool endpoint);
 OsmAnd::SingleSkImage placePin(qreal scale, const QColor &color);
