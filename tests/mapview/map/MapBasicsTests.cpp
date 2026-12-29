@@ -14,6 +14,7 @@
 #include <QQuickItem>
 #include <QScopeGuard>
 #include <QSettings>
+#include <QStyleHints>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QtTest>
@@ -116,6 +117,23 @@ void MapViewTest::rendersAndRespondsToInput()
     QTRY_VERIFY(map->zoom() > previousZoom);
     QVERIFY(map->error().isEmpty());
     saveScreenshot(window, QStringLiteral("phone-after-pinch.png"));
+
+    QSignalSpy pointSelected(map, &MapView::mapPointSelected);
+    QTest::touchEvent(window, touch).press(0, center, window);
+    QTest::qWait(50);
+    QTest::touchEvent(window, touch).release(0, center, window);
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 100);
+    QCOMPARE(pointSelected.size(), 0);
+    QTest::touchEvent(window, touch).press(0, center, window);
+    QTRY_COMPARE_WITH_TIMEOUT(pointSelected.size(), 1, QGuiApplication::styleHints()->mousePressAndHoldInterval() + 3000);
+    QTest::touchEvent(window, touch).release(0, center, window);
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    QVERIFY(panel);
+    QVERIFY(QMetaObject::invokeMethod(panel, "dismiss"));
+    QTRY_VERIFY(!panel->isVisible());
+    pointSelected.clear();
+    QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, center, 50);
+    QTRY_COMPARE(pointSelected.size(), 1);
 }
 
 static void verifyZoomControls(QQuickWindow *window, MapView *map, QPointingDevice *touch,

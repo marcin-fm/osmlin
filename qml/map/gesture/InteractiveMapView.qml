@@ -164,6 +164,7 @@ MapView {
 
     TapHandler {
         acceptedButtons: Qt.RightButton
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
         enabled: !map.measuring && map.mapAvailable
                  && map.routePlanner.state !== RoutePlanner.PickStart
                  && map.routePlanner.state !== RoutePlanner.PickDestination
