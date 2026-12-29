@@ -7,6 +7,7 @@ QQC.TabButton {
 
     property int labelPadding: 32
     property int minimumLabelWidth: 0
+    property bool fitLabel: false
 
     width: implicitWidth
     implicitWidth: Math.max(minimumLabelWidth, label.implicitWidth + labelPadding)
@@ -18,6 +19,8 @@ QQC.TabButton {
         font.capitalization: Font.AllUppercase
         font.pixelSize: 13
         font.weight: Font.DemiBold
+        fontSizeMode: tab.fitLabel ? Text.HorizontalFit : Text.FixedSize
+        minimumPixelSize: 10
         color: tab.checked ? Kirigami.Theme.textColor : Qt.alpha(Kirigami.Theme.textColor, 0.65)
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter

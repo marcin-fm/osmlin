@@ -106,6 +106,30 @@ void OfflineMapsTest::opensDrawerUpdateCountWithTouch()
     QVERIFY(CheckedTouch::tapControl(window, touch, row));
     waitForLayers(window);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapType")));
+
+    window->setMinimumWidth(240);
+    window->resize(240, 720);
+    QTRY_COMPARE(window->width(), 240);
+    auto *all = sceneItem(window->contentItem(), QStringLiteral("mapDownloadsTab"));
+    auto *local = sceneItem(window->contentItem(), QStringLiteral("localMapsTab"));
+    auto *updates = sceneItem(window->contentItem(), QStringLiteral("mapUpdatesTab"));
+    QVERIFY(updates);
+    QTRY_COMPARE(updates->property("text").toString(), QStringLiteral("Updates (1)"));
+    for (auto *tab : {all, local, updates}) {
+        QVERIFY(tab && tab->isVisible());
+        QTRY_VERIFY(window->contentItem()->boundingRect().contains(tab->mapRectToScene(tab->boundingRect())));
+        auto *label = tab->property("contentItem").value<QQuickItem *>();
+        QVERIFY(label && label->isVisible());
+        QTRY_VERIFY(label->property("contentWidth").toReal() > 0
+                    && label->property("contentWidth").toReal() <= label->width() + 1
+                    && !label->property("truncated").toBool());
+    }
+    QVERIFY(CheckedTouch::tapControl(window, touch, local));
+    QTRY_COMPARE(downloads.view(), MapDownloads::LocalMaps);
+    QVERIFY(CheckedTouch::tapControl(window, touch, updates));
+    QTRY_COMPARE(downloads.view(), MapDownloads::Updates);
+    QVERIFY(CheckedTouch::tapControl(window, touch, all));
+    QTRY_COMPARE(downloads.view(), MapDownloads::AllMaps);
 }
 
 void OfflineMapsTest::navigatesDownloadRegionsOnPhone()

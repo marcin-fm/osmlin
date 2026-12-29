@@ -389,22 +389,32 @@ Kirigami.ScrollablePage {
         id: compactTabs
 
         QQC.TabBar {
+            id: catalogBar
+            readonly property real widthScale: Math.min(1, availableWidth /
+                (downloadsTab.implicitWidth + localTab.implicitWidth + updatesTab.implicitWidth))
             currentIndex: page.downloads.view
             spacing: 0
             padding: 0
             background: Rectangle { color: Kirigami.Theme.backgroundColor }
 
             CatalogTab {
+                id: downloadsTab
+                objectName: "mapDownloadsTab"
+                width: implicitWidth * catalogBar.widthScale
                 text: qsTr("Downloads")
                 onClicked: page.selectView(MapDownloads.AllMaps)
             }
             CatalogTab {
+                id: localTab
                 objectName: "localMapsTab"
+                width: implicitWidth * catalogBar.widthScale
                 text: qsTr("Local")
                 onClicked: page.selectView(MapDownloads.LocalMaps)
             }
             CatalogTab {
+                id: updatesTab
                 objectName: "mapUpdatesTab"
+                width: implicitWidth * catalogBar.widthScale
                 text: page.updatesTabLabel
                 onClicked: page.selectView(MapDownloads.Updates)
             }
@@ -412,6 +422,8 @@ Kirigami.ScrollablePage {
     }
 
     component CatalogTab: CompactTabButton {
+        horizontalPadding: 2
+        fitLabel: true
         labelPadding: 26
         minimumLabelWidth: 66
         implicitHeight: 50
