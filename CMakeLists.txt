@@ -49,6 +49,7 @@ set(osmlin_shared_sources
     src/settings/ApplicationProfiles.h
     src/desktop/ScreenWake.cpp src/desktop/ScreenWake.h
     src/desktop/TouchpadScroll.h
+    src/map/gestures/PopupTouchGuard.h
     src/widgets/AverageSpeed.cpp
     src/widgets/AverageSpeed.h
     src/backup/ProfileArchive.cpp
@@ -1461,6 +1462,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/GpxExportTests.cpp
         tests/mapview/help/HelpBrowserTests.cpp
         tests/mapview/help/HelpTests.cpp
+        tests/mapview/help/WideMenuTouchTests.cpp
         tests/mapview/help/HelpTest.h
         tests/mapview/routing/RoutePlacesTests.cpp
         tests/mapview/routing/places/RoutePlaceMatchingTests.cpp

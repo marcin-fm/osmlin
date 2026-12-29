@@ -16,4 +16,6 @@ private slots:
     void drawerInterceptsMapTouch();
     void drawerDismissalDoesNotTapMap_data();
     void drawerDismissalDoesNotTapMap();
+    void wideMenuScrollAndDismissalLeaveMapStill();
+    void modalDismissalHeldTouchLeavesMapStill();
 };

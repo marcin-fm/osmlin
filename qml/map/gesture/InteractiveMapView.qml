@@ -14,17 +14,21 @@ MapView {
 
     signal keyboardActionRequested(string action)
 
-    // Passive grabs can reach the map even when a dialog accepts the press.
-    // The overlay also hosts modeless popups, which leave the map interactive.
-    readonly property bool modalPopupVisible: {
+    // Passive grabs can reach the map under a popup. Menus are modeless but
+    // their scroll and dismissal gestures should not move or select the map.
+    readonly property bool blockingPopupVisible: {
         for (const item of QQC.Overlay.overlay?.visibleChildren ?? []) {
             const popup = map.overlayItemOwner(item)
-            if (popup?.modal === true && popup.visible)
+            // Menu exposes menuAt as well as itemAt and contentModel. Avoid
+            // instanceof on an owner returned as QObject*.
+            const menu = popup?.contentModel !== undefined && typeof popup?.itemAt === "function"
+                         && typeof popup?.menuAt === "function"
+            if (popup?.visible && (popup.modal === true || menu))
                 return true
         }
         return false
     }
-    readonly property bool gesturesBlocked: gestures.modalVisible || gestures.placeGestureBlocked
+    readonly property bool gesturesBlocked: gestures.popupBlockingInput || gestures.placeGestureBlocked || popupTouch.blocked
     readonly property bool pickingRoutePoint: routePlanner.state === RoutePlanner.PickStart
                                                || routePlanner.state === RoutePlanner.PickDestination
     property alias touchStarted: gestures.touchStarted
@@ -84,6 +88,11 @@ MapView {
         secondTouchHandler: secondTouch
         placeActionsPanel: map.placeActionsPanel
         measuring: map.measuring
+    }
+
+    PopupTouchGuard {
+        id: popupTouch
+        popupVisible: gestures.popupBlockingInput
     }
 
     DragHandler {

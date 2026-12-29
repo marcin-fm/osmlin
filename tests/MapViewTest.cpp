@@ -62,6 +62,7 @@
 #include "mapview/tracks/TrackBackupExportTest.h"
 #include "desktop/PhonePalette.h"
 #include "desktop/TouchpadScroll.h"
+#include "map/gestures/PopupTouchGuard.h"
 #include "settings/ApplicationProfiles.h"
 #include "widgets/AverageSpeed.h"
 #include "routing/places/RoutePlaces.h"
@@ -338,6 +339,7 @@ static void registerGuiTestTypes()
 {
     qmlRegisterType<MapView>("Osmlin", 1, 0, "MapView");
     qmlRegisterType<TouchpadScroll>("Osmlin", 1, 0, "TouchpadScroll");
+    qmlRegisterType<PopupTouchGuard>("Osmlin", 1, 0, "PopupTouchGuard");
     qmlRegisterType<SolarWidgets>("Osmlin", 1, 0, "SolarWidgets");
     qmlRegisterType<Astronomy>("Osmlin", 1, 0, "Astronomy");
     qmlRegisterType<MeasureRoute>("Osmlin", 1, 0, "MeasureRoute");
