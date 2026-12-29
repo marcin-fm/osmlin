@@ -76,7 +76,7 @@ QQC.Dialog {
                 { name: qsTranslate("ConfigureMapPage", "Slope"), mode: MapView.Slope },
                 { name: qsTranslate("ConfigureMapPage", "Altitude"), mode: MapView.Altitude }
             ]
-            currentIndex: indexOfValue(terrainSettings.mapView.terrainMode)
+            currentValue: terrainSettings.mapView.terrainMode
             onActivated: terrainSettings.mapView.terrainMode = currentValue
         }
         QQC.Button {
@@ -145,7 +145,7 @@ QQC.Dialog {
                 textRole: "name"
                 valueRole: "key"
                 model: terrainSettings.mapView.terrainPalettes
-                currentIndex: indexOfValue(terrainSettings.mapView.terrainPalette)
+                currentValue: terrainSettings.mapView.terrainPalette
                 onActivated: terrainSettings.mapView.terrainPalette = currentValue
             }
             QQC.Button {

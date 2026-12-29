@@ -237,6 +237,9 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     auto *terrainDialog = window->findChild<QObject *>(QStringLiteral("terrainSettings"));
     QTRY_VERIFY(terrainDialog && terrainDialog->property("opened").toBool());
     qInfo() << "terrain benchmark dialog ready ms" << terrainTimer.elapsed();
+    auto *mode = MapComboTouch::waitForControl(window, QStringLiteral("terrainMode"));
+    QVERIFY(mode);
+    QCOMPARE(mode->property("displayText").toString(), QStringLiteral("Off"));
     auto *downloadButton = sceneItem(window->contentItem(), QStringLiteral("useDownloadedElevationFiles"));
     QVERIFY(downloadButton);
     QTRY_VERIFY(downloadButton->isEnabled());
@@ -266,10 +269,14 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("terrainMode"),
                                   QStringLiteral("terrainMode3"), 3));
     QTRY_COMPARE(map->terrainMode(), MapView::Altitude);
+    QCOMPARE(mode->property("displayText").toString(), QStringLiteral("Altitude"));
     QCOMPARE(map->terrainOpacity(), 80);
     QVERIFY(tap(QStringLiteral("terrainAppearance")));
     auto *appearance = window->findChild<QObject *>(QStringLiteral("terrainAppearanceDialog"));
     QTRY_VERIFY(appearance && appearance->property("opened").toBool());
+    auto *palette = MapComboTouch::waitForControl(window, QStringLiteral("terrainPalette"));
+    QVERIFY(palette);
+    QCOMPARE(palette->property("displayText").toString(), QStringLiteral("Default"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("terrainMinimumZoom")));
     auto *minimumZoom = sceneItem(window->contentItem(), QStringLiteral("terrainMinimumZoom"));
     auto *maximumZoom = sceneItem(window->contentItem(), QStringLiteral("terrainMaximumZoom"));
@@ -305,6 +312,15 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("terrainPalette"),
                                   QStringLiteral("terrainPaletteOptiontest_magenta"), QStringLiteral("test_magenta")));
     QTRY_COMPARE(map->terrainPalette(), QStringLiteral("test_magenta"));
+    // Inserting an earlier entry moves the selected palette without changing its key.
+    QVERIFY(writePalette(QStringLiteral("height_amber.txt")));
+    map->refreshTerrainPalettes();
+    QTRY_COMPARE(palette->property("count").toInt(), 3);
+    QCOMPARE(palette->property("displayText").toString(), QStringLiteral("Test magenta"));
+    QVERIFY(QFile::remove(data.filePath(QStringLiteral("color-palette/height_amber.txt"))));
+    map->refreshTerrainPalettes();
+    QTRY_COMPARE(palette->property("count").toInt(), 2);
+    QCOMPARE(palette->property("displayText").toString(), QStringLiteral("Test magenta"));
     QVERIFY(tap(QStringLiteral("editTerrainPalette")));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("terrainPaletteText")));
     auto *paletteEditor = sceneItem(window->contentItem(), QStringLiteral("terrainPaletteText"));
@@ -329,6 +345,7 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     QCOMPARE(map->terrainMaximumZoom(), initialMaximumZoom);
     QVERIFY(tap(QStringLiteral("terrainAppearance")));
     QTRY_VERIFY(appearance->property("opened").toBool());
+    QCOMPARE(palette->property("displayText").toString(), QStringLiteral("Default"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("terrainMinimumZoom")));
     map->setTerrainZoomRange(initialMinimumZoom + 1, initialMaximumZoom + 1);
     map->setTerrainPalette(QStringLiteral("test_magenta"));

@@ -240,6 +240,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Match Android's appearance and layout of the configuration previews and controls (visual parity).
   - [ ] Complete terrain appearance.
     - [x] Discover user-installed, mode-specific terrain palettes alongside bundled defaults.
+    - [x] Show the selected terrain mode on opening and keep the selected palette visible when the list changes.
     - [x] Store selected palettes and zoom limits independently by profile and terrain mode.
     - [ ] Toggle contour lines independently of the starting zoom, and retain their settings per profile.
       - [ ] Expose the active map style's contour color scheme, width, density and label direction.
