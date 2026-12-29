@@ -357,6 +357,19 @@ void ChartSession::checkAxisSelection()
     QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("timestamp"));
     QVERIFY(show->isEnabled());
     saveScreenshot(window, QStringLiteral("phone-track-analysis.png"));
+
+    window->resize(300, 720);
+    const auto labelFits = [&](const char *name, const QString &text) {
+        auto *label = item(name);
+        return label && label->isVisible() && label->property("text").toString() == text
+            && !label->property("truncated").toBool() && label->property("lineCount").toInt() == 1
+            && label->property("contentWidth").toReal() <= label->width() + 1
+            && label->property("contentHeight").toReal() <= label->height() + 1
+            && window->contentItem()->boundingRect().contains(label->mapRectToScene(label->boundingRect()));
+    };
+    QTRY_VERIFY(analysisPage->width() <= 300);
+    QTRY_VERIFY(labelFits("chooseTrackChartMetricsLabel", QStringLiteral("Altitude/Slope")));
+    QTRY_VERIFY(labelFits("chooseTrackChartAxisLabel", QStringLiteral("Time of day")));
 }
 
 void ChartSession::checkGapFill()

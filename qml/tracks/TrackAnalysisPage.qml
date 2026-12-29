@@ -174,8 +174,7 @@ Kirigami.ScrollablePage {
     component AxisSelector: QQC.ItemDelegate {
         id: selector
         Layout.fillWidth: true
-        Layout.preferredWidth: 0
-        implicitHeight: Kirigami.Units.gridUnit * 3
+        Layout.minimumHeight: Kirigami.Units.gridUnit * 3
         leftPadding: Kirigami.Units.largeSpacing
         rightPadding: leftPadding
         contentItem: RowLayout {
@@ -185,9 +184,10 @@ Kirigami.ScrollablePage {
                 Layout.preferredHeight: Layout.preferredWidth
             }
             QQC.Label {
+                objectName: selector.objectName + "Label"
                 Layout.fillWidth: true
                 text: selector.text
-                elide: Text.ElideRight
+                wrapMode: Text.Wrap
             }
             Kirigami.Icon {
                 visible: selector.enabled
@@ -206,12 +206,17 @@ Kirigami.ScrollablePage {
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
 
-        RowLayout {
+        GridLayout {
+            id: selectors
             visible: page.compactLayout
             Layout.fillWidth: true
-            spacing: 0
+            columns: width >= Math.ceil(metricSelector.implicitWidth) + divider.implicitWidth
+                              + Math.ceil(axisSelector.implicitWidth) ? 3 : 1
+            columnSpacing: 0
+            rowSpacing: 0
 
             AxisSelector {
+                id: metricSelector
                 objectName: "chooseTrackChartMetrics"
                 readonly property var option: page.chartMetrics.find(metric => metric.key === page.metric)
                 text: page.combined ? qsTr("Altitude/Slope") : option?.label ?? qsTr("Y axis")
@@ -219,8 +224,13 @@ Kirigami.ScrollablePage {
                 enabled: page.chartMetrics.length > 0
                 onClicked: chartOptionsSheet.openFor(0)
             }
-            Kirigami.Separator { Layout.fillHeight: true }
+            Kirigami.Separator {
+                id: divider
+                Layout.fillHeight: selectors.columns === 3
+                Layout.fillWidth: selectors.columns === 1
+            }
             AxisSelector {
+                id: axisSelector
                 objectName: "chooseTrackChartAxis"
                 readonly property var option: page.chartAxes.find(axis => axis.key === page.axis)
                 text: option?.label ?? qsTr("Distance")
