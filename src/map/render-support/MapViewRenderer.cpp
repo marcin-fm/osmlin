@@ -316,6 +316,17 @@ public:
             m_pinLayers.updateMarkers(*m_renderer, m_scale);
             m_pinLayers.updateNotes(*m_renderer, m_scale);
             m_locationRenderer.update(*m_renderer, m_scale);
+            const bool supersedesReveal = std::any_of(m_inputs.cbegin(), m_inputs.cend(), [](const auto &input) {
+                return input.type == MapRenderInput::Begin || input.type == MapRenderInput::Move
+                    || input.type == MapRenderInput::Zoom || input.type == MapRenderInput::ShowPlace
+                    || input.type == MapRenderInput::HidePlace || input.type == MapRenderInput::RevealPlace;
+            });
+            if (supersedesReveal)
+                m_pendingReveal.reset();
+            if (m_pendingReveal) {
+                revealPlace(*m_pendingReveal);
+                m_pendingReveal.reset();
+            }
             for (const auto &input : std::as_const(m_inputs))
                 handleInput(input);
             advanceAutoZoom();
@@ -704,6 +715,21 @@ private:
         m_pick.show(*m_renderer, location, input.caption, m_scale);
     }
 
+    void revealPlace(const MapRenderInput &input)
+    {
+        const auto location = OsmAnd::Utilities::convertLatLonTo31({input.position.y(), input.position.x()});
+        OsmAnd::PointI screen;
+        if (!m_renderer->obtainScreenPointFromPosition(location, screen, true))
+            return;
+        const auto safe = input.safeRect;
+        const QPointF logical(screen.x / m_scale, screen.y / m_scale);
+        const QPointF desired(std::clamp(logical.x(), safe.left(), safe.right()),
+                              std::clamp(logical.y(), safe.top(), safe.bottom()));
+        if (desired == logical)
+            return;
+        m_renderer->setMapTarget(pixel(desired), location);
+    }
+
     void fitBounds(const MapRenderInput &input)
     {
         const auto &bounds = input.bounds;
@@ -725,6 +751,7 @@ private:
         const auto point = pixel(input.position);
         switch (input.type) {
         case MapRenderInput::Begin: {
+            m_pendingReveal.reset();
             OsmAnd::PointI location;
             if (m_renderer->getLocationFromScreenPoint(point, location)) {
                 m_anchor = location;
@@ -735,6 +762,7 @@ private:
             break;
         }
         case MapRenderInput::Move:
+            m_pendingReveal.reset();
             if (m_anchor) {
                 m_pinchActivation.update(input.zoomDelta, input.rotation,
                                          m_orientation == MapView::NorthUp);
@@ -777,6 +805,7 @@ private:
             m_renderer->setElevationAngle(input.elevation);
             break;
         case MapRenderInput::Zoom: {
+            m_pendingReveal.reset();
             OsmAnd::PointI location;
             if (m_renderer->getLocationFromScreenPoint(point, location))
                 m_renderer->setMapTarget(point, location);
@@ -817,6 +846,7 @@ private:
         }
         case MapRenderInput::ShowManeuver:
         case MapRenderInput::ShowPlace:
+            m_pendingReveal.reset();
             showLocation(input);
             break;
         case MapRenderInput::FitBounds:
@@ -825,6 +855,16 @@ private:
         case MapRenderInput::HidePlace:
             // Reconsider markers that were obscured by the selection pin.
             m_pick.hide(*m_renderer, true);
+            m_pendingReveal.reset();
+            break;
+        case MapRenderInput::RevealPlace:
+            // Projection must use the completed frame after a preceding ShowPlace.
+            if (input.safeRect.isEmpty())
+                m_pendingReveal.reset();
+            else {
+                m_pendingReveal = input;
+                update();
+            }
             break;
         }
     }
@@ -872,6 +912,7 @@ private:
     ViewportPublication::State m_viewportPublication;
     TrackRenderer m_trackRenderer;
     QList<MapRenderInput> m_inputs;
+    std::optional<MapRenderInput> m_pendingReveal;
     QSizeF m_logicalSize;
     MapOpenRequests::Snapshot m_openRequest;
     QString m_mapName;

@@ -635,6 +635,14 @@ void MapView::showLinkedPlace(const QPointF &location, int zoom)
     update();
 }
 
+void MapView::revealPlace(const QPointF &location, const QRectF &safeRect)
+{
+    Input input{Input::RevealPlace, location};
+    input.safeRect = safeRect;
+    m_inputs.append(input);
+    update();
+}
+
 void MapView::showRouteManeuver(const QPointF &location, const QString &caption)
 {
     m_navigationCamera->stopFollowingTimer();

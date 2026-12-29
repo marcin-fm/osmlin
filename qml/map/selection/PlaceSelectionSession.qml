@@ -9,6 +9,28 @@ PlacePanel {
 
     required property MapView mapView
 
+    function scheduleReveal() {
+        Qt.callLater(revealSelection)
+    }
+
+    function revealSelection() {
+        if (!opened || fullDetailsVisible || width <= 0 || height <= 0)
+            return
+        const topLeft = mapToItem(mapView, 0, 0)
+        const padding = 40
+        let safe
+        if (width < mapView.width - 1) {
+            safe = Qt.rect(topLeft.x + width + padding, padding,
+                           mapView.width - topLeft.x - width - 2 * padding,
+                           mapView.height - 2 * padding)
+        } else {
+            safe = Qt.rect(padding, padding, mapView.width - 2 * padding,
+                           topLeft.y - 2 * padding)
+        }
+        if (safe.width > 0 && safe.height > 0)
+            mapView.revealPlace(location, safe)
+    }
+
     function show(coordinates: point, name: string, description: string, favorite: bool,
                   selection = ({})) {
         resetSelectionUi()
@@ -26,6 +48,7 @@ PlacePanel {
         placeAddress = selection.address ?? ""
         navigationAddress = selection.navigationAddress ?? ""
         opened = true
+        scheduleReveal()
     }
 
     function dismiss() {
@@ -94,4 +117,11 @@ PlacePanel {
     }
 
     onClosed: mapView.clearSelectedPlace()
+    onPartialDetailsChanged: if (partialDetails) scheduleReveal()
+    onFullDetailsVisibleChanged: {
+        if (fullDetailsVisible)
+            mapView.revealPlace(location, Qt.rect(0, 0, 0, 0))
+        else if (opened)
+            scheduleReveal()
+    }
 }

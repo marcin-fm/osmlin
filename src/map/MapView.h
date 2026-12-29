@@ -261,6 +261,7 @@ public:
     Q_INVOKABLE void zoomAt(const QPointF &position, qreal delta);
     Q_INVOKABLE void showPlace(const QPointF &location);
     Q_INVOKABLE void showLinkedPlace(const QPointF &location, int zoom);
+    Q_INVOKABLE void revealPlace(const QPointF &location, const QRectF &safeRect);
     Q_INVOKABLE void showRouteManeuver(const QPointF &location, const QString &caption);
     Q_INVOKABLE QPointF markerSortReference() const;
     Q_INVOKABLE bool showTrack(int row, const QString &selection = {});
@@ -356,7 +357,6 @@ signals:
     void compassHeadingChanged();
     void elevationChanged();
     void tiltPreferenceChanged();
-
 private slots:
     void advanceSimulation();
     void advanceTunnelEstimate();
@@ -368,6 +368,7 @@ private:
     friend class MapViewRenderer;
     friend class MapPickController;
     friend class MapViewTest;
+    friend class MapMarkerTest;
     friend class PublicTransportTest;
     friend class TrackLibraryChangeTest;
     friend class PoiFilterTest;

@@ -37,4 +37,5 @@ private slots:
     void managesMapMarkersWithTouch();
     void observesPlaceSelectionPublicationOrder();
     void observesReentrantPlaceReplacementDuringDismissal();
+    void revealsSelectedPlaceAboveCompactSheet();
 };

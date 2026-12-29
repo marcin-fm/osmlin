@@ -2,13 +2,14 @@
 
 #include <QGeoRectangle>
 #include <QPointF>
+#include <QRectF>
 #include <QString>
 
 // Copied from the GUI input queue during renderer synchronization.
 struct MapRenderInput {
     enum Type { Begin, Move, End, Zoom, ShowPlace, HidePlace, CenterOnLocation, PickRoutePoint, PickMapPoint,
                 PickPoi, Rotate, FitBounds, PickMeasurementPoint, Elevate, Tilt, AutoZoom, CancelAutoZoom,
-                MeasureTap, MeasureTwoFingerTap, ShowManeuver };
+                MeasureTap, MeasureTwoFingerTap, ShowManeuver, RevealPlace };
     Type type;
     QPointF position;
     qreal zoomDelta = 0;
@@ -17,4 +18,5 @@ struct MapRenderInput {
     float elevation = 90;
     QPointF secondPosition = {};
     QString caption = {};
+    QRectF safeRect = {};
 };
