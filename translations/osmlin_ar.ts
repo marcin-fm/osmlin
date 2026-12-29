@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="ar">
+<context><name>RegionCoverage</name>
+<message><source>Africa</source><translation>إفريقيا</translation></message>
+<message><source>Antarctica</source><translation>القارة القطبية الجنوبية</translation></message>
+<message><source>Asia</source><translation>آسيا</translation></message>
+<message><source>Australia and Oceania</source><translation>أستراليا و أوقيانوسيا</translation></message>
+<message><source>Central America</source><translation>أمريكا الوسطى</translation></message>
+<message><source>Europe</source><translation>أوروبا</translation></message>
+<message><source>North America</source><translation>أمريكا الشمالية</translation></message>
+<message><source>Russia</source><translation>أوروبا/آسيا - روسيا</translation></message>
+<message><source>South America</source><translation>أمريكا الجنوبية</translation></message>
+</context>
 <context><name>ApplicationProfiles</name>
 <message><source>Relative bearing</source><translation>التأثير النسبي</translation></message>
 </context>

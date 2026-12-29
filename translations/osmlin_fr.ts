@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="fr">
+<context><name>RegionCoverage</name>
+<message><source>Africa</source><translation>Afrique</translation></message>
+<message><source>Antarctica</source><translation>Antarctique</translation></message>
+<message><source>Asia</source><translation>Asie</translation></message>
+<message><source>Australia and Oceania</source><translation>Australie et Océanie</translation></message>
+<message><source>Central America</source><translation>Amérique centrale</translation></message>
+<message><source>Europe</source><translation>Europe</translation></message>
+<message><source>North America</source><translation>Amérique du Nord</translation></message>
+<message><source>Russia</source><translation>Russie</translation></message>
+<message><source>South America</source><translation>Amérique du Sud</translation></message>
+</context>
 <context><name>ApplicationProfiles</name>
 <message><source>Relative bearing</source><translation>Cap relatif</translation></message>
 </context>

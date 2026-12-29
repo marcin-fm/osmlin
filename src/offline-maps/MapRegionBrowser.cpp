@@ -64,7 +64,10 @@ QList<MapRegionBrowser::Row> MapRegionBrowser::regionRows(const QString &current
             visited.insert(id);
             const auto parent = byId.value(id).parent;
             if (parent == current || (current.isEmpty() && !byId.contains(parent))) {
-                groups.insert(id);
+                if (current.isEmpty() && id.startsWith(QStringLiteral("World_"), Qt::CaseInsensitive))
+                    maps.append({entry});
+                else
+                    groups.insert(id);
                 grouped = true;
                 break;
             }

@@ -10,6 +10,36 @@
 #include <QLocale>
 #include <utility>
 
+namespace {
+QString regionTitle(const OsmAnd::WorldRegion &region)
+{
+    const auto id = region.fullRegionName.toCaseFolded();
+    if (id == QLatin1String("africa")) return QCoreApplication::translate("RegionCoverage", "Africa");
+    if (id == QLatin1String("antarctica")) return QCoreApplication::translate("RegionCoverage", "Antarctica");
+    if (id == QLatin1String("asia")) return QCoreApplication::translate("RegionCoverage", "Asia");
+    if (id == QLatin1String("australia-oceania-all")) return QCoreApplication::translate("RegionCoverage", "Australia and Oceania");
+    if (id == QLatin1String("centralamerica")) return QCoreApplication::translate("RegionCoverage", "Central America");
+    if (id == QLatin1String("europe")) return QCoreApplication::translate("RegionCoverage", "Europe");
+    if (id == QLatin1String("northamerica")) return QCoreApplication::translate("RegionCoverage", "North America");
+    if (id == QLatin1String("russia")) return QCoreApplication::translate("RegionCoverage", "Russia");
+    if (id == QLatin1String("southamerica")) return QCoreApplication::translate("RegionCoverage", "South America");
+
+    const auto locale = QLocale().name();
+    auto title = region.localizedNames.value(locale);
+    if (title.isEmpty())
+        title = region.localizedNames.value(locale.section(u'_', 0, 0));
+    if (title.isEmpty())
+        title = region.localizedNames.value(QStringLiteral("en"));
+    if (title.isEmpty())
+        title = region.nativeName;
+    if (title.isEmpty())
+        title = region.regionName;
+    if (title.isEmpty())
+        title = region.fullRegionName;
+    return title;
+}
+}
+
 RegionCoverage::RegionCoverage(const QString &directory, QString packagedPath)
 {
     const auto configured = qEnvironmentVariable("OSMLIN_REGIONS_FILE");
@@ -35,10 +65,8 @@ bool RegionCoverage::load(QList<MapRegionBrowser::Region> &browserRegions)
     browserRegions.clear();
     m_boundaries.clear();
     for (const auto &region : regions) {
-        const auto title = region->localizedNames.value(QLocale().name(),
-            region->localizedNames.value(QLocale().name().section(u'_', 0, 0), region->nativeName));
         browserRegions.append({region->fullRegionName, region->parentRegionName,
-                              title.isEmpty() ? region->regionName : title, region->downloadName});
+                              regionTitle(*region), region->downloadName});
         QList<QList<QPoint>> boundaries;
         const auto appendBoundary = [&boundaries](const auto &polygon) {
             if (polygon.size() < 3)

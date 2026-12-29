@@ -6,6 +6,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QLocale>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QSettings>
@@ -619,7 +620,34 @@ void MapDownloadsTest::matchesDownloadedMapBoundaries()
     RegionCoverage coverage(coverageDirectory.path());
     qputenv("OSMLIN_REGIONS_FILE", previousRegionsFile);
     QList<MapRegionBrowser::Region> browserRegions;
+    const auto previousLocale = QLocale();
+    const auto restoreLocale = qScopeGuard([previousLocale] { QLocale::setDefault(previousLocale); });
+    QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
     QVERIFY(coverage.load(browserRegions));
+    MapRegionBrowser browser;
+    browser.regions = browserRegions;
+    for (const auto &expected : QList<QPair<QString, QString>>{
+             {QStringLiteral("africa"), QStringLiteral("Africa")},
+             {QStringLiteral("centralamerica"), QStringLiteral("Central America")},
+             {QStringLiteral("northamerica"), QStringLiteral("North America")},
+             {QStringLiteral("europe_france"), QStringLiteral("France")}}) {
+        const auto *region = browser.regionById(expected.first);
+        QVERIFY2(region, qPrintable(expected.first));
+        QCOMPARE(region->title, expected.second);
+    }
+    MapCatalog::Entry world;
+    world.title = QStringLiteral("World basemap");
+    world.archiveName = QStringLiteral("World_basemap_2.obf.zip");
+    world.type = MapCatalog::Type::Standard;
+    MapCatalog::Entry sea = world;
+    sea.title = QStringLiteral("World seamarks");
+    sea.archiveName = QStringLiteral("World_seamarks_2.obf.zip");
+    const auto rootRows = browser.regionRows({}, MapCatalog::Type::Standard, {world, sea});
+    QCOMPARE(rootRows.size(), 2);
+    for (const auto &row : rootRows)
+        QVERIFY(row.regionId.isEmpty());
+    QCOMPARE(rootRows.at(0).entry.archiveName, world.archiveName);
+    QCOMPARE(rootRows.at(1).entry.archiveName, sea.archiveName);
     const auto duplicate = QStringLiteral("france_ile-de-france_europe.obf");
     const auto projected = coverage.project({name, duplicate, QStringLiteral("Unknown.obf")},
                                              {duplicate}, {name});
