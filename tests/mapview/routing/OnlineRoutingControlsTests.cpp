@@ -63,10 +63,13 @@ void MapViewTest::editsOnlineRoutingControlsWithFocus()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
-    tapRoutingOption(window, touch, item("routeOptions"));
-    if (QTest::currentTestFailed()) return;
-    continueToRouteOptions(window, touch);
+    const auto openOptions = [&] {
+        QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
+        tapRoutingOption(window, touch, item("routeOptions"));
+        if (QTest::currentTestFailed()) return;
+        continueToRouteOptions(window, touch);
+    };
+    openOptions();
     if (QTest::currentTestFailed()) return;
 
     auto *provider = item("routingProvider");
@@ -78,6 +81,16 @@ void MapViewTest::editsOnlineRoutingControlsWithFocus()
     auto *fallback = item("onlineGpxFallback");
     auto *approximationProfile = item("onlineGpxApproximationProfile");
     QVERIFY(provider && url && vehicle && key && approximate && timestamps && fallback && approximationProfile);
+    auto *voice = item("voiceProvider");
+    auto *distance = item("routeRecalculationDistance");
+    auto *simulation = item("navigationSimulationMode");
+    QVERIFY(voice && distance && simulation);
+    QCOMPARE(provider->property("displayText").toString(), QStringLiteral("Offline"));
+    QCOMPARE(voice->property("displayText").toString(), QStringLiteral("Automatic"));
+    QCOMPARE(distance->property("displayText").toString(), QStringLiteral("Recalculation distance: Default"));
+    map->setSimulateNavigation(true);
+    QTRY_VERIFY(simulation->isVisible());
+    QCOMPARE(simulation->property("displayText").toString(), QStringLiteral("Fast preview"));
     QVERIFY(!url->isVisible());
     auto *popup = provider->property("popup").value<QObject *>();
     QVERIFY(popup);
@@ -85,6 +98,8 @@ void MapViewTest::editsOnlineRoutingControlsWithFocus()
     if (QTest::currentTestFailed()) return;
     QTRY_COMPARE(planner->routingProvider(), QStringLiteral("graphhopper"));
     QTRY_VERIFY(url->isVisible() && vehicle->isVisible() && key->isVisible());
+    QCOMPARE(provider->property("displayText").toString(), QStringLiteral("GraphHopper online"));
+    QCOMPARE(vehicle->property("displayText").toString(), QStringLiteral("Car"));
     QVERIFY(!approximate->isVisible());
     const auto defaultUrl = QStringLiteral("https://graphhopper.com/api/1/route");
     QCOMPARE(planner->onlineRoutingUrl(), defaultUrl);
@@ -108,8 +123,14 @@ void MapViewTest::editsOnlineRoutingControlsWithFocus()
     QTRY_COMPARE(planner->onlineRoutingUrl(), QString::fromLatin1(edited));
     QCOMPARE(settings.value(QStringLiteral("routing/online/graphhopper/Url/car")).toString(),
              QString::fromLatin1(edited));
-    // Close the vehicle popup before opening the provider popup.
-    QTest::keyClick(window, Qt::Key_Escape);
+    auto *vehiclePopup = vehicle->property("popup").value<QObject *>();
+    QVERIFY(vehiclePopup);
+    QTRY_VERIFY(vehiclePopup->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_End);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(!vehiclePopup->property("visible").toBool());
+    QTRY_COMPARE(planner->onlineRoutingVehicle(), QStringLiteral("small_truck"));
+    QCOMPARE(vehicle->property("displayText").toString(), QStringLiteral("Small truck"));
 
     selectProvider(window, touch, provider, popup, true);
     if (QTest::currentTestFailed()) return;
@@ -127,6 +148,9 @@ void MapViewTest::editsOnlineRoutingControlsWithFocus()
     if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(planner->onlineGpxApproximate());
     QTRY_VERIFY(approximationProfile->isVisible());
+    QCOMPARE(approximationProfile->property("displayText").toString(), QStringLiteral("Current profile"));
+    planner->setOnlineGpxApproximationProfile(QStringLiteral("bicycle"));
+    QCOMPARE(approximationProfile->property("displayText").toString(), QStringLiteral("Bicycle"));
 
     selectProvider(window, touch, provider, popup, false);
     if (QTest::currentTestFailed()) return;
@@ -135,6 +159,30 @@ void MapViewTest::editsOnlineRoutingControlsWithFocus()
     QTRY_VERIFY(url->isVisible());
     QTRY_COMPARE(url->property("text").toString(), QString::fromLatin1(edited));
     QTRY_VERIFY(!approximate->isVisible() && !approximationProfile->isVisible());
+    QCOMPARE(vehicle->property("displayText").toString(), QStringLiteral("Small truck"));
+    planner->setVoiceProvider(QStringLiteral("disabled"));
+    planner->setRouteRecalculationDistance(100);
+    map->setSimulationMode(MapView::Realistic);
+    const auto verifySelections = [&] {
+        QVERIFY(item("routingProvider") && item("onlineRoutingVehicle") && item("voiceProvider")
+                && item("routeRecalculationDistance") && item("navigationSimulationMode"));
+        QCOMPARE(item("routingProvider")->property("displayText").toString(), QStringLiteral("GraphHopper online"));
+        QCOMPARE(item("onlineRoutingVehicle")->property("displayText").toString(), QStringLiteral("Small truck"));
+        QCOMPARE(item("voiceProvider")->property("displayText").toString(), QStringLiteral("Do not use"));
+        QCOMPARE(item("routeRecalculationDistance")->property("displayText").toString(), QStringLiteral("100 m"));
+        QCOMPARE(item("navigationSimulationMode")->property("displayText").toString(), QStringLiteral("Realistic"));
+    };
+    verifySelections();
+    if (QTest::currentTestFailed()) return;
+
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeRouteOptions")), "trigger"));
+    QTRY_VERIFY(!item("routeOptionsPage"));
+    waitForLayers(window);
+    if (QTest::currentTestFailed()) return;
+    openOptions();
+    if (QTest::currentTestFailed()) return;
+    verifySelections();
+    if (QTest::currentTestFailed()) return;
     QCOMPARE(planner->state(), RoutePlanner::PickStart);
     QCOMPARE(stateChanges.size(), 0);
     QVERIFY(!planner->hasDestination());

@@ -42,7 +42,7 @@ ColumnLayout {
                 {id: "graphhopper", label: qsTranslate("Main", "GraphHopper online")},
                 {id: "ors", label: qsTranslate("Main", "openrouteservice online")},
                 {id: "gpx", label: qsTranslate("Main", "GPX online")}]
-        currentIndex: indexOfValue(onlineRoutingControls.planner.routingProvider)
+        currentValue: onlineRoutingControls.planner.routingProvider
         onActivated: onlineRoutingControls.planner.routingProvider = currentValue
     }
     QQC.ComboBox {
@@ -109,7 +109,7 @@ ColumnLayout {
                {id:"racingbike",label:qsTranslate("Main", "Racing bicycle")}, {id:"scooter",label:qsTranslate("Main", "Scooter")},
                {id:"truck",label:qsTranslate("Main", "Truck")}, {id:"small_truck",label:qsTranslate("Main", "Small truck")}]
             : [{id:"car",label:qsTranslate("Main", "Car")}, {id:"bike",label:qsTranslate("Main", "Bike")}, {id:"foot",label:qsTranslate("Main", "Foot")}]
-        currentIndex: indexOfValue(onlineRoutingControls.planner.onlineRoutingVehicle)
+        currentValue: onlineRoutingControls.planner.onlineRoutingVehicle
         onActivated: onlineRoutingControls.planner.onlineRoutingVehicle = currentValue
     }
     QQC.TextField {
@@ -149,7 +149,7 @@ ColumnLayout {
         valueRole: "id"
         model: [{id:"", label:qsTranslate("Main", "Current profile")}, {id:"car", label:qsTranslate("Main", "Car")},
                 {id:"bicycle", label:qsTranslate("Main", "Bicycle")}, {id:"pedestrian", label:qsTranslate("Main", "Pedestrian")}]
-        currentIndex: indexOfValue(onlineRoutingControls.planner.onlineGpxApproximationProfile)
+        currentValue: onlineRoutingControls.planner.onlineGpxApproximationProfile
         onActivated: onlineRoutingControls.planner.onlineGpxApproximationProfile = currentValue
     }
     QQC.SwitchDelegate {

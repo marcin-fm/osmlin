@@ -162,7 +162,7 @@ Kirigami.ScrollablePage {
                     { label: qsTranslate("Main", "Fixed speed"), mode: MapView.FixedSpeed },
                     { label: qsTranslate("Main", "Realistic"), mode: MapView.Realistic }
                 ]
-                currentIndex: indexOfValue(optionsPage.mapView.simulationMode)
+                currentValue: optionsPage.mapView.simulationMode
                 onActivated: optionsPage.mapView.simulationMode = currentValue
                 delegate: QQC.ItemDelegate {
                     required property var modelData

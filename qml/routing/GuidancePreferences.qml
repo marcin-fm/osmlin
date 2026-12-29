@@ -41,7 +41,7 @@ ColumnLayout {
             model: guidancePreferences.planner.voiceProviders
             textRole: "label"
             valueRole: "value"
-            currentIndex: indexOfValue(guidancePreferences.planner.voiceProvider)
+            currentValue: guidancePreferences.planner.voiceProvider
             Accessible.name: qsTranslate("Main", "Voice guidance")
             delegate: QQC.ItemDelegate {
                 required property int index
@@ -272,7 +272,7 @@ ColumnLayout {
             { label: qsTranslate("Main", "1 km"), distance: 1000 },
             { label: qsTranslate("Main", "1.5 km"), distance: 1500 }
         ]
-        currentIndex: indexOfValue(guidancePreferences.planner.routeRecalculationDistance)
+        currentValue: guidancePreferences.planner.routeRecalculationDistance
         onActivated: guidancePreferences.planner.routeRecalculationDistance = currentValue
         delegate: QQC.ItemDelegate {
             required property var modelData
