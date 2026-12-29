@@ -1,0 +1,20 @@
+#pragma once
+
+class Favorites;
+class MapMarkers;
+class Tracks;
+class MapLocation;
+class MapDownloads;
+class MapOpenRequests;
+class MapSearch;
+class AisReceiver;
+class LocationSimulation;
+class LinkedRoadSpeed;
+class MeasureRoute;
+class RasterSourceSelection;
+class TransitStopLookup;
+class TrackRecorder;
+class OnlineRasterSources;
+class OsmNotes;
+class WeatherForecast;
+class WikipediaLookup;

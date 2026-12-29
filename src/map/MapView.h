@@ -10,6 +10,7 @@
 #include "routing/RoutePlanner.h"
 #include "routing/RouteSimulation.h"
 #include "render-support/MapRenderInput.h"
+#include "render-support/MapServiceDeclarations.h"
 #include <QCompass>
 #include <QElapsedTimer>
 #include <QPointer>
@@ -19,25 +20,6 @@
 
 #include <functional>
 #include <limits>
-
-class Favorites;
-class MapMarkers;
-class Tracks;
-class MapLocation;
-class MapDownloads;
-class MapOpenRequests;
-class MapSearch;
-class AisReceiver;
-class LocationSimulation;
-class LinkedRoadSpeed;
-class MeasureRoute;
-class RasterSourceSelection;
-class TransitStopLookup;
-class TrackRecorder;
-class OnlineRasterSources;
-class OsmNotes;
-class WeatherForecast;
-class WikipediaLookup;
 
 namespace OsmAnd {
 class IMapRenderer;
