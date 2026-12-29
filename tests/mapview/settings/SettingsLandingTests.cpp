@@ -134,23 +134,21 @@ void PreferencesTest::opensSettingsLanding()
     saveScreenshot(window, compact ? QStringLiteral("settings-landing-phone.png")
                                    : QStringLiteral("settings-landing-desktop.png"));
     auto *selectedProfile = item("settingsSelectedProfile");
-    QVERIFY(selectedProfile && item("settingsManageProfiles") && item("settingsGlobal")
+    QVERIFY(selectedProfile && item("settingsEnableProfile-car") && item("settingsGlobal")
             && item("settingsLocalBackup") && item("settingsCloud"));
     QCOMPARE(selectedProfile->property("text").toString(), QStringLiteral("Cycling"));
     QVERIFY(activate(selectedProfile));
     QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
+    QCOMPARE(item("profilesPage")->property("title").toString(), QStringLiteral("Configure profile"));
+    QVERIFY(!item("createApplicationProfile")->isVisible());
+    QVERIFY(!item("enableProfile-car")->isVisible());
     QVERIFY(profileLayersReady(window));
     QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
     QVERIFY(profileLayersReady(window));
-    QVERIFY(activate(item("settingsManageProfiles")));
-    QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
-    QVERIFY(profileLayersReady(window));
-    auto *profile = item("enableProfile-car");
+    QTRY_VERIFY(item("settingsLandingPage") && item("settingsLandingPage")->isVisible());
+    auto *profile = item("settingsEnableProfile-car");
     QVERIFY(profile);
-    QTRY_VERIFY(sceneCenter(profile).y() > 0 && sceneCenter(profile).y() < window->height());
     QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
-    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
-    QVERIFY(profileLayersReady(window));
 
     QVERIFY(activate(item("settingsCloud")));
     QTRY_VERIFY(item("cloudBackupPage") && item("cloudBackupPage")->isVisible());

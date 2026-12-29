@@ -15,6 +15,7 @@ Kirigami.GlobalDrawer {
     required property Item menuAnchor
     required property var bundledIconForAction
     signal profilesRequested()
+    signal configureProfileRequested()
     signal displayLanguageRequested()
     objectName: "mainDrawer"
     property bool choosingProfile: false
@@ -166,7 +167,7 @@ Kirigami.GlobalDrawer {
             Accessible.name: text
             onClicked: {
                 drawer.close()
-                drawer.profilesRequested()
+                drawer.configureProfileRequested()
             }
         }
         Rectangle {

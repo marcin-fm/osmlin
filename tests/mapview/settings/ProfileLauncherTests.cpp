@@ -601,10 +601,34 @@ public:
         QTRY_VERIFY(drawer->property("opened").toBool());
         auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();
         QVERIFY(drawerContent);
-        auto *configureProfile = sceneItem(drawerContent, QStringLiteral("drawerConfigureProfile"));
-        QVERIFY(configureProfile);
-        QTRY_VERIFY(configureProfile->isVisible());
-        const auto secondPoint = sceneCenter(configureProfile);
+        auto *profileSwitch = sceneItem(drawerContent, QStringLiteral("drawerProfileSwitch"));
+        QVERIFY(profileSwitch && profileSwitch->isVisible());
+        const auto switchPoint = sceneCenter(profileSwitch);
+        QTest::touchEvent(window, drawerTouch).press(0, switchPoint, window);
+        QTest::touchEvent(window, drawerTouch).release(0, switchPoint, window);
+        QTRY_VERIFY(drawer->property("choosingProfile").toBool());
+        auto *manage = sceneItem(drawerContent, QStringLiteral("drawerManageProfiles"));
+        QVERIFY(manage && manage->isVisible());
+        auto *profileList = manage->parentItem();
+        while (profileList && !profileList->property("contentY").isValid())
+            profileList = profileList->parentItem();
+        QVERIFY(profileList);
+        const QPoint start(130, 580), end(130, 200);
+        for (int swipe = 0; swipe < 8; ++swipe) {
+            if (profileList->contains(profileList->mapFromScene(sceneCenter(manage))))
+                break;
+            auto sequence = QTest::touchEvent(window, drawerTouch);
+            sequence.press(0, start, window).commit();
+            for (int step = 1; step <= 12; ++step) {
+                QTest::qWait(20);
+                sequence.move(0, start + (end - start) * step / 12, window).commit();
+            }
+            sequence.release(0, end, window).commit();
+            QTRY_VERIFY(!profileList->property("moving").toBool());
+        }
+        QTRY_VERIFY(profileList->contains(profileList->mapFromScene(sceneCenter(manage))));
+        const auto secondPoint = sceneCenter(manage);
+        QVERIFY(QRect(QPoint(), window->size()).contains(secondPoint));
         QTest::touchEvent(window, drawerTouch).press(0, secondPoint, window);
         QTest::touchEvent(window, drawerTouch).release(0, secondPoint, window);
         QTRY_VERIFY(!drawer->property("opened").toBool());

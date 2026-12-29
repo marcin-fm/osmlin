@@ -126,6 +126,12 @@ void MapViewTest::switchesDrawerProfileInRtlWithTouch()
     QTRY_VERIFY(!drawer->property("opened").toBool());
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("profilesPage"))
                 && sceneItem(window->contentItem(), QStringLiteral("profilesPage"))->isVisible());
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("profilesPage"));
+    QCOMPARE(page->property("title").toString(), QStringLiteral("Configure profile"));
+    QVERIFY(QMetaObject::invokeMethod(page, "closeRequested"));
+    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("profilesPage"))
+                || !sceneItem(window->contentItem(), QStringLiteral("profilesPage"))->isVisible());
+    QVERIFY(!drawer->property("opened").toBool());
 }
 
 void MapViewTest::opensDashboardFromDrawerWithTouch()

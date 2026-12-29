@@ -61,21 +61,23 @@ Item {
         pageStack.pop()
     }
 
-    function openProfiles(showAvailableProfiles: bool): void {
-        pageStack.push(profilesPage, {showAvailableProfiles})
+    function openProfiles(configureOnly: bool): void {
+        pageStack.push(profilesPage, {configureOnly})
     }
 
     Component {
         id: settingsLandingPage
         SettingsLandingPage {
             activeProfile: navigation.profiles?.profiles.find(
-                               profile => profile.id === navigation.profiles.active)
+                                profile => profile.id === navigation.profiles.active)
+            profiles: navigation.profiles
             localBackupAvailable: navigation.localBackupAvailable
             cloudAvailable: navigation.cloudAvailable
             onCloseRequested: navigation.popPage()
             onGlobalRequested: navigation.pageStack.push(globalPreferencesPage)
-            onConfigureRequested: navigation.profilesAction.trigger()
-            onManageRequested: navigation.openProfiles(true)
+            onConfigureRequested: navigation.openProfiles(true)
+            onImportRequested: profileBackupDialogs.openImport()
+            onExportRequested: profileBackupDialogs.openExport()
             onLocalBackupRequested: navigation.placeBackupAction.trigger()
             onCloudRequested: navigation.cloudBackupAction.trigger()
         }

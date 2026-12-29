@@ -15,7 +15,7 @@ Kirigami.ScrollablePage {
     required property MapView mapView
     required property var orientationModes
     property bool compactLayout: false
-    property bool showAvailableProfiles: false
+    property bool configureOnly: false
     readonly property var screenWakeDurations: [
         {name: qsTr("Keep screen on"), seconds: 0},
         {name: qsTr("5 seconds"), seconds: 5}, {name: qsTr("10 seconds"), seconds: 10},
@@ -33,15 +33,6 @@ Kirigami.ScrollablePage {
     signal screenControlRequested(var durations)
     readonly property var activeProfile: profiles.profiles.find(profile => profile.id === profiles.active)
     readonly property var availableProfileOptions: profiles.profiles.filter(profile => profile.available)
-
-    Component.onCompleted: {
-        if (showAvailableProfiles)
-            Qt.callLater(() => {
-                const y = availableProfiles.mapToItem(flickable.contentItem, 0, 0).y
-                flickable.contentY = Math.min(y, flickable.originY
-                                               + Math.max(0, flickable.contentHeight - flickable.height))
-            })
-    }
 
     component ProfileSwitch: ContrastSwitchDelegate {
         Layout.fillWidth: true
@@ -87,9 +78,9 @@ Kirigami.ScrollablePage {
         }
     }
 
-    title: qsTr("App profiles")
+    title: page.configureOnly ? qsTr("Configure profile") : qsTr("App profiles")
     actions: Kirigami.Action {
-        text: qsTr("Back to map")
+        text: page.configureOnly ? qsTr("Back") : qsTr("Back to map")
         icon.name: "go-previous"
         onTriggered: page.closeRequested()
     }
@@ -237,6 +228,7 @@ Kirigami.ScrollablePage {
         }
         QQC.Button {
             objectName: "createApplicationProfile"
+            visible: !page.configureOnly
             text: qsTr("New profile")
             icon.name: "list-add"
             onClicked: editProfile.begin(false)
@@ -265,14 +257,14 @@ Kirigami.ScrollablePage {
         }
         ProfileSwitch {
             objectName: "rememberApplicationProfile"
-            visible: !page.compactLayout
+            visible: !page.configureOnly && !page.compactLayout
             Kirigami.FormData.label: qsTr("Startup:")
             text: qsTr("Use last profile")
             checked: page.profiles.rememberLast
             onToggled: page.profiles.rememberLast = checked
         }
         RowLayout {
-            visible: !page.compactLayout
+            visible: !page.configureOnly && !page.compactLayout
             Kirigami.FormData.label: qsTr("Default profile:")
             AvailableProfileCombo {
                 id: startupProfile
@@ -296,7 +288,7 @@ Kirigami.ScrollablePage {
         }
         QQC.Button {
             objectName: "profileStartupMobile"
-            visible: page.compactLayout
+            visible: !page.configureOnly && page.compactLayout
             Layout.fillWidth: true
             Kirigami.FormData.label: qsTr("Default profile:")
             text: page.profiles.rememberLast ? qsTr("Last used")
@@ -521,6 +513,7 @@ Kirigami.ScrollablePage {
         }
         QQC.Button {
             objectName: "importApplicationProfiles"
+            visible: !page.configureOnly
             text: qsTr("Import app profiles")
             icon.name: "document-open"
             onClicked: page.importProfilesRequested()
@@ -533,6 +526,7 @@ Kirigami.ScrollablePage {
         }
         ColumnLayout {
             id: availableProfiles
+            visible: !page.configureOnly
             Kirigami.FormData.label: qsTr("Available profiles:")
             Layout.fillWidth: true
             spacing: 0

@@ -275,6 +275,7 @@ Kirigami.ApplicationWindow {
             return ""
         }
         onProfilesRequested: settingsNavigation.profilesAction.trigger()
+        onConfigureProfileRequested: settingsNavigation.openProfiles(true)
         onDisplayLanguageRequested: displayLanguageWorkflow.openDialog()
         readonly property var sharedActions: [astronomyAction, media.notesAction, osmEditing.notesAction, osmEditing.poiEditsAction, osmEditing.bulkUploadAction,
                   backupNavigation.placeBackupAction, backupNavigation.cloudBackupAction, navigationAccessibility.navigationInfoAction, deviceIntegrations.heartRateSensorAction,
