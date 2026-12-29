@@ -637,8 +637,9 @@ Kirigami.ApplicationWindow {
         onTracksRequested: savedPlaces.tracksAction.trigger()
     }
 
-    pageStack.globalToolBar.style: !root.globalDrawer.isMenu && root.pageStack.layers.depth === 1
-        ? Kirigami.ApplicationHeaderStyle.None : Kirigami.ApplicationHeaderStyle.Auto
+    // Auto can add a breadcrumb above the map's action bar on wide touch screens.
+    pageStack.globalToolBar.style: root.pageStack.layers.depth === 1
+        ? page.globalToolBarStyle : Kirigami.ApplicationHeaderStyle.Auto
 
     Connections {
         target: articleReturn

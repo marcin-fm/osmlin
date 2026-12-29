@@ -10,6 +10,7 @@ private slots:
     void browsesHelpWithTouch();
     void opensDirectionsOverRenderedMap();
     void dismissesDrawerOverSearchWithTouch();
+    void wideMapHasOneToolbarAcrossSearch();
     void updatesDesktopDrawerIconWithPalette();
     void offlineMapsDrawerIconMatchesLayout();
     void drawerInterceptsMapTouch();

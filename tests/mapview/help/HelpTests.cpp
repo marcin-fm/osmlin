@@ -144,6 +144,32 @@ void HelpTest::opensDirectionsOverRenderedMap()
     }
 }
 
+void HelpTest::wideMapHasOneToolbarAcrossSearch()
+{
+    QQmlApplicationEngine engine;
+    // 1280x720 at 150% scaling, including when Kirigami uses mobile controls.
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 853},
+                                           {QStringLiteral("height"), 480}});
+    QVERIFY(window);
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("mainMapPage"));
+    QVERIFY(page && !page->property("compactMapChrome").toBool());
+    const auto singleToolbar = [page] {
+        auto *bar = page->property("globalToolBarItem").value<QQuickItem *>();
+        return bar && bar->isVisible() && bar->height() > 0
+            && qAbs(bar->mapToScene(QPointF()).y()) < 1
+            && qAbs(page->mapToScene(QPointF()).y() - bar->height()) < 1;
+    };
+    QTRY_VERIFY(singleToolbar());
+    QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+    const auto search = [window] { return sceneItem(window->contentItem(), QStringLiteral("searchPage")); };
+    QTRY_VERIFY(search() && search()->isVisible());
+    QVERIFY(layersReady(window));
+    QVERIFY(search()->mapToScene(QPointF()).y() > 0);
+    QVERIFY(QMetaObject::invokeMethod(search(), "closeRequested"));
+    QVERIFY(layersReady(window));
+    QTRY_VERIFY(singleToolbar());
+}
+
 void HelpTest::updatesDesktopDrawerIconWithPalette()
 {
     const QPalette original = QGuiApplication::palette();
