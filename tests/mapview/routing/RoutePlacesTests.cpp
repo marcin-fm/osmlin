@@ -13,6 +13,7 @@
 #include "PositionedOptionTouch.h"
 #include "places/RoutePlacesTestSupport.h"
 
+#include <QAccessible>
 #include <QGeoCoordinate>
 #include <OsmAndCore/Utilities.h>
 #include <OsmAndCore/GpxDocument.h>
@@ -883,6 +884,38 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     QVERIFY(reloaded.visibleAlarmTypes() & RoutePlaces::Cameras);
     QVERIFY(tapPositionedOption("visibleRouteAlarm-cameras"));
     QTRY_VERIFY(!(places.visibleAlarmTypes() & RoutePlaces::Cameras));
+
+    // Two identically named crossings on a route that doubles back.
+    RoutePlanner crossings;
+    crossings.m_result.m_route.points = {{0, 0}, {0.001, 0}, {0.001, 0.001}, {0, 0.001}};
+    crossings.m_result.m_route.alarms = {{RouteProvider::AlarmType::PedestrianCrossing, 1, 1},
+                                        {RouteProvider::AlarmType::PedestrianCrossing, 3, 3}};
+    profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
+    QVERIFY(places.setVisibleAlarmType(RoutePlaces::Pedestrians, true));
+    places.setPlanner(&crossings);
+    QCOMPARE(places.places().size(), 2);
+    const auto detail = [&item](const char *name) {
+        auto *label = item(name);
+        return label ? label->property("text").toString() : QString{};
+    };
+    const auto first = UnitFormatter::distance(111, profiles.distanceUnit());
+    const auto second = UnitFormatter::distance(333, profiles.distanceUnit());
+    QTRY_VERIFY(detail("routeAlarm-0-detail").startsWith(first));
+    QTRY_VERIFY(detail("routeAlarm-1-detail").startsWith(second));
+    QVERIFY(item("dismissRouteAlarm-0"));
+    auto *remove = QAccessible::queryAccessibleInterface(item("dismissRouteAlarm-0"));
+    QVERIFY(remove && remove->text(QAccessible::Name).contains(first));
+    QVERIFY(tapPositionedOption("dismissRouteAlarm-0"));
+    QTRY_COMPARE(places.places().size(), 1);
+    QTRY_VERIFY(detail("routeAlarm-0-detail").startsWith(second));
+    crossings.setRouteEdge(0);
+    crossings.m_progressSession.measured().currentNode = 1;
+    emit crossings.measuredRouteProgress({});
+    QTRY_VERIFY(detail("routeAlarm-0-detail").startsWith(UnitFormatter::distance(222, profiles.distanceUnit())));
+    profiles.setDistanceUnit(UnitFormatter::MilesFeet);
+    QTRY_VERIFY(detail("routeAlarm-0-detail").startsWith(UnitFormatter::distance(222, profiles.distanceUnit())));
+    places.setPlanner(planner);
+
     QVERIFY(tapPositionedOption("showAlarmsAlongRoute"));
     QTRY_VERIFY(!places.showAlarms());
     QVERIFY(tapPositionedOption("showFavoritesAlongRoute"));

@@ -95,6 +95,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [x] Set off-route and wrong-direction recalculation independently and retain the recalculation distance by routing profile.
   - [x] Hide the location accuracy circle while the position marker is snapped to the route and restore it for a valid unsnapped fix.
   - [x] Complete arrival and continuation actions for intermediate and final destinations.
+  - [x] Show the distance along the route to each listed place or warning so similar entries can be dismissed individually.
   - [x] Preview maneuvers from the directions list.
     - [x] Show the maneuver's expected time.
     - [x] Center the map on the selected maneuver without changing the zoom.

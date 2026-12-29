@@ -4,6 +4,7 @@
 #include "routing/places/RoutePlaces.h"
 
 #include "settings/ApplicationProfiles.h"
+#include "settings/UnitFormatter.h"
 #include "places/Favorites.h"
 #include "search/MapSearch.h"
 #include "routing/RoutePlanner.h"
@@ -43,6 +44,7 @@ RoutePlaces::RoutePlaces(QSettings &settings, ApplicationProfiles &profiles, Fav
         rebuild();
         queuePoiSearch();
     });
+    connect(&profiles, &ApplicationProfiles::unitsChanged, this, &RoutePlaces::publish);
     connect(&favorites, &Favorites::locationsChanged, this, [this] {
         rebuildFavorites();
         publish();
@@ -125,6 +127,11 @@ void RoutePlaces::setPlanner(RoutePlanner *planner)
         });
         connect(planner, &RoutePlanner::trackChanged, this, &RoutePlaces::rebuild);
         connect(planner, &RoutePlanner::routeEdgeChanged, this, &RoutePlaces::publish);
+        connect(planner, &RoutePlanner::measuredRouteProgress, this, [this] {
+            // Nodes 0 and 1 both map to the first edge.
+            if (m_planner->measuredRouteNode() != m_publishedNode)
+                publish();
+        });
         connect(planner, &RoutePlanner::spokenWarningsChanged, this, &RoutePlaces::publish);
         connect(planner, &RoutePlanner::measuredRouteProgress, this, &RoutePlaces::announcePoints);
         connect(planner, &RoutePlanner::guidanceStarted, this, [this] { m_announcementStates.clear(); });
@@ -461,13 +468,13 @@ void RoutePlaces::resetForRoute()
     if (m_route != points) {
         m_route = points;
         // Android rounds each ellipsoidal edge before accumulating route distances.
-        m_announcementMetres.fill(0, m_route.size());
+        m_routeMetres.fill(0, m_route.size());
         for (qsizetype i = 1; i < m_route.size(); ++i) {
             const auto &from = m_route.at(i - 1);
             const auto &to = m_route.at(i);
             const auto metres = RouteProjection::androidDistance({from.y(), from.x()}, {to.y(), to.x()});
             const auto edgeMetres = std::isfinite(metres) ? qRound(metres) : 0;
-            m_announcementMetres[i] = m_announcementMetres.at(i - 1) + edgeMetres;
+            m_routeMetres[i] = m_routeMetres.at(i - 1) + edgeMetres;
         }
         m_dismissed.removeIf([](const auto &place) { return place.kind != Waypoint; });
         // A failed calculation can temporarily clear the geometry. The
@@ -495,7 +502,7 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
         : RouteProjection::ontoSegment(fix.coordinate(), m_route.at(node - 1), m_route.at(node)).coordinate;
     if (!location.isValid())
         return;
-    const auto nodeMetres = m_announcementMetres.at(node);
+    const auto nodeMetres = m_routeMetres.at(node);
     const auto &next = m_route.at(node);
     const auto toNode = int(pointDistance(location, {next.y(), next.x()}));
     const bool audible = !m_planner->voiceMuted() && m_planner->voiceProvider() != QStringLiteral("disabled");
@@ -513,7 +520,7 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
             const auto routeIndex = match.routeIndex - (kind == Poi ? 1 : 0);
             if (match.routeIndex < 1 || match.routeIndex >= m_route.size() || routeIndex < node)
                 continue;
-            if (float(m_announcementMetres.at(routeIndex) - nodeMetres) / 2.0f
+            if (float(m_routeMetres.at(routeIndex) - nodeMetres) / 2.0f
                 > m_planner->pointAnnouncementRadius(speed, 60))
                 break;
             const auto &place = match.place;
@@ -538,7 +545,7 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
                     + QString::number(place.description.size()) + QLatin1Char(':') + place.description
                     + QLatin1Char('/') + QString::number(place.location.x(), 'g', 17)
                     + QLatin1Char('/') + QString::number(place.location.y(), 'g', 17);
-            const auto alongRoute = m_announcementMetres.at(std::max(node, routeIndex - 1)) - nodeMetres;
+            const auto alongRoute = m_routeMetres.at(std::max(node, routeIndex - 1)) - nodeMetres;
             const auto distance = std::max(0.0, double(alongRoute + toNode) - match.deviation);
             int &state = m_announcementStates[key];
             if (state == 1 && distance <= m_planner->pointAnnouncementRadius(speed, 15)) {
@@ -593,6 +600,9 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
 void RoutePlaces::publish()
 {
     const auto edge = m_planner ? m_planner->routeEdge() : -1;
+    m_publishedNode = edge < 0 ? 0 : m_planner->measuredRouteNode();
+    const auto originMetres = m_routeMetres.value(m_publishedNode);
+    const auto unit = m_profiles.distanceUnit();
     struct Row {
         qsizetype position;
         float deviation;
@@ -616,8 +626,12 @@ void RoutePlaces::publish()
                     && dismissed.place.description == place.description;
             })))
             return;
+        // Android's POI wrapper points to the start of the matched edge.
+        const auto node = match.routeIndex - (kind == Poi ? 1 : 0);
+        const auto distance = m_routeMetres.value(node) - originMetres;
         rows.append({match.routeIndex, static_cast<float>(match.deviation), {
             {QStringLiteral("title"), place.title},
+            {QStringLiteral("routeDistance"), distance > 0 ? UnitFormatter::distance(distance, unit) : QString{}},
             {QStringLiteral("group"), place.group},
             {QStringLiteral("location"), place.location},
             {QStringLiteral("description"), place.description},

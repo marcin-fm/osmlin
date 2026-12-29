@@ -160,12 +160,19 @@ Kirigami.ScrollablePage {
             readonly property string objectPrefix: modelData.waypoint ? "routeWaypoint-"
                                                        : modelData.favorite ? "routeFavorite-"
                                                        : modelData.alarm ? "routeAlarm-" : "routePoi-"
+            readonly property string detail: modelData.length > 0 ? qsTr("%1 m long").arg(Math.round(modelData.length))
+                    : modelData.deviation < 1 ? qsTr("On the route")
+                    : modelData.right ? qsTr("%1 m to the right").arg(Math.round(modelData.deviation))
+                                      : qsTr("%1 m to the left").arg(Math.round(modelData.deviation))
+            readonly property string subtitle: modelData.routeDistance
+                    ? modelData.routeDistance + " · " + detail : detail
             width: results.width
 
             QQC.ItemDelegate {
                 objectName: row.objectPrefix + row.index
                 Layout.fillWidth: true
                 text: row.modelData.title
+                Accessible.description: row.subtitle
                 contentItem: ColumnLayout {
                     spacing: Kirigami.Units.smallSpacing
                     QQC.Label {
@@ -174,12 +181,10 @@ Kirigami.ScrollablePage {
                         elide: Text.ElideRight
                     }
                     QQC.Label {
+                        objectName: row.objectPrefix + row.index + "-detail"
                         Layout.fillWidth: true
-                        text: row.modelData.length > 0 ? qsTr("%1 m long").arg(Math.round(row.modelData.length))
-                              : row.modelData.deviation < 1 ? qsTr("On the route")
-                              : row.modelData.right
-                                ? qsTr("%1 m to the right").arg(Math.round(row.modelData.deviation))
-                                : qsTr("%1 m to the left").arg(Math.round(row.modelData.deviation))
+                        text: row.subtitle
+                        wrapMode: Text.Wrap
                     }
                 }
                 onClicked: page.placeChosen(row.modelData.location, row.modelData.title,
@@ -191,6 +196,7 @@ Kirigami.ScrollablePage {
                 Layout.minimumHeight: Kirigami.Units.gridUnit * 2
                 text: qsTr("Remove")
                 Accessible.name: qsTr("Remove %1 from route list").arg(row.modelData.title)
+                                 + (row.modelData.routeDistance ? ", " + row.modelData.routeDistance : "")
                 onClicked: page.routePlaces.dismiss(row.index)
             }
         }
