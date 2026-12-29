@@ -418,11 +418,9 @@ void PublicTransportTest::browsesTransitStopWithTouch()
         return;
 
     QSignalSpy loaded(map, &MapView::transitStopLoaded);
-    QTRY_VERIFY_WITH_TIMEOUT(([&] {
-        if (selected.isEmpty())
-            tap(sceneCenter(map));
-        return !selected.isEmpty();
-    }()), 6000);
+    // A second touch within the double-tap interval cancels the pending pick.
+    tap(sceneCenter(map));
+    QTRY_VERIFY_WITH_TIMEOUT(!selected.isEmpty(), 6000);
     QTRY_COMPARE(loaded.size(), 1);
     const auto stop = loaded.first();
     QCOMPARE(stop.at(0).toString(), QStringLiteral("S-Bahnhof Strehlen"));
