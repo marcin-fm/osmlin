@@ -1649,6 +1649,7 @@ if(BUILD_TESTING)
         tests/mapview/search/CoordinateSearchTests.cpp
         tests/mapview/search/SearchCollectionTests.cpp
         tests/mapview/search/AddressSearchTests.cpp
+        tests/mapview/search/history/PoiFilterHistoryClearTests.cpp
         tests/mapview/search/PoiFilterTests.cpp
         tests/mapview/search/PoiFilterReentryTests.cpp
         tests/mapview/search/PoiFilterTest.h
