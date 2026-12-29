@@ -263,6 +263,7 @@ set(osmlin_shared_sources
     src/search/places/PlaceSearch.h
     src/search/category-suggestions/PoiCategorySuggestions.cpp
     src/search/category-suggestions/PoiCategorySuggestions.h
+    src/search/filters/MapSearchFilters.cpp
     src/search/filters/PoiFilterStore.cpp
     src/search/filters/PoiFilterStore.h
     src/search/filters/PluginPoiFilters.cpp
