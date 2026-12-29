@@ -575,7 +575,15 @@ Kirigami.ScrollablePage {
                     page.requestDownload(archiveName)
             }
 
-            contentItem: RowLayout {
+            contentItem: GridLayout {
+                id: rowLayout
+                readonly property bool stackStatus: !row.managing && !row.isRegion && !row.updateAvailable
+                    && row.availableWidth < titleLabel.implicitWidth + statusLabel.implicitWidth
+                        + (detailsButton.visible ? detailsButton.implicitWidth + columnSpacing : 0) + columnSpacing
+                flow: GridLayout.TopToBottom
+                rows: stackStatus ? 2 : 1
+                rowSpacing: 0
+
                 QQC.CheckBox {
                     objectName: "localMapSelection"
                     visible: row.managing && localSelection.selectionMode
@@ -596,10 +604,12 @@ Kirigami.ScrollablePage {
                         onClicked: page.openMap(row.localUrl)
                     }
                     QQC.Label {
+                        id: titleLabel
                         objectName: "offlineMapTitle"
                         Layout.fillWidth: true
                         visible: !firstRunOpenMap.visible
                         text: row.text
+                        wrapMode: rowLayout.stackStatus ? Text.Wrap : Text.NoWrap
                         elide: Text.ElideRight
                     }
                     QQC.Label {
@@ -646,13 +656,19 @@ Kirigami.ScrollablePage {
                     }
                 }
                 QQC.Label {
+                    id: statusLabel
+                    objectName: "offlineMapStatus"
+                    Layout.fillWidth: rowLayout.stackStatus
+                    wrapMode: rowLayout.stackStatus ? Text.Wrap : Text.NoWrap
                     visible: row.isRegion || (!row.managing && !row.updateAvailable)
                     text: row.isRegion ? "›" : row.installed
                           ? (!row.fileName.toLowerCase().endsWith(".obf") ? qsTr("Installed") : qsTr("Open"))
                           : qsTr("Download · %1").arg(row.sizeLabel)
                 }
                 QQC.Button {
+                    id: detailsButton
                     objectName: "offlineMapDetailsButton"
+                    Layout.rowSpan: rowLayout.rows
                     visible: !row.managing && row.archiveName.length > 0
                     text: qsTr("Details")
                     Accessible.name: qsTr("Details for %1").arg(row.mapTitle)

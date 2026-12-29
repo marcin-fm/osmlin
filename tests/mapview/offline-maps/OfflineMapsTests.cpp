@@ -209,6 +209,59 @@ void OfflineMapsTest::opensDownloadDetailsOnPhone()
     saveScreenshot(window, QStringLiteral("phone-offline-map-details.png"));
 }
 
+void OfflineMapsTest::identifiesMapBeforeDownloadOnNarrowPhone()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(catalog, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"Afghanistan_2.obf.zip\" "
+        "containerSize=\"154465730\" contentSize=\"300000000\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalog));
+    downloads.setMeteredConnectionProvider([] { return true; });
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                           {QStringLiteral("width"), 300}, {QStringLiteral("height"), 720}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    QTRY_VERIFY(item("offlineMapDetailsButton") && item("offlineMapDetailsButton")->isVisible());
+    auto *title = item("offlineMapTitle");
+    auto *status = item("offlineMapStatus");
+    auto *details = item("offlineMapDetailsButton");
+    QVERIFY(title && status);
+    QCOMPARE(title->property("text").toString(), QStringLiteral("Afghanistan"));
+    QVERIFY(status->property("text").toString().startsWith(QStringLiteral("Download · 147")));
+    QPointF center;
+    for (auto *control : {title, status, details}) {
+        QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(control, center));
+        QVERIFY(window->contentItem()->contains(center));
+    }
+    QVERIFY(!title->property("truncated").toBool());
+    const auto titleRect = title->mapRectToScene(title->boundingRect());
+    const auto statusRect = status->mapRectToScene(status->boundingRect());
+    const auto detailsRect = details->mapRectToScene(details->boundingRect());
+    QVERIFY(!titleRect.intersects(statusRect));
+    QVERIFY(!titleRect.intersects(detailsRect));
+    QVERIFY(!statusRect.intersects(detailsRect));
+
+    auto *touch = QTest::createTouchDevice();
+    QVERIFY(CheckedTouch::tapControl(window, touch, details));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("offlineMapDetailsDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QCOMPARE(dialog->property("title").toString(), QStringLiteral("Afghanistan"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("offlineMapDetailsClose")));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QSignalSpy prompt(&downloads, &MapDownloads::meteredDownloadConfirmationRequested);
+    QVERIFY(CheckedTouch::tapControl(window, touch, status));
+    QTRY_COMPARE(prompt.count(), 1);
+}
+
 void OfflineMapsTest::opensInstalledMapOnPhone()
 {
     QTemporaryDir directory;
