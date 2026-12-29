@@ -1391,6 +1391,7 @@ if(BUILD_TESTING)
         tests/mapview/location/TestPositionSource.cpp
         tests/mapview/CheckedTouch.h
         tests/mapview/FramePresentation.h
+        tests/mapview/backup/cloud/CloudGpxRestoreTests.cpp
         tests/mapview/backup/CloudBackupTests.cpp
         tests/mapview/backup/cloud/CloudPreferenceTests.cpp
         tests/mapview/backup/cloud/CloudConflictRecoveryTests.cpp
