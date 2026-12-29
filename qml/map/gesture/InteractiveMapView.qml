@@ -95,6 +95,11 @@ MapView {
         popupVisible: gestures.popupBlockingInput
     }
 
+    Connections {
+        target: map
+        function onWindowTouchCanceled() { gestures.twoFingerTapCanceled = true }
+    }
+
     DragHandler {
         id: drag
         objectName: "testMapDragHandler"

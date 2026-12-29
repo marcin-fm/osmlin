@@ -286,6 +286,29 @@ void MapViewTest::measuresDistanceByTap()
         QCOMPARE(item("tapDistanceLabel")->property("text").toString(),
                  UnitFormatter::distance(twoFingerDistance, profiles.distanceUnit()));
         saveScreenshot(window, QStringLiteral("phone-distance-by-tap.png"));
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
+        const auto previousStart = map->rulerStart();
+        const auto previousEnd = map->rulerEnd();
+        const auto previousRevision = map->m_tapRuler.revision();
+        QSignalSpy rulerChanged(map, &MapView::rulerChanged);
+        auto sequence = QTest::touchEvent(window, touch);
+        sequence.press(0, first + QPoint(15, 20), window).commit();
+        sequence.stationary(0).press(1, second + QPoint(15, 20), window).commit();
+        QTouchEvent cancel(QEvent::TouchCancel, touch);
+        QCoreApplication::sendEvent(window, &cancel);
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 100);
+        QCOMPARE(rulerChanged.size(), 0);
+        QCOMPARE(map->rulerDistance(), twoFingerDistance);
+        QCOMPARE(map->rulerStart(), previousStart);
+        QCOMPARE(map->rulerEnd(), previousEnd);
+        QCOMPARE(map->m_tapRuler.revision(), previousRevision);
+        QVERIFY(item("tapDistanceRuler")->isVisible());
+        QCOMPARE(item("tapDistanceLabel")->property("text").toString(),
+                 UnitFormatter::distance(twoFingerDistance, profiles.distanceUnit()));
+        saveScreenshot(window, QStringLiteral("phone-distance-after-cancel.png"));
+        twoFingerTap(first + QPoint(15, 20), second + QPoint(15, 20));
+        QTRY_VERIFY(map->m_tapRuler.revision() != previousRevision);
+        QTRY_VERIFY(map->rulerDistance() > 0);
         QTRY_COMPARE_WITH_TIMEOUT(map->rulerDistance(), 0.0, 5000);
 
         QVERIFY(location.startUpdates());

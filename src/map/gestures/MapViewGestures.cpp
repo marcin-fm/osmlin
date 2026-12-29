@@ -4,6 +4,42 @@
 #include <cmath>
 #include <optional>
 #include <QtMath>
+#include <QQuickWindow>
+
+namespace {
+class TouchCancelObserver : public QObject
+{
+public:
+    explicit TouchCancelObserver(MapView *map) : QObject(map), m_map(map)
+    {
+        connect(map, &QQuickItem::windowChanged, this, [this](QQuickWindow *window) { watch(window); });
+        watch(map->window());
+    }
+
+private:
+    void watch(QQuickWindow *window)
+    {
+        if (m_window)
+            m_window->removeEventFilter(this);
+        m_window = window;
+        if (window)
+            window->installEventFilter(this);
+    }
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched == m_window && event->type() == QEvent::TouchCancel)
+            emit m_map->windowTouchCanceled();
+        return false;
+    }
+    MapView *m_map;
+    QPointer<QQuickWindow> m_window;
+};
+}
+
+void observeMapTouchCancel(MapView *map)
+{
+    new TouchCancelObserver(map);
+}
 
 QObject *MapView::overlayItemOwner(QQuickItem *item) const
 {

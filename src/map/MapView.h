@@ -298,6 +298,7 @@ public:
     Q_INVOKABLE void toggleTilt();
 
 signals:
+    void windowTouchCanceled();
     void mapNameChanged();
     void mapAvailableChanged();
     void mapSourceChanged();

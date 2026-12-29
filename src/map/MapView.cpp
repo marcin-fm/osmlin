@@ -96,10 +96,13 @@ constexpr int baseTileSize = 256;
 
 }
 
+void observeMapTouchCancel(MapView *map);
+
 MapView::MapView(QQuickItem *parent)
     : MapAppearanceView(parent), m_openRequests(std::make_unique<MapOpenRequests>()),
       m_rasterSelection(std::make_unique<RasterSourceSelection>(*this)), m_search(std::make_unique<MapSearch>())
 {
+    observeMapTouchCancel(this);
     m_wikipediaLookup = new WikipediaLookup(this);
     m_transitStopLookup = new TransitStopLookup(this);
     connect(m_transitStopLookup, &TransitStopLookup::loaded, this, &MapView::transitStopLoaded);
