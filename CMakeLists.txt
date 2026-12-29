@@ -1706,6 +1706,7 @@ if(BUILD_TESTING)
         tests/mapview/weather/WeatherForecastFixture.h
         tests/mapview/weather/WeatherTests.cpp
         tests/mapview/weather/ForecastDownloadTouchTests.cpp
+        tests/mapview/weather/WeatherRefreshCallbackTests.cpp
         tests/mapview/weather/WeatherRegionalTests.cpp
         tests/mapview/weather/WeatherCatalogTests.cpp
         tests/mapview/weather/WeatherLifetimeTests.cpp
