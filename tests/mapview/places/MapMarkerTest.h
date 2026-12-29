@@ -20,6 +20,9 @@ private slots:
     void savesActiveMarkersAsGpx();
     void savesMarkerTrackWithTouch();
     void plansMarkerRouteWithTouch();
+    void retriesMarkerRouteAfterLocationFix();
+    void clearsMarkerRouteRetryOnSelectionChange();
+    void clearsMarkerRouteRetryOnModelReset();
     void replaysFavoriteGroupRenameAfterMarkerWriteFailure();
     void keepsRecreatedGroupUnlinkedAfterMarkerWriteFailure();
     void synchronizesFavoriteMarkers();

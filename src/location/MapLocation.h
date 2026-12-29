@@ -18,6 +18,7 @@ class MapLocation : public QObject
     QML_UNCREATABLE("Provided by the application")
     Q_PROPERTY(bool following READ following NOTIFY followingChanged FINAL)
     Q_PROPERTY(QString message READ message NOTIFY messageChanged FINAL)
+    Q_PROPERTY(bool waiting READ waiting NOTIFY messageChanged FINAL)
     Q_PROPERTY(QGeoCoordinate coordinate READ coordinate NOTIFY fixChanged FINAL)
     Q_PROPERTY(QGeoCoordinate deviceCoordinate READ deviceCoordinate NOTIFY deviceCoordinateChanged FINAL)
     Q_PROPERTY(double displaySpeed READ displaySpeed NOTIFY displaySpeedChanged FINAL)
@@ -27,6 +28,7 @@ public:
 
     bool following() const;
     QString message() const;
+    bool waiting() const { return m_waiting; }
     QGeoPositionInfo fix() const;
     QGeoCoordinate coordinate() const { return m_fix.coordinate(); }
     QGeoCoordinate deviceCoordinate() const { return m_deviceFix.coordinate(); }
@@ -68,7 +70,7 @@ private:
     void connectSource();
     bool acceptFix(const QGeoPositionInfo &fix, const char *origin);
     void displayFix(const QGeoPositionInfo &fix, bool estimated = false, bool updateNavigation = true);
-    void setMessage(const QString &message);
+    void setMessage(const QString &message, bool waiting = false);
 
     QGeoPositionInfoSource *m_source;
     QGeoPositionInfo m_fix;
@@ -76,6 +78,7 @@ private:
     int m_displayDepth = 0;
     QGeoPositionInfo m_deviceFix;
     QString m_message;
+    bool m_waiting = false;
     double m_displaySpeed = std::numeric_limits<double>::quiet_NaN();
     bool m_following = false;
     bool m_started = false;

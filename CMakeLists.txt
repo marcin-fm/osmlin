@@ -1486,6 +1486,8 @@ if(BUILD_TESTING)
         tests/mapview/map/MapChromeTests.cpp
         tests/mapview/places/MapMarkerHistoryTests.cpp
         tests/mapview/places/MapMarkerTests.cpp
+        tests/mapview/places/MapMarkerRouteRetryTests.cpp
+        tests/mapview/places/MarkerRouteFixture.h
         tests/mapview/places/WaypointGroupFixture.h
         tests/mapview/places/MarkerJournalTests.cpp
         tests/mapview/places/PlaceSelectionOrderTests.cpp

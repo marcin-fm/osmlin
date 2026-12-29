@@ -100,10 +100,10 @@ QtObject {
     }
 
     function planMarkerRoute(rows, fromLocation, roundTrip) {
-        const error = workflow.mapView.routeThroughMarkers(rows, fromLocation, roundTrip)
-        if (error.length === 0)
+        const result = workflow.mapView.routeThroughMarkersResult(rows, fromLocation, roundTrip)
+        if (!result.error)
             workflow.mapView.placeActionsPanel.dismiss()
-        return error
+        return result
     }
 
     function sortMarkers(order) {
@@ -162,6 +162,7 @@ QtObject {
             favorites: workflow.favorites
             tracks: workflow.tracks
             canStartFromLocation: workflow.mapLocation !== null
+            mapLocation: workflow.mapLocation
             mapView: workflow.mapView
             layers: workflow.layers
             savedPlaces: workflow

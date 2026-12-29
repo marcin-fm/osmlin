@@ -90,7 +90,7 @@ void MapLocation::recenter()
             m_returnPending = false;
             emit centerRequested(m_fix.coordinate(), 15);
         } else {
-            setMessage(tr("Waiting for your location…"));
+            setMessage(tr("Waiting for your location…"), true);
         }
     }
     if (!m_simulating && !startUpdates() && m_following) {
@@ -137,7 +137,7 @@ bool MapLocation::startUpdates()
             acceptFix(m_source->lastKnownPosition(), "last_known");
         m_started = true;
         if (!m_fix.isValid())
-            setMessage(tr("Waiting for your location…"));
+            setMessage(tr("Waiting for your location…"), true);
         m_source->startUpdates();
     }
     return m_started;
@@ -170,7 +170,7 @@ void MapLocation::prepareForSleep(bool sleeping)
     if (!m_simulating) {
         displayFix({});
         if (m_following)
-            setMessage(tr("Waiting for your location…"));
+            setMessage(tr("Waiting for your location…"), true);
     }
     emit suspending();
 }
@@ -236,7 +236,7 @@ void MapLocation::clearLostFix()
     m_waitingForFreshFix = true;
     displayFix({}, false, false);
     if (m_following)
-        setMessage(tr("Waiting for your location…"));
+        setMessage(tr("Waiting for your location…"), true);
 }
 
 void MapLocation::endSimulation()
@@ -288,7 +288,7 @@ void MapLocation::connectSource()
             break;
         case QGeoPositionInfoSource::UpdateTimeoutError:
             if (m_following && !m_fix.isValid())
-                setMessage(tr("Waiting for your location…"));
+                setMessage(tr("Waiting for your location…"), true);
             break;
         case QGeoPositionInfoSource::NoError:
             break;
@@ -398,11 +398,12 @@ void MapLocation::displayFix(const QGeoPositionInfo &fix, bool estimated, bool u
     emit fixChanged();
 }
 
-void MapLocation::setMessage(const QString &message)
+void MapLocation::setMessage(const QString &message, bool waiting)
 {
-    if (m_message == message)
+    if (m_message == message && m_waiting == waiting)
         return;
     m_message = message;
+    m_waiting = waiting;
     emit messageChanged();
 }
 namespace {

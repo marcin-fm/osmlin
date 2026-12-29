@@ -17,6 +17,7 @@ Kirigami.ScrollablePage {
     required property var layers
     required property var savedPlaces
     required property bool canStartFromLocation
+    required property var mapLocation
 
     function closeRequested() {
         layers.pop()
@@ -138,6 +139,7 @@ Kirigami.ScrollablePage {
         property var choices: []
         property var selected: []
         property string error: ""
+        property bool locationRetry: false
 
         onAboutToShow: {
             choices = page.markers.activeRouteChoices()
@@ -145,6 +147,7 @@ Kirigami.ScrollablePage {
             fromLocation.checked = false
             roundTrip.checked = false
             error = ""
+            locationRetry = false
         }
 
         Connections {
@@ -153,6 +156,7 @@ Kirigami.ScrollablePage {
                 if (routeDialog.visible) {
                     routeDialog.choices = page.markers.activeRouteChoices()
                     routeDialog.selected = []
+                    routeDialog.locationRetry = false
                     routeDialog.error = qsTr("Markers changed. Select them again.")
                 }
             }
@@ -165,6 +169,10 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 visible: page.canStartFromLocation
                 text: qsTr("Start from my location")
+                onToggled: {
+                    routeDialog.locationRetry = false
+                    routeDialog.error = ""
+                }
             }
             QQC.CheckBox {
                 id: roundTrip
@@ -176,8 +184,11 @@ Kirigami.ScrollablePage {
                 objectName: "markerRouteSelectAll"
                 text: routeDialog.selected.length === routeDialog.choices.length ? qsTr("Deselect all") : qsTr("Select all")
                 enabled: routeDialog.choices.length > 0
-                onClicked: routeDialog.selected = routeDialog.selected.length === routeDialog.choices.length
-                    ? [] : Array.from(routeDialog.choices, (choice, index) => index)
+                onClicked: {
+                    routeDialog.selected = routeDialog.selected.length === routeDialog.choices.length
+                        ? [] : Array.from(routeDialog.choices, (choice, index) => index)
+                    routeDialog.locationRetry = false
+                }
             }
             QQC.ScrollView {
                 id: routeChoices
@@ -203,12 +214,27 @@ Kirigami.ScrollablePage {
                                 routeDialog.selected = checked ? [...selection, row]
                                     : selection.filter(selectedRow => selectedRow !== row)
                                 routeDialog.error = ""
+                                routeDialog.locationRetry = false
                             }
                         }
                     }
                 }
             }
             Kirigami.InlineMessage {
+                objectName: "markerRouteLocationStatus"
+                Layout.fillWidth: true
+                visible: routeDialog.locationRetry
+                readonly property bool available: page.mapLocation?.coordinate.isValid ?? false
+                readonly property string locationMessage: page.mapLocation?.message ?? ""
+                readonly property bool failed: !available && locationMessage.length > 0
+                    && !(page.mapLocation?.waiting ?? false)
+                type: failed ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+                text: available ? qsTr("Location available. Tap Navigate to try again.")
+                    : failed ? locationMessage
+                    : qsTr("Waiting for your location. When it is available, tap Navigate again.")
+            }
+            Kirigami.InlineMessage {
+                objectName: "markerRouteError"
                 Layout.fillWidth: true
                 visible: routeDialog.error.length > 0
                 type: Kirigami.MessageType.Error
@@ -220,10 +246,15 @@ Kirigami.ScrollablePage {
                 text: qsTr("Navigate")
                 enabled: routeDialog.selected.length >= (fromLocation.checked ? 1 : 2)
                 onClicked: {
-                    const error = page.savedPlaces.planMarkerRoute(
+                    routeDialog.locationRetry = false
+                    routeDialog.error = ""
+                    const result = page.savedPlaces.planMarkerRoute(
                         routeDialog.selected, fromLocation.checked, roundTrip.checked)
-                    if (error.length > 0) {
-                        routeDialog.error = error
+                    if (result.error) {
+                        if (result.waiting)
+                            routeDialog.locationRetry = true
+                        else
+                            routeDialog.error = result.error
                         return
                     }
                     routeDialog.close()

@@ -681,25 +681,31 @@ void MapView::sortRouteStopsByDistance()
 
 QString MapView::routeThroughMarkers(const QList<int> &rows, bool fromLocation, bool roundTrip)
 {
+    return routeThroughMarkersResult(rows, fromLocation, roundTrip).value(QStringLiteral("error")).toString();
+}
+
+QVariantMap MapView::routeThroughMarkersResult(const QList<int> &rows, bool fromLocation, bool roundTrip)
+{
     if (m_openedMaps.isEmpty())
-        return tr("Open an offline map with routing data.");
+        return {{QStringLiteral("error"), tr("Open an offline map with routing data.")}};
     auto points = m_markers ? m_markers->selectedActiveLocations(rows) : QList<QPointF>();
     if (points.isEmpty())
-        return tr("Select at least one active marker.");
+        return {{QStringLiteral("error"), tr("Select at least one active marker.")}};
     if (fromLocation) {
         if (m_location)
             m_location->startUpdates();
         const auto fix = m_location ? m_location->fix() : QGeoPositionInfo();
         if (!fix.isValid()) {
-            return m_location && !m_location->message().isEmpty()
-                ? m_location->message() : tr("Your location is unavailable.");
+            return {{QStringLiteral("error"), m_location && !m_location->message().isEmpty()
+                ? m_location->message() : tr("Your location is unavailable.")},
+                {QStringLiteral("waiting"), m_location && m_location->waiting()}};
         }
         points.prepend({fix.coordinate().longitude(), fix.coordinate().latitude()});
     }
     if (roundTrip && points.size() > 1)
         points.append(points.constFirst());
     if (!m_routePlanner.beginThrough(points))
-        return tr("Select two different locations to plan a route.");
+        return {{QStringLiteral("error"), tr("Select two different locations to plan a route.")}};
     return {};
 }
 
