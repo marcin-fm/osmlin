@@ -252,6 +252,7 @@ public:
     Q_INVOKABLE void activateInstalledMap(const QUrl &file);
     Q_INVOKABLE void deactivateInstalledMap(const QUrl &file);
     void restoreMaps(const QList<QUrl> &urls, const QPointF &center, float zoom);
+    Q_INVOKABLE QObject *overlayItemOwner(QQuickItem *item) const;
     Q_INVOKABLE void beginGesture(const QPointF &position, bool dragging = true);
     Q_INVOKABLE void moveGesture(const QPointF &position, qreal zoomDelta = 0, qreal rotation = 0);
     Q_INVOKABLE void moveTwoFingerGesture(const QPointF &firstStart, const QPointF &secondStart,

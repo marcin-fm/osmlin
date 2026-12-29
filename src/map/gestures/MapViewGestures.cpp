@@ -5,6 +5,12 @@
 #include <optional>
 #include <QtMath>
 
+QObject *MapView::overlayItemOwner(QQuickItem *item) const
+{
+    // A Controls popup owns its visual item, but Item.parent in QML is the overlay.
+    return item ? item->parent() : nullptr;
+}
+
 void MapView::beginGesture(const QPointF &position, bool dragging)
 {
     clearRuler();

@@ -9,6 +9,7 @@ class PreferencesTest : public QObject
 private slots:
     void cleanup();
     void selectsDisplayLanguageWithTouch();
+    void displayLanguageSwipeLeavesMapStill();
     void changesCompactUnitsWithKeyboard_data();
     void changesCompactUnitsWithKeyboard();
     void formatsProfileUnits();

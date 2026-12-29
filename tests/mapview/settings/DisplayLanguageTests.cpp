@@ -1,6 +1,7 @@
 #include "PreferencesTest.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
+#include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
 
 #include <QQmlApplicationEngine>
@@ -11,6 +12,51 @@
 #include <QtTest>
 
 using namespace MapViewTestSupport;
+
+void PreferencesTest::displayLanguageSwipeLeavesMapStill()
+{
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("displayLanguageDialog"));
+    auto *drag = window->findChild<QObject *>(QStringLiteral("testMapDragHandler"));
+    QVERIFY(map && dialog && drag);
+    map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_COMPARE(map->zoom(), 16);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *choice = sceneItem(window->contentItem(), QStringLiteral("displayLanguageRadio-de"));
+    QVERIFY(choice && choice->isVisible());
+    const auto start = sceneCenter(choice);
+    const QPoint end(start.x(), 160);
+    auto *touch = QTest::createTouchDevice();
+    QSignalSpy dragChanges(drag, SIGNAL(activeChanged()));
+    QVERIFY(dragChanges.isValid());
+    const auto before = map->center();
+    const auto swipe = [&](bool insideDialog) {
+        QTest::touchEvent(window, touch).press(0, start, window);
+        if (insideDialog)
+            QTRY_VERIFY(choice->property("pressed").toBool());
+        for (int step = 1; step <= 8; ++step) {
+            QTest::qWait(20);
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 8, window);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+    };
+    swipe(true);
+    QVERIFY(!QTest::currentTestFailed());
+    QTRY_VERIFY(!choice->property("pressed").toBool());
+    QVERIFY(dialog->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(dragChanges.size(), 0);
+    QCOMPARE(map->center(), before);
+    swipe(false);
+    QTRY_VERIFY(!dragChanges.isEmpty());
+    QTRY_VERIFY(map->center() != before);
+}
 
 static void revealLanguageRow(QQuickWindow *window, QPointingDevice *touch, QQuickItem *scroll,
                               QQuickItem *row, qreal x)

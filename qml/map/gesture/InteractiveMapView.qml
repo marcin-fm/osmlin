@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as QQC
 import Osmlin
 
 MapView {
@@ -13,6 +14,17 @@ MapView {
 
     signal keyboardActionRequested(string action)
 
+    // Passive grabs can reach the map even when a dialog accepts the press.
+    // The overlay also hosts modeless popups, which leave the map interactive.
+    readonly property bool modalPopupVisible: {
+        for (const item of QQC.Overlay.overlay?.visibleChildren ?? []) {
+            const popup = map.overlayItemOwner(item)
+            if (popup?.modal === true && popup.visible)
+                return true
+        }
+        return false
+    }
+    readonly property bool gesturesBlocked: gestures.modalVisible || gestures.placeGestureBlocked
     readonly property bool pickingRoutePoint: routePlanner.state === RoutePlanner.PickStart
                                                || routePlanner.state === RoutePlanner.PickDestination
     property alias touchStarted: gestures.touchStarted
@@ -74,15 +86,10 @@ MapView {
         measuring: map.measuring
     }
 
-    Connections {
-        target: map.placeActionsPanel
-        function onActionsSheetVisibleChanged() { gestures.updatePlaceGestureBlock() }
-    }
-
     DragHandler {
         id: drag
         objectName: "testMapDragHandler"
-        enabled: !map.drawerOpened && !map.editPointsOpen && !map.placeActionsPanel.actionsSheetVisible
+        enabled: !map.drawerOpened && !map.editPointsOpen && !map.gesturesBlocked
 
         target: null
         onActiveChanged: gestures.dragActiveChanged()
@@ -118,6 +125,7 @@ MapView {
     PinchHandler {
         id: pinch
         objectName: "testMapPinchHandler"
+        enabled: !map.gesturesBlocked
 
         target: null
         onActiveChanged: gestures.pinchActiveChanged()
@@ -125,18 +133,18 @@ MapView {
     }
 
     TapHandler {
-        enabled: !map.measuring && (map.routePlanner.state === RoutePlanner.PickStart
+        enabled: !map.gesturesBlocked && !map.measuring && (map.routePlanner.state === RoutePlanner.PickStart
                  || map.routePlanner.state === RoutePlanner.PickDestination)
         onTapped: eventPoint => map.chooseRoutePoint(eventPoint.position)
     }
 
     TapHandler {
-        enabled: map.measuring && map.mapAvailable
+        enabled: !map.gesturesBlocked && map.measuring && map.mapAvailable
         onTapped: eventPoint => map.pickMeasurementPoint(eventPoint.position)
     }
 
     TapHandler {
-        enabled: !map.measuring && map.mapAvailable
+        enabled: !map.gesturesBlocked && !map.measuring && map.mapAvailable
                  && !map.pickingRoutePoint
         onLongPressed: {
             const selectCenter = map.navigationInfo?.enabled && map.location?.following
@@ -153,7 +161,7 @@ MapView {
     }
 
     TapHandler {
-        enabled: !map.measuring && map.mapAvailable && map.distanceByTap && !map.pickingRoutePoint
+        enabled: !map.gesturesBlocked && !map.measuring && map.mapAvailable && map.distanceByTap && !map.pickingRoutePoint
                  && !map.navigationInfo?.enabled
         exclusiveSignals: TapHandler.SingleTap | TapHandler.DoubleTap
         onSingleTapped: eventPoint => {
@@ -165,7 +173,7 @@ MapView {
     TapHandler {
         acceptedButtons: Qt.RightButton
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
-        enabled: !map.measuring && map.mapAvailable
+        enabled: !map.gesturesBlocked && !map.measuring && map.mapAvailable
                  && map.routePlanner.state !== RoutePlanner.PickStart
                  && map.routePlanner.state !== RoutePlanner.PickDestination
         onTapped: eventPoint => map.selectMapPoint(eventPoint.position)
@@ -173,6 +181,7 @@ MapView {
 
     WheelHandler {
         target: null
+        enabled: !map.gesturesBlocked
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: event => {
             const delta = event.angleDelta.y / 120

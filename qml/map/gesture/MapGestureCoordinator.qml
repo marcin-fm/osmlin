@@ -17,8 +17,13 @@ QtObject {
     property point rulerFirst
     property point rulerSecond
 
+    // Keep tracking passive touch points until the last finger is lifted, even
+    // when an outside press dismisses the modal before the gesture ends.
+    readonly property bool modalVisible: mapView.modalPopupVisible || placeActionsPanel.actionsSheetVisible
+    onModalVisibleChanged: updatePlaceGestureBlock()
+
     function updatePlaceGestureBlock() {
-        if (placeActionsPanel.actionsSheetVisible
+        if (modalVisible
                 && (dragHandler.active || pinchHandler.active || firstTouchHandler.active || secondTouchHandler.active)) {
             placeGestureBlocked = true
             twoFingerTapCanceled = true
