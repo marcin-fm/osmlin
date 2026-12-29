@@ -246,6 +246,22 @@ void MapViewTest::opensPlaceBackupWithTouch()
     QVERIFY(placesGroup && placesSelection && category);
     QVERIFY(!category->isVisible());
     QCOMPARE(placesSelection->property("checkState").toInt(), int(Qt::Checked));
+    auto *accessibleSelection = QAccessible::queryAccessibleInterface(placesSelection);
+    QVERIFY(accessibleSelection);
+    QCOMPARE(accessibleSelection->role(), QAccessible::CheckBox);
+    QCOMPARE(accessibleSelection->text(QAccessible::Name), QStringLiteral("Select all: My Places"));
+    QVERIFY(placesSelection->height() >= placesGroup->height() * 3.0 / 3.5 - 1);
+    QVERIFY(placesSelection->width() >= placesGroup->height() * 3.0 / 3.5 - 1);
+    revealControl(placesSelection);
+    const auto upperPoint = placesSelection->mapToScene(
+        QPointF(placesSelection->width() / 2, 3)).toPoint();
+    QTest::touchEvent(window, touch).press(0, upperPoint, window);
+    QTest::touchEvent(window, touch).release(0, upperPoint, window);
+    QTRY_COMPARE(placesSelection->property("checkState").toInt(), int(Qt::Unchecked));
+    QVERIFY(!category->isVisible());
+    QVERIFY(tap(placesSelection));
+    QTRY_COMPARE(placesSelection->property("checkState").toInt(), int(Qt::Checked));
+    QVERIFY(!category->isVisible());
     QVERIFY(tap(placesGroup));
     QTRY_VERIFY(category->isVisible());
     QVERIFY(tap(category));

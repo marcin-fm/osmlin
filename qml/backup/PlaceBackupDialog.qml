@@ -192,10 +192,13 @@ Kirigami.Dialog {
                     }
                 }
             }
-            QQC.CheckBox {
+            QQC.CheckDelegate {
                 objectName: group.controlName + "Selection"
                 Accessible.name: qsTr("Select all: %1").arg(group.title)
-                Layout.rightMargin: Kirigami.Units.largeSpacing
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 3
+                Layout.minimumHeight: Kirigami.Units.gridUnit * 3
+                leftPadding: Kirigami.Units.largeSpacing * 2
+                rightPadding: leftPadding
                 tristate: true
                 checkState: group.selected === 0 ? Qt.Unchecked
                     : group.selected === group.available.length ? Qt.Checked : Qt.PartiallyChecked
