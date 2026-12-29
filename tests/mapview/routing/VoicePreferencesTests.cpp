@@ -95,7 +95,7 @@ void MapViewTest::persistsVoiceProviderPreferences()
     QSettings voiceSettings(voiceDir.filePath(QStringLiteral("voice.ini")), QSettings::IniFormat);
     RoutePlanner voicePlanner;
     voicePlanner.setSettings(voiceSettings);
-    voicePlanner.setAvailableVoiceEngines({QStringLiteral("mock"), QStringLiteral("recorded:en_0.voice.zip")});
+    voicePlanner.setAvailableVoiceEngines({QStringLiteral("test-engine"), QStringLiteral("recorded:en_0.voice.zip")});
     QStringList events;
     connect(&voicePlanner, &RoutePlanner::stopSpeaking, &voicePlanner, [&] {
         events.append(QStringLiteral("stop:") + voiceSettings.value(QStringLiteral("navigation/voiceProvider/car")).toString());
@@ -125,14 +125,14 @@ void MapViewTest::persistsVoiceProviderPreferences()
     voiceProviderSpy.clear();
     voiceProvidersSpy.clear();
     QCOMPARE(voicePlanner.voiceProvider(), QStringLiteral("auto"));
-    voicePlanner.setVoiceProvider(QStringLiteral("mock"));
+    voicePlanner.setVoiceProvider(QStringLiteral("test-engine"));
     QCOMPARE(voiceProviderSpy.count(), 1);
     QCOMPARE(voiceProvidersSpy.count(), 1);
-    voicePlanner.setVoiceProvider(QStringLiteral("mock"));
+    voicePlanner.setVoiceProvider(QStringLiteral("test-engine"));
     QCOMPARE(voiceProviderSpy.count(), 1);
     QCOMPARE(voiceProvidersSpy.count(), 1);
     voicePlanner.setVoiceProvider(QStringLiteral("unknown"));
-    QCOMPARE(voicePlanner.voiceProvider(), QStringLiteral("mock"));
+    QCOMPARE(voicePlanner.voiceProvider(), QStringLiteral("test-engine"));
     QCOMPARE(voiceProviderSpy.count(), 1);
     QCOMPARE(voiceProvidersSpy.count(), 1);
     RoutePlanner voiceRestored;
@@ -140,24 +140,24 @@ void MapViewTest::persistsVoiceProviderPreferences()
     QCOMPARE(voiceRestored.voiceProvider(), QStringLiteral("disabled"));
     QVERIFY(voiceRestored.voiceMuted());
     voiceRestored.setProfile(QStringLiteral("bicycle"));
-    QCOMPARE(voiceRestored.voiceProvider(), QStringLiteral("mock"));
+    QCOMPARE(voiceRestored.voiceProvider(), QStringLiteral("test-engine"));
     QCOMPARE(voiceRestored.voiceProviders().last().toMap().value(QStringLiteral("value")).toString(),
-             QStringLiteral("mock"));
+             QStringLiteral("test-engine"));
     QCOMPARE(voiceRestored.voiceProviders().last().toMap().value(QStringLiteral("label")).toString(),
-             QStringLiteral("mock (unavailable)"));
+             QStringLiteral("test-engine (unavailable)"));
     QSignalSpy restoredCatalogSpy(&voiceRestored, &RoutePlanner::voiceProvidersChanged);
-    voiceRestored.setAvailableVoiceEngines({QStringLiteral("mock")});
+    voiceRestored.setAvailableVoiceEngines({QStringLiteral("test-engine")});
     QCOMPARE(restoredCatalogSpy.count(), 1);
     QCOMPARE(voiceRestored.voiceProviders().size(), 3);
     QCOMPARE(voiceRestored.voiceProviders().last().toMap().value(QStringLiteral("label")).toString(),
-             QStringLiteral("mock"));
-    voiceRestored.setAvailableVoiceEngines({QStringLiteral("mock")});
+             QStringLiteral("test-engine"));
+    voiceRestored.setAvailableVoiceEngines({QStringLiteral("test-engine")});
     QCOMPARE(restoredCatalogSpy.count(), 1);
     voiceRestored.setAvailableVoiceEngines({});
     QCOMPARE(restoredCatalogSpy.count(), 2);
-    QCOMPARE(voiceRestored.voiceProvider(), QStringLiteral("mock"));
+    QCOMPARE(voiceRestored.voiceProvider(), QStringLiteral("test-engine"));
     QCOMPARE(voiceRestored.voiceProviders().last().toMap().value(QStringLiteral("label")).toString(),
-             QStringLiteral("mock (unavailable)"));
+             QStringLiteral("test-engine (unavailable)"));
     voicePlanner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
     QCOMPARE(voiceProviderSpy.count(), 2);
     QCOMPARE(voiceProvidersSpy.count(), 2);
@@ -177,23 +177,23 @@ void SpokenManeuverTest::reentrantVoicePreferences()
     RoutePlanner reentrant;
     QSettings reentrantSettings(voiceDir.filePath(QStringLiteral("reentrant.ini")), QSettings::IniFormat);
     reentrant.setSettings(reentrantSettings);
-    reentrant.setAvailableVoiceEngines({QStringLiteral("mock")});
+    reentrant.setAvailableVoiceEngines({QStringLiteral("test-engine")});
     QStringList nested;
     connect(&reentrant, &RoutePlanner::stopSpeaking, &reentrant, [&] {
         nested.append(QStringLiteral("stop:") + reentrant.voiceProvider());
         if (reentrant.voiceProvider() == QStringLiteral("disabled"))
-            reentrant.setVoiceProvider(QStringLiteral("mock"));
+            reentrant.setVoiceProvider(QStringLiteral("test-engine"));
     });
     connect(&reentrant, &RoutePlanner::voiceProviderChanged, &reentrant,
             [&] { nested.append(QStringLiteral("provider:") + reentrant.voiceProvider()); });
     connect(&reentrant, &RoutePlanner::voiceProvidersChanged, &reentrant,
             [&] { nested.append(QStringLiteral("catalog:") + reentrant.voiceProvider()); });
     reentrant.setVoiceProvider(QStringLiteral("disabled"));
-    QCOMPARE(nested, QStringList({QStringLiteral("stop:disabled"), QStringLiteral("stop:mock"),
-                                  QStringLiteral("provider:mock"), QStringLiteral("catalog:mock"),
-                                  QStringLiteral("provider:mock"), QStringLiteral("catalog:mock")}));
+    QCOMPARE(nested, QStringList({QStringLiteral("stop:disabled"), QStringLiteral("stop:test-engine"),
+                                  QStringLiteral("provider:test-engine"), QStringLiteral("catalog:test-engine"),
+                                  QStringLiteral("provider:test-engine"), QStringLiteral("catalog:test-engine")}));
     QCOMPARE(reentrantSettings.value(QStringLiteral("navigation/voiceProvider/car")).toString(),
-             QStringLiteral("mock"));
+             QStringLiteral("test-engine"));
 
     QStringList profileEvents;
     connect(&reentrant, &RoutePlanner::stopSpeaking, &reentrant, [&] {
@@ -209,6 +209,30 @@ void SpokenManeuverTest::reentrantVoicePreferences()
     QCOMPARE(profileEvents, QStringList({QStringLiteral("stop:custom"), QStringLiteral("stop:nested"),
                                         QStringLiteral("provider:nested"), QStringLiteral("catalog:nested"),
                                         QStringLiteral("provider:nested"), QStringLiteral("catalog:nested")}));
+}
+
+void SpokenManeuverTest::excludesSilentMockVoiceEngine()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("navigation/voiceProvider/car"), QStringLiteral("disabled"));
+    settings.setValue(QStringLiteral("navigation/voiceProvider/custom"), QStringLiteral("mock"));
+    RoutePlanner planner;
+    QSignalSpy changes(&planner, &RoutePlanner::voiceProvidersChanged);
+    planner.setAvailableVoiceEngines({QStringLiteral("mock")});
+    QCOMPARE(changes.count(), 0);
+    planner.setAvailableVoiceEngines({QStringLiteral("mock"), QStringLiteral("speechd")});
+    planner.setSettings(settings);
+    QCOMPARE(planner.voiceProvider(), QStringLiteral("disabled"));
+    planner.setAutoFollowProfile(QStringLiteral("custom"));
+    QCOMPARE(planner.voiceProvider(), QStringLiteral("auto"));
+    QCOMPARE(settings.value(QStringLiteral("navigation/voiceProvider/custom")).toString(), QStringLiteral("auto"));
+    QCOMPARE(planner.voiceProviders().size(), 3);
+    QCOMPARE(planner.voiceProviders().last().toMap().value(QStringLiteral("value")).toString(), QStringLiteral("speechd"));
+    planner.setVoiceProvider(QStringLiteral("speechd"));
+    planner.setVoiceProvider(QStringLiteral("mock"));
+    QCOMPARE(planner.voiceProvider(), QStringLiteral("speechd"));
 }
 
 void SpokenManeuverTest::voiceCatalogTracksSelectionAndEngineOrder()

@@ -9,6 +9,7 @@ private slots:
     void redLightCameraPreference();
     void sharedEngineVoicePreferences();
     void reentrantVoicePreferences();
+    void excludesSilentMockVoiceEngine();
     void voiceCatalogTracksSelectionAndEngineOrder();
     void voiceCatalogFollowsProfile();
     void voiceCatalogNotificationAllowsReplacementAndDeletion();

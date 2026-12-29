@@ -10,6 +10,8 @@
 #include <utility>
 
 namespace {
+// Qt's mock plugin simulates speech events without playing audio.
+const auto silentEngine = QStringLiteral("mock");
 constexpr int routeEventWarnings = RoutePlanner::RouteRecalculation | RoutePlanner::RouteDeviation;
 constexpr int defaultSpokenWarnings = RoutePlanner::TrafficWarnings | routeEventWarnings;
 constexpr int keepInformingIntervals[] = {0, 1, 2, 3, 5, 7, 10, 15, 20, 25, 30};
@@ -39,7 +41,12 @@ void VoicePreferences::load(QSettings &settings)
     m_providers.clear();
     settings.beginGroup(QStringLiteral("navigation/voiceProvider"));
     for (const auto &profile : settings.childKeys()) {
-        const auto provider = settings.value(profile).toString();
+        auto provider = settings.value(profile).toString();
+        if (provider == silentEngine) {
+            // Keep an explicit override for profiles that inherit another voice.
+            provider = QStringLiteral("auto");
+            settings.setValue(profile, provider);
+        }
         if (!provider.isEmpty())
             m_providers.insert(profile, provider);
     }
@@ -111,9 +118,11 @@ QString VoicePreferences::provider(const QString &profile, const QString &follow
 
 bool VoicePreferences::setAvailableEngines(const QStringList &engines)
 {
-    if (m_engines == engines)
+    auto available = engines;
+    available.removeAll(silentEngine);
+    if (m_engines == available)
         return false;
-    m_engines = engines;
+    m_engines = std::move(available);
     return true;
 }
 
