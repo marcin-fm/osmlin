@@ -290,9 +290,14 @@ void MapViewTest::recordsTrackWithTouch()
     };
     source->report(first, 1, 200); // Poor accuracy.
     QCOMPARE(recorder.pointCount(), 0);
+    auto *pointCount = sceneItem(window->contentItem(), QStringLiteral("recordingPointCount"));
+    QVERIFY(pointCount && pointCount->isVisible());
+    QTRY_COMPARE(pointCount->property("text").toString(), QStringLiteral("0 points recorded"));
     source->report(first, 2);
+    QTRY_COMPARE(pointCount->property("text").toString(), QStringLiteral("1 point recorded"));
     source->report(second, 3);
     QTRY_COMPARE(recorder.pointCount(), 2);
+    QTRY_COMPARE(pointCount->property("text").toString(), QStringLiteral("2 points recorded"));
     QVERIFY(recorder.canSave());
     QVERIFY(recorder.distance() > 100 && recorder.distance() < 120);
     QCOMPARE(recorder.duration(), 1.0);
@@ -331,6 +336,7 @@ void MapViewTest::recordsTrackWithTouch()
     saveScreenshot(window, QStringLiteral("phone-recording.png"));
     tap(QStringLiteral("nextRecordingSegment"));
     QTRY_VERIFY(recorder.segmentPending());
+    QTRY_COMPARE(pointCount->property("text").toString(), QStringLiteral("Next fix starts a new segment"));
     QVERIFY(setMarkerTime(3));
     source->report(second, 4);
     const auto secondEpoch = source->epoch;

@@ -189,11 +189,16 @@ QQC.Dialog {
                 text: TrackDuration.format(dialog.durationFormats, dialog.recorder ? dialog.recorder.duration : 0)
             }
             QQC.Label {
+                objectName: "recordingPointCount"
                 Layout.columnSpan: 2
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: dialog.recorder && dialog.recorder.segmentPending ? qsTr("Next fix starts a new segment")
-                    : qsTr("%n point(s) recorded", "", dialog.recorder ? dialog.recorder.pointCount : 0)
+                text: {
+                    if (dialog.recorder?.segmentPending)
+                        return qsTr("Next fix starts a new segment")
+                    const count = dialog.recorder?.pointCount ?? 0
+                    return count === 1 ? qsTr("1 point recorded") : qsTr("%Ln points recorded", "", count)
+                }
             }
         }
         Kirigami.InlineMessage {

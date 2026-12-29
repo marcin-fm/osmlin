@@ -205,7 +205,7 @@ int main(int argc, char **argv)
     QQmlEngine engine;
     QQmlComponent component(&engine);
     component.setData("import QtQuick\nQtObject { property string text: qsTranslate(\"Main\", \"Search\");"
-                      " property string count: qsTranslate(\"RecordingDialog\", \"%n point(s) recorded\", \"\", 2);"
+                      " property string count: qsTranslate(\"RecordingDialog\", \"%Ln points recorded\", \"\", 2);"
                       " property string marker: qsTranslate(\"MapMarkersPage\", \"Restore marker %1\").arg(\"Same (1)\") }", QUrl());
     QObject *object = component.create();
     if (!object) {
@@ -214,6 +214,18 @@ int main(int argc, char **argv)
     }
     const auto text = object->property("text").toString();
     const auto count = object->property("count").toString();
+    const auto zero = QCoreApplication::translate("RecordingDialog", "%Ln points recorded", nullptr, 0);
+    const auto one = QCoreApplication::translate("RecordingDialog", "1 point recorded");
+    const auto three = QCoreApplication::translate("RecordingDialog", "%Ln points recorded", nullptr, 3);
+    const bool recordingMessages = locale.language() == QLocale::French
+        ? zero == QStringLiteral("0 point enregistré") && one == QStringLiteral("1 point enregistré")
+            && count == QStringLiteral("2 points enregistrés") && three == QStringLiteral("3 points enregistrés")
+        : locale.language() == QLocale::German
+        ? zero == QStringLiteral("0 Punkte aufgezeichnet") && one == QStringLiteral("1 Punkt aufgezeichnet")
+            && count == QStringLiteral("2 Punkte aufgezeichnet") && three == QStringLiteral("3 Punkte aufgezeichnet")
+        : locale.language() == QLocale::Arabic
+        && zero == QStringLiteral("لم تُسجّل أي نقطة") && one == QStringLiteral("سُجّلت نقطة واحدة")
+        && count == QStringLiteral("سُجّلت نقطتان") && three == QStringLiteral("سُجّلت ٣ نقاط");
     const bool fallback = QCoreApplication::translate("Main", "Not translated") == QStringLiteral("Not translated");
     const auto oneProcessed = QCoreApplication::translate("OfflineMapsPage", "%n map(s) processed.", nullptr, 1);
     const auto twoProcessed = QCoreApplication::translate("OfflineMapsPage", "%n map(s) processed.", nullptr, 2);
@@ -241,7 +253,7 @@ int main(int argc, char **argv)
     const bool trackFilterTranslated = !trackFilters.startsWith(QStringLiteral("Track files"))
         && trackFilters.endsWith(QStringLiteral("(*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)"));
     const bool profileUnitMessages = checkProfileUnitMessages(translator, locale);
-    const bool ok = categoryFallback && categoryTranslated && categoryRestored && fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
+    const bool ok = categoryFallback && categoryTranslated && categoryRestored && fallback && text != QStringLiteral("Search") && recordingMessages
         && batchMessages && mainMessages && startupMessages && shareMessages && imageryMessages && routePanelMessages
         && markerMessages && orientationMessages && trackFilterTranslated && pluginTokens && profileUnitMessages
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);

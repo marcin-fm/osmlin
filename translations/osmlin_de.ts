@@ -115,7 +115,8 @@
 </context>
 
 <context><name>RecordingDialog</name>
-<message numerus="yes"><source>%n point(s) recorded</source><translation><numerusform>%n Punkt aufgezeichnet</numerusform><numerusform>%n Punkte aufgezeichnet</numerusform></translation></message>
+<message><source>1 point recorded</source><translation>1 Punkt aufgezeichnet</translation></message>
+<message numerus="yes"><source>%Ln points recorded</source><translation><numerusform>%Ln Punkt aufgezeichnet</numerusform><numerusform>%Ln Punkte aufgezeichnet</numerusform></translation></message>
 </context>
 <context><name>OfflineMapsPage</name>
 <message numerus="yes"><source>%n map(s) processed.</source><translation><numerusform>%n Karte verarbeitet.</numerusform><numerusform>%n Karten verarbeitet.</numerusform></translation></message>

@@ -419,6 +419,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Add selected favorites to map markers, an existing GPX track, or the navigation plan.
 - [ ] **Fill remaining track workflows** — Android [tracks](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/tracks/); osmlin [Tracks](src/tracks/Tracks.cpp), [TrackWaypoints](src/tracks/TrackWaypoints.cpp).
   - [ ] Choose per profile whether to save recordings directly in the recording folder or automatically group them in `yyyy-MM` subfolders by recording date.
+  - [x] Show the recorded point count with the correct singular and plural forms in Trip recording.
   - [x] Allow a zero-second live-monitoring interval and use the time of processing for samples and navigation estimates.
   - [x] Match Android's whole-meter distance to the first active marker in live-monitoring reports without a route.
   - [x] Retry queued live-monitoring samples when a device fix fails recording quality filters.

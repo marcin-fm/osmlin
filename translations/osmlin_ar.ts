@@ -115,7 +115,8 @@
 </context>
 
 <context><name>RecordingDialog</name>
-<message numerus="yes"><source>%n point(s) recorded</source><translation><numerusform>لم تُسجّل أي نقطة</numerusform><numerusform>سُجّلت نقطة واحدة</numerusform><numerusform>سُجّلت نقطتان</numerusform><numerusform>سُجّلت %n نقاط</numerusform><numerusform>سُجّلت %n نقطة</numerusform><numerusform>سُجّلت %n نقطة</numerusform></translation></message>
+<message><source>1 point recorded</source><translation>سُجّلت نقطة واحدة</translation></message>
+<message numerus="yes"><source>%Ln points recorded</source><translation><numerusform>لم تُسجّل أي نقطة</numerusform><numerusform>سُجّلت نقطة واحدة</numerusform><numerusform>سُجّلت نقطتان</numerusform><numerusform>سُجّلت %Ln نقاط</numerusform><numerusform>سُجّلت %Ln نقطة</numerusform><numerusform>سُجّلت %Ln نقطة</numerusform></translation></message>
 </context>
 <context><name>OfflineMapsPage</name>
 <message numerus="yes"><source>%n map(s) processed.</source><translation><numerusform>لم تُعالَج أي خريطة.</numerusform><numerusform>عُولجت خريطة واحدة.</numerusform><numerusform>عُولجت خريطتان.</numerusform><numerusform>عُولجت %n خرائط.</numerusform><numerusform>عُولجت %n خريطة.</numerusform><numerusform>عُولجت %n خريطة.</numerusform></translation></message>
