@@ -1537,6 +1537,7 @@ if(BUILD_TESTING)
         tests/mapview/offline-maps/InstalledDownloadReactionsTests.cpp
         tests/mapview/offline-maps/LocalSelectionTests.cpp
         tests/mapview/offline-maps/OfflineMapsTests.cpp
+        tests/mapview/offline-maps/MapActivationTests.cpp
         tests/mapview/offline-maps/CatalogDetailsTests.cpp
         tests/mapview/offline-maps/OfflineMapsConsentTests.cpp
         tests/mapview/offline-maps/ActiveDownloadCancellationTests.cpp
