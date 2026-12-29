@@ -289,6 +289,10 @@ void MapViewTest::searchesFullOfflineAddressWithTouch()
     const auto panel = [window] { return sceneItem(window->contentItem(), QStringLiteral("placePanel")); };
     QTRY_VERIFY(panel() && panel()->isVisible());
     auto *addressPanel = panel();
+    auto *mapPage = window->findChild<QObject *>(QStringLiteral("mainMapPage"));
+    QVERIFY(mapPage);
+    QSignalSpy notifications(mapPage, SIGNAL(notificationRequested(QString)));
+    QVERIFY(notifications.isValid());
     QCOMPARE(addressPanel->property("placeAddress").toString(), QStringLiteral("100 Bridge Street, Westbrook"));
     QVERIFY(addressPanel->property("shareMessage").toString().contains(QStringLiteral("100 Bridge Street, Westbrook")));
     waitForLayers(window);
@@ -309,11 +313,25 @@ void MapViewTest::searchesFullOfflineAddressWithTouch()
     QVERIFY(tapControl(QStringLiteral("copyPlaceAddress")));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("100 Bridge Street, Westbrook"));
     QTRY_VERIFY(!shareDialog->property("opened").toBool());
+    QCOMPARE(notifications.size(), 1);
+    QCOMPARE(notifications.takeFirst().at(0).toString(), QStringLiteral("Copied to clipboard"));
     QVERIFY(tapControl(QStringLiteral("sharePlace")));
     QTRY_VERIFY(shareDialog->property("opened").toBool());
     QVERIFY(tapControl(QStringLiteral("copyPlaceShareCoordinates")));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("%1, %2")
         .arg(location.y(), 0, 'f', 6).arg(location.x(), 0, 'f', 6));
+    QCOMPARE(notifications.size(), 1);
+    QCOMPARE(notifications.takeFirst().at(0).toString(), QStringLiteral("Copied to clipboard"));
+    QTRY_VERIFY(!shareDialog->property("opened").toBool());
+    QVERIFY(tapControl(QStringLiteral("sharePlace")));
+    QTRY_VERIFY(shareDialog->property("opened").toBool());
+    const auto geoLink = shareDialog->property("shareGeoUrl").toString();
+    QVERIFY(geoLink.startsWith(QStringLiteral("geo:")));
+    QVERIFY(tapControl(QStringLiteral("copyPlaceGeoLink")));
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), geoLink);
+    QTRY_VERIFY(!shareDialog->property("opened").toBool());
+    QCOMPARE(notifications.size(), 1);
+    QCOMPARE(notifications.takeFirst().at(0).toString(), QStringLiteral("Copied to clipboard"));
 }
 
 

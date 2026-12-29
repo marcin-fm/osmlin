@@ -647,8 +647,14 @@ void LocationTest::showsCoordinateWidgetsWithTouch()
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("radius_ruler"), true));
     QTRY_VERIFY(item("radiusRulerLayer") && item("radiusRulerLayer")->isVisible());
     QVERIFY(status->isVisible());
+    auto *mapPage = window->findChild<QObject *>(QStringLiteral("mainMapPage"));
+    QVERIFY(mapPage);
+    QSignalSpy notifications(mapPage, SIGNAL(notificationRequested(QString)));
+    QVERIFY(notifications.isValid());
     QVERIFY(tap("mapWidget-coordinates_map_center"));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), centerText);
+    QCOMPARE(notifications.size(), 1);
+    QCOMPARE(notifications.takeFirst().at(0).toString(), QStringLiteral("Copied to clipboard"));
     QVERIFY(status->isVisible());
     QVERIFY(tap("mapWidget-radius_ruler"));
     QTRY_COMPARE(profiles.radiusRulerMode(), 1);

@@ -55,7 +55,10 @@ PlaceSelectionSession {
     }
 
     onMeasureRequested: measurementSession.start(location)
-    onCopyRequested: formatted => mapView.copyCoordinates(location, formatted)
+    onCopyRequested: formatted => {
+        mapView.copyCoordinates(location, formatted)
+        notificationRequested(qsTranslate("Main", "Copied to clipboard"))
+    }
     onMarkerRequested: {
         if (markers.add(placeName, location))
             dismiss()
