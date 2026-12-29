@@ -1611,6 +1611,7 @@ if(BUILD_TESTING)
         tests/mapview/transport/PublicTransportTest.h
         tests/mapview/map/RasterMapTests.cpp
         tests/mapview/map/RasterTest.h
+        tests/mapview/routing/online/EngineSettingsTests.cpp
         tests/mapview/routing/OnlineRoutingProviderTests.cpp
         tests/mapview/routing/RoutingOptionsTests.cpp
         tests/mapview/routing/RoutingProfileSelectionTests.cpp
