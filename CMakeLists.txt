@@ -1405,6 +1405,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/CloudSyncSchedulingTests.cpp
         tests/mapview/backup/CloudBackupTestSupport.cpp
         tests/mapview/backup/CloudBackupTestSupport.h
+        tests/mapview/backup/cloud/CloudTrashTests.cpp
         tests/mapview/backup/CloudInventoryTests.cpp
         tests/mapview/backup/CloudUploadRetryTests.cpp
         tests/mapview/backup/CloudAccountTests.cpp
