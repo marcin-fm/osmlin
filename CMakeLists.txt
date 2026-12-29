@@ -1868,6 +1868,7 @@ if(BUILD_TESTING)
         tests/offline-maps/MapDownloadsDuplicateConsentTests.cpp
         tests/offline-maps/regions/CatalogNavigationTests.cpp
         tests/offline-maps/MapDownloadsRegionTests.cpp
+        tests/offline-maps/update-batch/MapDownloadsBatchTests.cpp
         tests/offline-maps/MapDownloadsUpdateTests.cpp
         tests/offline-maps/MapDownloadsTransferReentryTests.cpp
         tests/offline-maps/MapDownloadsLiveScheduleTests.cpp
