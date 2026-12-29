@@ -1685,6 +1685,7 @@ if(BUILD_TESTING)
         tests/mapview/tracks/library/TrackVisibilityFailureTest.cpp
         tests/mapview/tracks/library/TrackLibraryChangeTest.h
         tests/mapview/tracks/library/TrackVisibilityReentryTest.h
+        tests/mapview/tracks/library/TrackExportTests.cpp
         tests/mapview/tracks/library/TrackLibraryChangeTest.cpp
         tests/mapview/tracks/library/TrackVisibilityReentryTest.cpp
         tests/mapview/tracks/TrackImportTests.cpp
