@@ -196,6 +196,7 @@ Kirigami.ScrollablePage {
 
         Item {
             id: chart
+            objectName: "astronomyChart"
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: Math.min(page.availableWidth, Kirigami.Units.gridUnit * 16)
             Layout.preferredHeight: width
@@ -207,6 +208,51 @@ Kirigami.ScrollablePage {
                 return Qt.point(width / 2 + Math.sin(angle) * distance,
                                 height / 2 - Math.cos(angle) * distance)
             }
+
+            function selected(body) {
+                return body.name === page.selectedName && !!body.catalogObject === page.selectedFromCatalog
+            }
+
+            function arrangeLabels() {
+                // Reserve all named markers before placing any text, including the selected star.
+                const occupied = []
+                const gap = Kirigami.Units.smallSpacing
+                for (let i = 0; i < labels.count; ++i) {
+                    const p = labels.itemAt(i).projected
+                    occupied.push(Qt.rect(p.x - gap, p.y - gap, 2 * gap, 2 * gap))
+                }
+                for (let i = 0; i < labels.count; ++i) {
+                    const label = labels.itemAt(i)
+                    const p = label.projected
+                    const w = label.width
+                    const h = label.height
+                    label.visible = false
+                    // Keep the text inside the horizon and next to its marker. If
+                    // crowded out, the name and coordinates remain in the list.
+                    for (const [dx, dy] of [[1, 0], [-1, 0], [0, -1], [0, 1],
+                                            [1, -1], [-1, -1], [1, 1], [-1, 1]]) {
+                        const cx = p.x + dx * (w / 2 + gap * 1.5)
+                        const cy = p.y + dy * (h / 2 + gap * 1.5)
+                        const farX = Math.abs(cx - width / 2) + w / 2
+                        const farY = Math.abs(cy - height / 2) + h / 2
+                        if (Math.hypot(farX, farY) > horizonRadius - gap)
+                            continue
+                        const x = cx - w / 2
+                        const y = cy - h / 2
+                        if (occupied.some(r => x < r.x + r.width && x + w > r.x
+                                           && y < r.y + r.height && y + h > r.y))
+                            continue
+                        label.x = x
+                        label.y = y
+                        label.visible = true
+                        occupied.push(Qt.rect(x - gap, y - gap, w + 2 * gap, h + 2 * gap))
+                        break
+                    }
+                }
+            }
+
+            onHorizonRadiusChanged: Qt.callLater(chart.arrangeLabels)
+            onHeightChanged: Qt.callLater(chart.arrangeLabels)
 
             Rectangle {
                 anchors.centerIn: parent
@@ -246,15 +292,36 @@ Kirigami.ScrollablePage {
 
             Repeater {
                 model: page.sky
-                delegate: QQC.Label {
+                delegate: Rectangle {
                     required property var modelData
-                    readonly property bool selected: modelData === page.objectDetails
+                    objectName: "astronomyMarker-" + modelData.name
                     readonly property point projected: chart.project(modelData.azimuth, modelData.altitude)
                     x: projected.x - width / 2
                     y: projected.y - height / 2
+                    width: chart.selected(modelData) ? 5 : modelData.catalogObject ? 2 : 3
+                    height: width
+                    radius: width / 2
+                    color: Kirigami.Theme.textColor
                     visible: modelData.altitude >= 0
-                    text: modelData.catalogObject && !selected ? "·" : "• " + modelData.name
-                    font.bold: selected
+                }
+            }
+
+            Repeater {
+                id: labels
+                model: page.sky.filter(body => body.altitude >= 0 && (!body.catalogObject || chart.selected(body)))
+                               .sort((a, b) => Number(chart.selected(b)) - Number(chart.selected(a)))
+                onItemAdded: Qt.callLater(chart.arrangeLabels)
+                delegate: QQC.Label {
+                    required property var modelData
+                    objectName: "astronomyLabel-" + modelData.name
+                    readonly property point projected: chart.project(modelData.azimuth, modelData.altitude)
+                    visible: false
+                    text: modelData.name
+                    textFormat: Text.PlainText
+                    font.bold: chart.selected(modelData)
+                    background: Rectangle { color: Kirigami.Theme.alternateBackgroundColor }
+                    onWidthChanged: Qt.callLater(chart.arrangeLabels)
+                    onHeightChanged: Qt.callLater(chart.arrangeLabels)
                     Accessible.ignored: true
                 }
             }

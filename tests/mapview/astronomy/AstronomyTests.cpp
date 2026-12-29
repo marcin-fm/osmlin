@@ -152,6 +152,45 @@ static void openSkyFromDrawer(QQuickWindow *window, BundledPlugins &plugins,
                 && page->isVisible());
 }
 
+static void checkSkyLabels(QQuickItem *page)
+{
+    auto *chart = sceneItem(page, QStringLiteral("astronomyChart"));
+    QVERIFY(chart);
+    QTRY_VERIFY(chart->width() > 0);
+    const auto body = [](const QString &name, double azimuth, double altitude) {
+        return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("azimuth"), azimuth},
+                           {QStringLiteral("altitude"), altitude}};
+    };
+    // The tight Moon, Mars and Jupiter group over Monaco on 29 December 2026.
+    QVERIFY(page->setProperty("sky", QVariantList{
+        body(QStringLiteral("Moon"), 114.2, 27.4), body(QStringLiteral("Mars"), 111.5, 35.8),
+        body(QStringLiteral("Jupiter"), 122.1, 46.2), body(QStringLiteral("Venus"), 0, 90),
+        body(QStringLiteral("Sun"), 0, -1)}));
+    QList<QRectF> names;
+    QList<QRectF> markers;
+    for (const auto &name : {QStringLiteral("Moon"), QStringLiteral("Mars"),
+                             QStringLiteral("Jupiter"), QStringLiteral("Venus")}) {
+        auto *label = sceneItem(chart, QStringLiteral("astronomyLabel-") + name);
+        auto *marker = sceneItem(chart, QStringLiteral("astronomyMarker-") + name);
+        QVERIFY(label && marker && marker->isVisible());
+        QTRY_VERIFY(label->isVisible() && label->width() > 0 && label->height() > 0);
+        QCOMPARE(label->property("text").toString(), name);
+        const auto bounds = label->mapRectToItem(chart, label->boundingRect());
+        QVERIFY(chart->boundingRect().contains(bounds));
+        for (const auto &other : names)
+            QVERIFY(!bounds.intersects(other));
+        names.append(bounds);
+        markers.append(marker->mapRectToItem(chart, marker->boundingRect()));
+    }
+    for (const auto &bounds : names)
+        for (const auto &marker : markers)
+            QVERIFY(!bounds.intersects(marker));
+    QCOMPARE(markers.last().center(), chart->boundingRect().center());
+    QVERIFY(!sceneItem(chart, QStringLiteral("astronomyLabel-Sun")));
+    auto *sun = sceneItem(chart, QStringLiteral("astronomyMarker-Sun"));
+    QVERIFY(sun && !sun->isVisible());
+}
+
 template<typename Tap>
 static void followMars(QQuickWindow *window, QQuickItem *page, QPointingDevice *touch,
                        const QDateTime &originalTime, const Tap &tap)
@@ -205,6 +244,9 @@ void AstronomyTest::opensAstronomyWithTouch()
         return;
     const auto originalTime = page->property("observationTime").toDateTime();
     QVERIFY(originalTime.isValid());
+    checkSkyLabels(page);
+    if (QTest::currentTestFailed())
+        return;
     const auto tap = [&](const QString &name) {
         // Showing and updating the editor can relayout the controls before the next frame.
         window->grabWindow();
