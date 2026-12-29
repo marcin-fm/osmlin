@@ -231,6 +231,13 @@
 <message><source>Permanently delete 1 selected map?</source><translation>هل تريد حذف الخريطة المحددة نهائيًا؟</translation></message>
 <message numerus="yes"><source>Permanently delete %Ln selected maps?</source><translation><numerusform>هل تريد حذف الخرائط المحددة نهائيًا؟</numerusform><numerusform>هل تريد حذف الخريطة المحددة نهائيًا؟</numerusform><numerusform>هل تريد حذف الخريطتين المحددتين نهائيًا؟</numerusform><numerusform>هل تريد حذف %Ln خرائط محددة نهائيًا؟</numerusform><numerusform>هل تريد حذف %Ln خريطة محددة نهائيًا؟</numerusform><numerusform>هل تريد حذف %Ln خريطة محددة نهائيًا؟</numerusform></translation></message>
 </context>
+<context><name>FavoritesPage</name>
+<message><source>Favorites</source><translation>المفضلة</translation></message>
+<message><source>1 favorite</source><translation>مكان مفضل واحد</translation></message>
+<message numerus="yes"><source>%Ln favorites</source><translation><numerusform>لا توجد أماكن مفضلة</numerusform><numerusform>مكان مفضل واحد</numerusform><numerusform>مكانان مفضلان</numerusform><numerusform>%Ln أماكن مفضلة</numerusform><numerusform>%Ln مكانًا مفضلًا</numerusform><numerusform>%Ln مكان مفضل</numerusform></translation></message>
+<message><source>Remove 1 favorite from “%1”?</source><translation>هل تريد إزالة مكان مفضل واحد من «%1»؟</translation></message>
+<message numerus="yes"><source>Remove %Ln favorites from “%1”?</source><translation><numerusform>هل تريد إزالة %Ln مكان مفضل من «%1»؟</numerusform><numerusform>هل تريد إزالة مكان مفضل واحد من «%1»؟</numerusform><numerusform>هل تريد إزالة مكانين مفضلين من «%1»؟</numerusform><numerusform>هل تريد إزالة %Ln أماكن مفضلة من «%1»؟</numerusform><numerusform>هل تريد إزالة %Ln مكانًا مفضلًا من «%1»؟</numerusform><numerusform>هل تريد إزالة %Ln مكان مفضل من «%1»؟</numerusform></translation></message>
+</context>
 <context><name>PlacePanel</name>
 <message><source>Share location</source><translation>مشاركة الموقع</translation></message>
 <message><source>Copy message</source><translation>نسخ الرسالة</translation></message>

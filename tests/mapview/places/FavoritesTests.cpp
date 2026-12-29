@@ -752,6 +752,9 @@ void MapViewTest::favoriteGroupActionsKeyboard()
     auto *sheet = window->findChild<QObject *>(QStringLiteral("favoriteGroupActions"));
     QVERIFY(sheet);
     QTRY_VERIFY(sheet->property("opened").toBool());
+    auto *count = sceneItem(window->contentItem(), QStringLiteral("favoriteGroupCount"));
+    QVERIFY(count && count->isVisible());
+    QCOMPARE(count->property("text").toString(), QStringLiteral("1 favorite"));
     auto *rename = sceneItem(window->contentItem(), QStringLiteral("renameFavoriteGroupAction"));
     QVERIFY(rename && rename->isVisible());
     for (int i = 0; i < 30 && !rename->hasActiveFocus(); ++i)
@@ -767,4 +770,21 @@ void MapViewTest::favoriteGroupActionsKeyboard()
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!sheet->property("visible").toBool());
     QTRY_VERIFY(heading->hasActiveFocus());
+
+    QVERIFY(favorites.add(QStringLiteral("Harbor"), QStringLiteral("Walks"), {24.17, 56.94}));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("favoriteGroupHeading")));
+    sceneItem(window->contentItem(), QStringLiteral("favoriteGroupHeading"))->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    QCOMPARE(count->property("text").toString(), QStringLiteral("2 favorites"));
+    auto *remove = sceneItem(window->contentItem(), QStringLiteral("deleteFavoriteGroupAction"));
+    QVERIFY(remove && remove->isVisible());
+    remove->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    auto *confirm = window->findChild<QObject *>(QStringLiteral("deleteFavoriteGroupDialog"));
+    QVERIFY(confirm);
+    QTRY_VERIFY(confirm->property("opened").toBool());
+    auto *prompt = sceneItem(window->contentItem(), QStringLiteral("deleteFavoriteGroupPrompt"));
+    QVERIFY(prompt && prompt->isVisible());
+    QCOMPARE(prompt->property("text").toString(), QStringLiteral("Remove 2 favorites from “Walks”?"));
 }

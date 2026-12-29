@@ -409,6 +409,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 
 - [x] Close an unchanged compact Add Favorite editor directly, including after reverting edits.
 - [x] Confirm exiting a changed draft with Exit, Save and Cancel; keep the draft open and explain when Save needs a name.
+- [x] Show current, localized favorite counts in group actions and the group removal confirmation.
 
 - [x] **Complete linked favorites and markers** — Android [favorites](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/favorites/), [map markers](../OsmAnd/OsmAnd/src/net/osmand/plus/mapmarkers/); osmlin [Favorites](src/places/Favorites.cpp), [MapMarkers](src/places/MapMarkers.cpp).
   - [x] Keep linked markers synchronized when favorites or groups are moved, renamed or deleted.

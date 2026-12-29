@@ -37,7 +37,7 @@ Item {
         property bool showError: false
         property bool currentVisibility: true
         readonly property string groupTitle: group || qsTranslate("FavoritesPage", "Favorites")
-        readonly property int count: favorites.removableGroupCount(group)
+        property int count
 
         parent: QQC.Overlay.overlay
         x: 0
@@ -78,8 +78,11 @@ Item {
                     elide: Text.ElideRight
                 }
                 QQC.Label {
+                    objectName: "favoriteGroupCount"
                     Layout.fillWidth: true
-                    text: qsTranslate("FavoritesPage", "%n favorite(s)", "", groupActions.count)
+                    text: groupActions.count === 1
+                          ? qsTranslate("FavoritesPage", "1 favorite")
+                          : qsTranslate("FavoritesPage", "%Ln favorites", "", groupActions.count)
                     color: Kirigami.Theme.disabledTextColor
                 }
             }
@@ -168,16 +171,20 @@ Item {
             }
         }
 
+        function refresh() {
+            count = favorites.removableGroupCount(group)
+            currentVisibility = favorites.groupVisible(group)
+        }
         function openFor(name: string) {
             group = name
-            currentVisibility = favorites.groupVisible(name)
+            refresh()
             open()
         }
         Connections {
             target: favorites
             enabled: groupActions.visible
             function onLocationsChanged() {
-                groupActions.currentVisibility = favorites.groupVisible(groupActions.group)
+                groupActions.refresh()
             }
         }
 
@@ -372,12 +379,17 @@ Item {
         }
         contentItem: ColumnLayout {
             QQC.Label {
+                objectName: "deleteFavoriteGroupPrompt"
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: deleteGroup.count > 0
-                      ? qsTranslate("FavoritesPage", "Remove %n favorite(s) from “%1”?", "", deleteGroup.count)
-                          .arg(deleteGroup.group || qsTranslate("FavoritesPage", "Favorites"))
-                      : qsTranslate("FavoritesPage", "Delete “%1”?").arg(deleteGroup.group || qsTranslate("FavoritesPage", "Favorites"))
+                text: {
+                    const name = deleteGroup.group || qsTranslate("FavoritesPage", "Favorites")
+                    if (deleteGroup.count === 0)
+                        return qsTranslate("FavoritesPage", "Delete “%1”?").arg(name)
+                    if (deleteGroup.count === 1)
+                        return qsTranslate("FavoritesPage", "Remove 1 favorite from “%1”?").arg(name)
+                    return qsTranslate("FavoritesPage", "Remove %Ln favorites from “%1”?", "", deleteGroup.count).arg(name)
+                }
             }
             Kirigami.InlineMessage {
                 objectName: "deleteFavoriteGroupError"

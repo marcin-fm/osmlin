@@ -185,6 +185,30 @@ static bool checkRegionMessages(const QTranslator &translator)
     return translator.translate("RegionDataPrompt", "Region data download failed: %1").count(QStringLiteral("%1")) == 1;
 }
 
+static bool checkFavoriteCounts(const QLocale &locale)
+{
+    const auto one = QCoreApplication::translate("FavoritesPage", "1 favorite");
+    const auto two = QCoreApplication::translate("FavoritesPage", "%Ln favorites", nullptr, 2);
+    const auto prompt = QCoreApplication::translate("FavoritesPage", "Remove 1 favorite from “%1”?");
+    const auto many = QCoreApplication::translate("FavoritesPage", "Remove %Ln favorites from “%1”?", nullptr, 3);
+    switch (locale.language()) {
+    case QLocale::French:
+        return one == QStringLiteral("1 favori") && two == QStringLiteral("2 favoris")
+            && prompt == QStringLiteral("Supprimer 1 favori de « %1 » ?")
+            && many == QStringLiteral("Supprimer 3 favoris de « %1 » ?");
+    case QLocale::German:
+        return one == QStringLiteral("1 Favorit") && two == QStringLiteral("2 Favoriten")
+            && prompt == QStringLiteral("1 Favoriten aus „%1“ entfernen?")
+            && many == QStringLiteral("3 Favoriten aus „%1“ entfernen?");
+    case QLocale::Arabic:
+        return one == QStringLiteral("مكان مفضل واحد") && two == QStringLiteral("مكانان مفضلان")
+            && prompt == QStringLiteral("هل تريد إزالة مكان مفضل واحد من «%1»؟")
+            && many == QStringLiteral("هل تريد إزالة ٣ أماكن مفضلة من «%1»؟");
+    default:
+        return false;
+    }
+}
+
 static bool checkProfileUnitMessages(const QTranslator &translator, const QLocale &locale)
 {
     for (const auto *message : {"Length", "Altitude", "Speed", "Units of length:",
@@ -246,6 +270,10 @@ int main(int argc, char **argv)
     const bool categoryRestored = historyPoiCategoryTitle(QStringLiteral("sustenance")) == QStringLiteral("Food")
         && historyPoiCategoryTitle(QStringLiteral("shop")) == QStringLiteral("Store");
     app.installTranslator(&translator);
+    if (!checkFavoriteCounts(locale)) {
+        std::fprintf(stderr, "Incorrect FavoritesPage counts for %s\n", argv[1]);
+        return 1;
+    }
     QQmlEngine engine;
     QQmlComponent component(&engine);
     component.setData("import QtQuick\nQtObject { property string text: qsTranslate(\"Main\", \"Search\");"

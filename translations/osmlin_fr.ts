@@ -231,6 +231,13 @@
 <message><source>Permanently delete 1 selected map?</source><translation>Supprimer définitivement 1 carte sélectionnée ?</translation></message>
 <message numerus="yes"><source>Permanently delete %Ln selected maps?</source><translation><numerusform>Supprimer définitivement %Ln carte sélectionnée ?</numerusform><numerusform>Supprimer définitivement %Ln cartes sélectionnées ?</numerusform></translation></message>
 </context>
+<context><name>FavoritesPage</name>
+<message><source>Favorites</source><translation>Favoris</translation></message>
+<message><source>1 favorite</source><translation>1 favori</translation></message>
+<message numerus="yes"><source>%Ln favorites</source><translation><numerusform>%Ln favori</numerusform><numerusform>%Ln favoris</numerusform></translation></message>
+<message><source>Remove 1 favorite from “%1”?</source><translation>Supprimer 1 favori de « %1 » ?</translation></message>
+<message numerus="yes"><source>Remove %Ln favorites from “%1”?</source><translation><numerusform>Supprimer %Ln favori de « %1 » ?</numerusform><numerusform>Supprimer %Ln favoris de « %1 » ?</numerusform></translation></message>
+</context>
 <context><name>PlacePanel</name>
 <message><source>Share location</source><translation>Partager la position</translation></message>
 <message><source>Copy message</source><translation>Copier le message</translation></message>
