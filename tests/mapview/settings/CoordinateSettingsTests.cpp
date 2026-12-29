@@ -2,6 +2,7 @@
 #include "ProfilesTestSupport.h"
 #include "map/MapView.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/FramePresentation.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "search/CoordinateFormats.h"
@@ -337,6 +338,35 @@ void PreferencesTest::changesCoordinateFormatsWithTouch()
     saveScreenshot(window, QStringLiteral("phone-place-collapse-navigation-pinned.png"));
     QVERIFY(CheckedTouch::tapControl(window, touch, collapse));
     QTRY_VERIFY(!item("copyShortPlaceCoordinates")->isVisible());
+
+    // A 360 x 720 phone at 1.5x scale must show both axes before any scrolling.
+    window->setMinimumWidth(240);
+    window->resize(240, 480);
+    QTRY_COMPARE(window->size(), QSize(240, 480));
+    link[QStringLiteral("location")] = QPointF(-123.45678, -45.6789);
+    QVERIFY(QMetaObject::invokeMethod(window, "openGeoLink", Q_ARG(QVariant, QVariant(link))));
+    auto *summary = item("placeCoordinates");
+    QVERIFY(summary);
+    const QList<QPair<QString, QString>> summaries{
+        {QStringLiteral("builtin:ddd"), QStringLiteral("45.67890° S, 123.45678° W")},
+        {QStringLiteral("builtin:ddm4"), QStringLiteral("45°40.7340′ S, 123°27.4068′ W")},
+        {QStringLiteral("builtin:dms"), QStringLiteral("45°40′44.0″ S, 123°27′24.4″ W")},
+    };
+    for (const auto &[format, expected] : summaries) {
+        profiles.setCoordinateFormatIds({format});
+        QTRY_COMPARE(summary->property("text").toString(), expected);
+        QVERIFY(waitForFramePresentation(window));
+        QCOMPARE(placePanel->width(), 240);
+        QVERIFY(summary->isVisible());
+        QCOMPARE(summary->property("truncated"), QVariant(false));
+        QCOMPARE(summary->property("lineCount").toInt(), 2);
+        QVERIFY(summary->property("contentWidth").toReal() <= summary->width() + 1);
+        QVERIFY(summary->property("contentHeight").toReal() <= summary->height() + 1);
+        QVERIFY(details->boundingRect().contains(summary->mapRectToItem(details, summary->boundingRect())));
+        QVERIFY(coordinateHeader->boundingRect().contains(
+            summary->mapRectToItem(coordinateHeader, summary->boundingRect())));
+    }
+    saveScreenshot(window, QStringLiteral("phone-place-narrow-dms.png"));
 }
 
 void PreferencesTest::searchesProjectedCoordinateSystems()

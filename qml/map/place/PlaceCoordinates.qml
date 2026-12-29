@@ -57,13 +57,12 @@ ColumnLayout {
         }
 
         contentItem: RowLayout {
-            spacing: 12
+            spacing: 8
 
             Kirigami.Icon {
                 Layout.preferredWidth: 24
                 Layout.preferredHeight: 24
                 Layout.leftMargin: 4
-                Layout.rightMargin: 8
                 source: "qrc:/qt/qml/Osmlin/place-coordinates.svg"
                 isMask: true
                 color: coordinateHeader.palette.windowText
@@ -80,8 +79,8 @@ ColumnLayout {
                     objectName: coordinates.compactLayout ? "placeCoordinates" : ""
                     Layout.fillWidth: true
                     text: coordinates.coordinateSummary
-                    font.pixelSize: 16
-                    elide: Text.ElideRight
+                    font.pixelSize: coordinateHeader.width < 240 ? 14 : 16
+                    wrapMode: Text.Wrap
                 }
             }
             Kirigami.Icon {
