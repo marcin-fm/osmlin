@@ -39,18 +39,24 @@ void MapViewTest::reportsGpsTrackForImportedRawTrackOnly_data()
 {
     QTest::addColumn<QByteArray>("gpx");
     QTest::addColumn<bool>("expected");
+    QTest::addColumn<bool>("enabled");
     QTest::newRow("single-track-point")
-        << QByteArray(R"(<gpx><trk><trkseg><trkpt lat="56" lon="24"/></trkseg></trk></gpx>)") << true;
+        << QByteArray(R"(<gpx><trk><trkseg><trkpt lat="56" lon="24"/></trkseg></trk></gpx>)") << true << true;
     QTest::newRow("route-only")
-        << QByteArray(R"(<gpx><rte><rtept lat="56" lon="24"/><rtept lat="57" lon="25"/></rte></gpx>)") << false;
+        << QByteArray(R"(<gpx><rte><rtept lat="56" lon="24"/><rtept lat="57" lon="25"/></rte></gpx>)") << false << true;
     QTest::newRow("waypoint-only")
-        << QByteArray(R"(<gpx><wpt lat="56" lon="24"/></gpx>)") << false;
+        << QByteArray(R"(<gpx><wpt lat="56" lon="24"/></gpx>)") << false << false;
+    QTest::newRow("empty-track-with-waypoint")
+        << QByteArray(R"(<gpx><wpt lat="56" lon="24"/><trk><trkseg/></trk></gpx>)") << false << false;
+    QTest::newRow("single-route-point-with-waypoint")
+        << QByteArray(R"(<gpx><wpt lat="56" lon="24"/><rte><rtept lat="56" lon="24"/></rte></gpx>)") << false << true;
 }
 
 void MapViewTest::reportsGpsTrackForImportedRawTrackOnly()
 {
     QFETCH(QByteArray, gpx);
     QFETCH(bool, expected);
+    QFETCH(bool, enabled);
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto source = directory.filePath(name);
@@ -60,6 +66,38 @@ void MapViewTest::reportsGpsTrackForImportedRawTrackOnly()
     const int row = tracks.rowForFile(name);
     QVERIFY(row >= 0);
     QCOMPARE(tracks.overview(row).value(QStringLiteral("hasGpsTrack")), QVariant(expected));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("trackEntry")));
+    waitForLayers(window);
+    auto *entry = sceneItem(window->contentItem(), QStringLiteral("trackEntry"));
+    auto *touch = QTest::createTouchDevice();
+    const auto position = entry->mapToScene(QPointF(40, entry->height() / 2)).toPoint();
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage")));
+    waitForLayers(window);
+    auto *overview = sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage"));
+    QVERIFY(overview->setProperty("mapAvailable", true));
+    auto *edit = window->findChild<QObject *>(QStringLiteral("editTrackGeometryAction"));
+    QVERIFY(edit);
+    QTRY_COMPARE(edit->property("enabled").toBool(), enabled);
+    if (!enabled && gpx.contains("<wpt ")) {
+        auto *groupEdit = sceneItem(window->contentItem(), QStringLiteral("editWaypointGroup"));
+        QVERIFY(groupEdit && groupEdit->isEnabled());
+        const auto groupPosition = sceneCenter(groupEdit);
+        QTest::touchEvent(window, touch).press(0, groupPosition, window);
+        QTest::touchEvent(window, touch).release(0, groupPosition, window);
+        QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("waypointGroupName"))
+                    && sceneItem(window->contentItem(), QStringLiteral("waypointGroupName"))->isVisible());
+    }
 }
 
 void MapViewTest::deletesSavedTrackSegments()

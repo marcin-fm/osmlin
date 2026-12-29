@@ -70,7 +70,7 @@ Kirigami.ScrollablePage {
             objectName: "editTrackGeometryAction"
             text: qsTr("Edit track")
             icon.name: "draw-polyline"
-            enabled: page.mapAvailable && !page.navigationActive
+            enabled: page.mapAvailable && !page.navigationActive && (page.overview.points ?? 0) > 0
             onTriggered: page.editRequested(-1, -1)
         },
         Kirigami.Action {
