@@ -64,6 +64,12 @@ struct TrackFolderMenu : TrackFolderControls
         return popup && popup->property("visible").toBool();
     }
 
+    QString deleteWarning() const
+    {
+        const auto *label = item("deleteTrackFolderConfirmationText");
+        return label && label->isVisible() ? label->property("text").toString() : QString();
+    }
+
     bool chooseFolderAction(const char *name) const
     {
         if (!QTest::qWaitFor([&] { return !popupVisible("trackFolderMenu"); })
@@ -158,9 +164,12 @@ void MapViewTest::managesTrackFoldersWithTouch()
     QTRY_COMPARE(menu.item("tracksPage")->property("folder").toString(), QStringLiteral("Trips"));
     QVERIFY2(menu.chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction before page pop");
     QTRY_VERIFY(menu.item("confirmTrackFolderDelete") && menu.item("confirmTrackFolderDelete")->isVisible());
+    QCOMPARE(menu.deleteWarning(), QStringLiteral("Delete Trips and its contents, including 1 saved track?"));
     QVERIFY(QMetaObject::invokeMethod(menu.item("tracksPage"), "closeRequested"));
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
     QTRY_VERIFY(!menu.popupVisible("deleteTrackFolderDialog"));
+    QVERIFY(tracks.createFolder("Trips", "Winter"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), "Trips/Winter"));
     QVERIFY(menu.trigger("tracksAction"));
     QTRY_COMPARE(layers->property("depth").toInt(), 2);
     waitForLayers(window);
@@ -168,8 +177,10 @@ void MapViewTest::managesTrackFoldersWithTouch()
     QTRY_COMPARE(menu.item("tracksPage")->property("folder").toString(), QStringLiteral("Trips"));
     QVERIFY2(menu.chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction after page reopen");
     QTRY_VERIFY(menu.item("confirmTrackFolderDelete") && menu.item("confirmTrackFolderDelete")->isVisible());
+    QCOMPARE(menu.deleteWarning(), QStringLiteral("Delete Trips and its contents, including 2 saved tracks?"));
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!menu.popupVisible("deleteTrackFolderDialog"));
+    QVERIFY(tracks.removeFolder("Trips/Winter"));
     QCOMPARE(layers->property("depth").toInt(), 2);
     QVERIFY2(menu.chooseFolderAction("newTrackFolderAction"), "newTrackFolderAction");
     QTRY_VERIFY(menu.item("trackFolderName") && menu.item("trackFolderName")->isVisible());
@@ -229,6 +240,7 @@ void MapViewTest::managesTrackFoldersWithTouch()
     saveScreenshot(window, QStringLiteral("phone-track-folder-after-move.png"));
     QVERIFY2(menu.chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction");
     QTRY_VERIFY(menu.item("confirmTrackFolderDelete") && menu.item("confirmTrackFolderDelete")->isVisible());
+    QCOMPARE(menu.deleteWarning(), QStringLiteral("Delete Journeys and its contents, including 0 saved tracks?"));
     saveScreenshot(window, QStringLiteral("phone-track-folder-delete.png"));
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!menu.popupVisible("deleteTrackFolderDialog"));

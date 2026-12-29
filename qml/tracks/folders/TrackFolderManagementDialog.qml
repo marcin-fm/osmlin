@@ -148,6 +148,8 @@ Item {
     QQC.Dialog {
         id: deleteFolderDialog
         objectName: "deleteTrackFolderDialog"
+        property int savedTrackCount: 0
+        onAboutToShow: savedTrackCount = root.tracks.countInFolder(root.folder)
         title: qsTr("Delete folder?")
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(root.pageWidth - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
@@ -155,12 +157,17 @@ Item {
         standardButtons: QQC.Dialog.Cancel
         contentItem: ColumnLayout {
             QQC.Label {
+                objectName: "deleteTrackFolderConfirmationText"
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: qsTr("Delete %1 and its contents, including %n saved track(s)?", "",
-                           root.tracks?.countInFolder(root.folder) ?? 0)
-                    .arg(root.folder.substring(root.folder.lastIndexOf("/") + 1))
+                text: {
+                    const count = deleteFolderDialog.savedTrackCount
+                    const name = root.folder.substring(root.folder.lastIndexOf("/") + 1)
+                    return count === 1
+                        ? qsTr("Delete %1 and its contents, including 1 saved track?").arg(name)
+                        : qsTr("Delete %1 and its contents, including %Ln saved tracks?", "", count).arg(name)
+                }
             }
             TrackErrorMessage {
                 objectName: "deleteTrackFolderError"
