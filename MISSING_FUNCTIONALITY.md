@@ -206,6 +206,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Retrieve matching places by alternate name as well as ranking candidates already found.
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
   - [x] Reveal a selected place above the compact place sheet and its partial details, without changing map zoom.
+  - [x] Scroll expanded coordinates without moving the map, while keeping the map above the place panel interactive.
   - [ ] Choose primary place actions per profile and reorder or hide actions in the More menu.
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
     - [ ] Offer to open a one-hour event starting at parking expiry in the system calendar, alongside saving a reminder file.

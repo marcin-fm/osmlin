@@ -37,6 +37,7 @@ private slots:
     void synchronizesTrackWaypointMarkers();
     void selectsTrackWaypointCategoriesWithTouch();
     void managesMapMarkersWithTouch();
+    void scrollsPlaceCoordinatesWithoutPanningMap();
     void observesPlaceSelectionPublicationOrder();
     void observesReentrantPlaceReplacementDuringDismissal();
     void revealsSelectedPlaceAboveCompactSheet();

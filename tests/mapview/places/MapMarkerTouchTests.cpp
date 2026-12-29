@@ -6,11 +6,15 @@
 #include "mapview/MainWindow.h"
 #include "map/MapView.h"
 #include "places/MapMarkers.h"
+#include "settings/ApplicationProfiles.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/FramePresentation.h"
 
 #include <QAccessible>
+#include <QClipboard>
 #include <QColor>
+#include <QGuiApplication>
 #include <QImage>
 #include <QLineF>
 #include <QPoint>
@@ -18,6 +22,7 @@
 #include <QRect>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <QUrl>
@@ -113,6 +118,94 @@ struct MarkerFrames
         return stablePinFrames >= 3;
     }
 };
+}
+
+void MapMarkerTest::scrollsPlaceCoordinatesWithoutPanningMap()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 360}, {QStringLiteral("height"), 720},
+                                          {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({testMap()}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_COMPARE(map->zoom(), 16);
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    const QPoint selection(176, 270);
+    auto *panel = item("placePanel");
+    QVERIFY(panel && !panel->isVisible());
+    QTest::touchEvent(window, touch).press(0, selection, window);
+    QTRY_VERIFY(panel->isVisible());
+    QTest::touchEvent(window, touch).release(0, selection, window);
+    QVERIFY(waitForFramePresentation(window));
+    auto *header = item("togglePlaceCoordinates");
+    QPointF center;
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(header, center));
+    QVERIFY(CheckedTouch::tapControl(window, touch, header));
+    QTRY_VERIFY(panel->property("coordinatesExpanded").toBool());
+    QVERIFY(waitForFramePresentation(window));
+    auto *details = item("placeDetailsScroll");
+    auto *link = item("copyPlaceCoordinatesMapLink");
+    QVERIFY(details && link);
+    QTRY_VERIFY(details->property("contentHeight").toReal() > details->height());
+    QVERIFY(!CheckedTouch::centerVisibleThroughClips(link, center));
+    const auto before = map->center();
+    const auto swipeUp = [window, touch](QPoint start, int distance) {
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 10; ++step) {
+            QTest::qWait(25);
+            QTest::touchEvent(window, touch).move(0, start - QPoint(0, distance * step / 10), window);
+        }
+        QTest::touchEvent(window, touch).release(0, start - QPoint(0, distance), window);
+    };
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(header, center));
+    swipeUp(center.toPoint(), 100);
+    QTRY_VERIFY(details->property("contentY").toReal() > 0);
+    QTRY_VERIFY(!details->property("moving").toBool());
+    QCOMPARE(map->center(), before);
+    for (int i = 0; i < 8 && !details->property("atYEnd").toBool(); ++i) {
+        swipeUp(details->mapToScene({details->width() * 0.6, details->height() - 24}).toPoint(),
+                qRound(details->height() * 0.75));
+        QTRY_VERIFY(!details->property("moving").toBool());
+        QCOMPARE(map->center(), before);
+    }
+    QVERIFY(details->property("atYEnd").toBool());
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(link, center));
+    QGuiApplication::clipboard()->clear();
+    QVERIFY(CheckedTouch::tapControl(window, touch, link));
+    QTRY_VERIFY(QGuiApplication::clipboard()->text().startsWith(QStringLiteral("https://osmand.net/map?pin=")));
+    QCOMPARE(map->center(), before);
+
+    const QPoint exposedMap(180, 200);
+    QVERIFY(!panel->contains(panel->mapFromScene(exposedMap)));
+    swipeUp(exposedMap, 80);
+    QTRY_VERIFY(map->center() != before);
+    QVERIFY(panel->isVisible());
+
+    // A drag that starts on the map must release cleanly even if it ends on
+    // the panel; a subsequent exposed-map drag must still work.
+    const auto panelTop = panel->mapToScene({0, 0}).y();
+    const QPoint edgeStart(180, qRound(panelTop) - 25);
+    const QPoint edgeEnd(180, qRound(panelTop) + 60);
+    QVERIFY(!panel->contains(panel->mapFromScene(edgeStart)));
+    QVERIFY(panel->contains(panel->mapFromScene(edgeEnd)));
+    const auto beforeEdge = map->center();
+    QTest::touchEvent(window, touch).press(0, edgeStart, window);
+    for (int step = 1; step <= 10; ++step) {
+        QTest::qWait(25);
+        QTest::touchEvent(window, touch).move(0, edgeStart + (edgeEnd - edgeStart) * step / 10, window);
+    }
+    QTest::touchEvent(window, touch).release(0, edgeEnd, window);
+    QTRY_VERIFY(map->center() != beforeEdge);
+    const auto afterEdge = map->center();
+    swipeUp(exposedMap, 80);
+    QTRY_VERIFY(map->center() != afterEdge);
 }
 
 void MapMarkerTest::managesMapMarkersWithTouch()
