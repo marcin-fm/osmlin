@@ -31,4 +31,8 @@ QtObject {
         : routeVisible ? routePanelY : pageHeight
     readonly property real zoomPanelY: Math.max(edgeSpacing,
         unobstructedBottom - zoomPanelHeight - edgeSpacing)
+
+    function fitsAbovePlace(bottom: real): bool {
+        return !compact || !placeVisible || bottom <= placePanelY
+    }
 }

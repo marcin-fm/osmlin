@@ -115,6 +115,7 @@ Kirigami.Page {
 
     CompactMapTopActions {
         actionsVisible: mapChromeLayout.topActionsVisible
+            && mapChromeLayout.fitsAbovePlace(y + height)
         nightColors: map.nightColors
         configureMapIcon: page.configureMapIcon
         activeProfileColor: page.activeProfileColor
@@ -263,12 +264,14 @@ Kirigami.Page {
         anchors.right: parent.right
         anchors.rightMargin: Kirigami.Units.largeSpacing
         y: mapChromeLayout.zoomPanelY
+        visible: map.mapAvailable && mapChromeLayout.fitsAbovePlace(y + height)
         mapView: map
         profiles: page.profiles
         location: page.location
         compact: page.compactMapChrome
         compassParent: page
         compassAvailable: mapChromeLayout.compassAvailable
+            && mapChromeLayout.fitsAbovePlace(compassBottom)
         placeVisible: placePanel.visible
         navigationInfoEnabled: page.navigationInfo?.enabled ?? false
         orientationModes: page.orientationModes

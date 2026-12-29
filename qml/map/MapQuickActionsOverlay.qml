@@ -18,8 +18,9 @@ QQC.ToolButton {
     signal actionSelected(var type, var confirmStop, var manualLocation, var simulation)
 
     objectName: "quickActionsButton"
-    visible: (profiles?.quickActionsEnabled ?? false)
+    readonly property bool available: (profiles?.quickActionsEnabled ?? false)
         || (pluginPackages?.quickActions.length ?? 0) > 0
+    visible: available
     Layout.fillWidth: true
     Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
     text: "⋯"

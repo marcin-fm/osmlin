@@ -19,7 +19,7 @@ Rectangle {
     required property bool placeVisible
     required property bool navigationInfoEnabled
     required property var orientationModes
-    required property Item quickActions
+    required property MapQuickActionsOverlay quickActions
     readonly property alias quickActionsSlot: quickActionsSlot
     readonly property bool compassVisible: compass.visible
     readonly property real compassBottom: compass.y + compass.height
@@ -30,7 +30,6 @@ Rectangle {
     height: zoomControls.implicitHeight
     color: "transparent"
     radius: Kirigami.Units.cornerRadius
-    visible: mapView.mapAvailable
 
     ColumnLayout {
         id: zoomControls
@@ -49,8 +48,9 @@ Rectangle {
         Item {
             id: quickActionsSlot
             Layout.fillWidth: true
-            Layout.preferredHeight: panel.quickActions.visible ? Kirigami.Units.gridUnit * 2.5 : 0
-            implicitWidth: panel.quickActions.visible ? panel.quickActions.implicitWidth : 0
+            // Measure the slot even when the panel is hidden for lack of space.
+            Layout.preferredHeight: panel.quickActions.available ? Kirigami.Units.gridUnit * 2.5 : 0
+            implicitWidth: panel.quickActions.available ? panel.quickActions.implicitWidth : 0
         }
         QQC.ToolButton {
             objectName: "clearTransitLine"

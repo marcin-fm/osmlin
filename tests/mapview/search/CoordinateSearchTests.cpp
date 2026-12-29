@@ -249,9 +249,31 @@ void MapViewTest::opensCoordinateResultWithTouch()
     if (QTest::currentTestFailed())
         return;
     saveScreenshot(window, QStringLiteral("phone-osm-search-link-result.png"));
-    panel->setHeight(panel->parentItem()->height() - 10);
-    QTRY_VERIFY(zoomPanel->isVisible());
+    const auto originalHeight = panel->height();
+    const auto pageHeight = panel->parentItem()->height();
+    panel->setHeight(pageHeight - 10);
+    QTRY_VERIFY(!zoomPanel->isVisible());
     QTRY_VERIFY(zoomPanel->mapToScene(QPointF()).y() >= 0);
+    panel->setHeight(pageHeight - 38);
+    QTRY_VERIFY(!compactMapTopActions->isVisible());
+    QTRY_VERIFY(!mapCompass->isVisible());
+    QTRY_VERIFY(!zoomPanel->isVisible());
+    panel->setHeight(pageHeight - 84);
+    QTRY_VERIFY(compactMapTopActions->isVisible());
+    QVERIFY(!mapCompass->isVisible());
+    QVERIFY(!zoomPanel->isVisible());
+    panel->setHeight(pageHeight - 130);
+    QTRY_VERIFY(mapCompass->isVisible());
+    QTRY_VERIFY(zoomPanel->isVisible());
+    profiles.setQuickActionsEnabled(true);
+    QTRY_VERIFY(!zoomPanel->isVisible());
+    QVERIFY(mapCompass->isVisible());
+    panel->setHeight(pageHeight - 220);
+    QTRY_VERIFY(zoomPanel->isVisible());
+    QTRY_VERIFY(zoomPanel->mapToScene(QPointF(0, zoomPanel->height())).y()
+                <= panel->mapToScene(QPointF()).y());
+    profiles.setQuickActionsEnabled(false);
+    panel->setHeight(originalHeight);
 
     openCoordinateQuery(window);
     if (QTest::currentTestFailed())
