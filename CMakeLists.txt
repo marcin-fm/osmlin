@@ -1677,6 +1677,7 @@ if(BUILD_TESTING)
         tests/mapview/tracks/filter/TrackFilterReentryTest.h
         tests/mapview/tracks/filter/TrackFilterReentryTest.cpp
         tests/mapview/tracks/filter/TrackFilterTouchTests.cpp
+        tests/mapview/tracks/library/TrackIdentityTests.cpp
         tests/mapview/tracks/TrackLibraryTests.cpp
         tests/mapview/tracks/library/TrackSortTests.cpp
         tests/mapview/tracks/library/TrackVisibilityTests.cpp
