@@ -14,6 +14,9 @@ QQC.Dialog {
     required property Favorites favorites
     required property bool compactLayout
     property point location
+    property string initialName
+    property string initialGroup
+    property string initialColor
     property bool saveFailed: false
     property bool missingName: false
     readonly property string group: favoriteGroup.text.trim()
@@ -24,6 +27,9 @@ QQC.Dialog {
 
     function showFor(position: point, name: string, group: string, color: string) {
         location = position
+        initialName = name.trim()
+        initialGroup = group.trim()
+        initialColor = color.trim()
         favoriteName.text = name
         favoriteGroup.text = group
         favoriteDescription.clear()
@@ -39,7 +45,12 @@ QQC.Dialog {
 
     function requestExit() {
         Qt.inputMethod.hide()
-        exitConfirmation.open()
+        if (favoriteName.text.trim() !== initialName || group !== initialGroup
+                || favoriteColor.text.trim() !== initialColor || favoriteShape.currentIndex !== 0
+                || favoriteAddress.text.trim() || favoriteDescription.text.trim() || favoriteIcon.text.trim())
+            exitConfirmation.open()
+        else
+            reject()
     }
 
     parent: QQC.Overlay.overlay

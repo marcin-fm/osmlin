@@ -270,6 +270,45 @@ void enterFavoriteAppearance(QQuickWindow *window, const Tap &tap)
 }
 
 template<typename Tap>
+void dismissUnchangedFavorite(QQuickWindow *window, QObject *dialog, Favorites &favorites, const Tap &tap)
+{
+    auto *confirmation = dialog->findChild<QObject *>(QStringLiteral("favoriteExitConfirmation"));
+    QVERIFY(confirmation);
+    QSignalSpy prompts(confirmation, SIGNAL(aboutToShow()));
+    QVERIFY(prompts.isValid());
+    for (const auto *button : {"cancelFavorite", "backFromFavorite"}) {
+        tap(QStringLiteral("favoritePlace"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *name = sceneItem(window->contentItem(), QStringLiteral("favoriteName"));
+        auto *save = sceneItem(window->contentItem(), QStringLiteral("saveFavorite"));
+        QVERIFY(name && save);
+        QCOMPARE(name->property("text").toString(), QString());
+        QVERIFY(!save->isEnabled());
+        tap(QString::fromLatin1(button));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(prompts.size(), 0);
+        QCOMPARE(favorites.rowCount(), 0);
+    }
+
+    QVERIFY(QMetaObject::invokeMethod(dialog, "showFor", Q_ARG(QPointF, QPointF(24, 57)),
+                                      Q_ARG(QString, QStringLiteral("Camp")), Q_ARG(QString, QStringLiteral("Trips")),
+                                      Q_ARG(QString, QStringLiteral("#445566"))));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *name = sceneItem(window->contentItem(), QStringLiteral("favoriteName"));
+    QVERIFY(name);
+    QTRY_VERIFY(name->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_End);
+    QTest::keyClick(window, Qt::Key_2);
+    QCOMPARE(name->property("text").toString(), QStringLiteral("Camp2"));
+    QTest::keyClick(window, Qt::Key_Backspace);
+    QCOMPARE(name->property("text").toString(), QStringLiteral("Camp"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(prompts.size(), 0);
+    QCOMPARE(favorites.rowCount(), 0);
+}
+
+template<typename Tap>
 void createFavoriteFromExit(QQuickWindow *window, QObject *dialog, Favorites &favorites, const Tap &tap)
 {
     tap(QStringLiteral("favoritePlace"));
@@ -281,7 +320,13 @@ void createFavoriteFromExit(QQuickWindow *window, QObject *dialog, Favorites &fa
     QVERIFY(exitConfirmation);
     auto *missingName = sceneItem(window->contentItem(), QStringLiteral("favoriteMissingName"));
     QVERIFY(missingName);
-    QVERIFY(field->setProperty("text", QString()));
+    QCOMPARE(field->property("text").toString(), QString());
+    auto *address = sceneItem(window->contentItem(), QStringLiteral("favoriteAddress"));
+    QVERIFY(address);
+    tap(QStringLiteral("favoriteAddress"));
+    QTRY_VERIFY(address->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_5);
+    QCOMPARE(address->property("text").toString(), QStringLiteral("5"));
 
     tap(QStringLiteral("backFromFavorite"));
     QTRY_VERIFY(exitConfirmation->property("opened").toBool());
@@ -290,6 +335,7 @@ void createFavoriteFromExit(QQuickWindow *window, QObject *dialog, Favorites &fa
     tap(QStringLiteral("saveFavoriteFromExit"));
     QTRY_VERIFY(!exitConfirmation->property("visible").toBool());
     QTRY_VERIFY(missingName->isVisible());
+    QCOMPARE(address->property("text").toString(), QStringLiteral("5"));
     QCOMPARE(favorites.rowCount(), 0);
     QVERIFY(dialog->property("visible").toBool());
 
@@ -462,6 +508,9 @@ void MapViewTest::addsFavoriteWithTouch()
         .arg(selected.y(), 0, 'f', 6).arg(selected.x(), 0, 'f', 6));
     QTest::touchEvent(window, touch).release(0, coordinateCenter, window);
     saveScreenshot(window, QStringLiteral("phone-selected-place.png"));
+    dismissUnchangedFavorite(window, dialog, favorites, tap);
+    if (QTest::currentTestFailed())
+        return;
     createFavoriteFromExit(window, dialog, favorites, tap);
     if (QTest::currentTestFailed())
         return;
