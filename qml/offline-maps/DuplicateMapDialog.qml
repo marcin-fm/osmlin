@@ -12,9 +12,18 @@ QQC.Dialog {
     objectName: "duplicateMapDialog"
     parent: QQC.Overlay.overlay
     anchors.centerIn: parent
-    width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+    width: Math.min(parent.width - 2 * Kirigami.Units.gridUnit, Kirigami.Units.gridUnit * 22)
     modal: true
     title: qsTranslate("Main", "A map for this region is already installed")
+
+    header: Kirigami.Heading {
+        objectName: "duplicateMapHeading"
+        text: dialog.title
+        level: 2
+        wrapMode: Text.Wrap
+        padding: Kirigami.Units.gridUnit
+        bottomPadding: 0
+    }
 
     Connections {
         target: dialog.downloads

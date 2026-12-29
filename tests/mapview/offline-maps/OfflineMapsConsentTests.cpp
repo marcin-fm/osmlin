@@ -26,20 +26,20 @@ void OfflineMapsTest::duplicateMapConfirmationOnPhone()
     QFile source(testMap().toLocalFile());
     QVERIFY(source.open(QIODevice::ReadOnly));
     const auto bytes = source.readAll();
-    const auto archive = directory.filePath(QStringLiteral("New_region_2.obf.zip"));
+    const auto archive = directory.filePath(QStringLiteral("Very_long_disposable_region_name_for_testing_narrow_windows_2.obf.zip"));
     const auto index = directory.filePath(QStringLiteral("index.gz"));
-    const auto old = directory.filePath(QStringLiteral("New_region.road.obf"));
+    const auto old = directory.filePath(QStringLiteral("Very_long_disposable_region_name_for_testing_narrow_windows.road.obf"));
     QVERIFY(writeFile(old, bytes));
-    QVERIFY(writeFile(archive, archiveBytes("New_region_2.obf", bytes, false)));
+    QVERIFY(writeFile(archive, archiveBytes("Very_long_disposable_region_name_for_testing_narrow_windows_2.obf", bytes, false)));
     QVERIFY(writeFile(index, archiveBytes("index.xml",
-        "<osmand_regions><group><region type=\"map\" name=\"New_region_2.obf.zip\"/></group></osmand_regions>", true)));
+        "<osmand_regions><group><region type=\"map\" name=\"Very_long_disposable_region_name_for_testing_narrow_windows_2.obf.zip\"/></group></osmand_regions>", true)));
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index), QUrl::fromLocalFile(archive));
     downloads.setMeteredConnectionProvider([] { return false; });
     downloads.setAvailableSpaceProvider([](const QString &) { return qint64(1000 * 1024 * 1024); });
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
                                  {QStringLiteral("startupMaps"), QVariantList{testMap()}},
-                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+                                 {QStringLiteral("width"), 280}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
@@ -61,17 +61,27 @@ void OfflineMapsTest::duplicateMapConfirmationOnPhone()
     auto *dialog = window->findChild<QObject *>(QStringLiteral("duplicateMapDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *heading = sceneItem(window->contentItem(), QStringLiteral("duplicateMapHeading"));
+    QVERIFY(heading);
+    QVERIFY(!heading->property("truncated").toBool());
+    QVERIFY(heading->property("lineCount").toInt() > 1);
+    auto *cancel = item("cancelDuplicateMap");
+    auto *keep = item("keepBothMaps");
+    QVERIFY(cancel && keep);
+    QVERIFY(window->contentItem()->contains(sceneCenter(cancel)));
+    QVERIFY(window->contentItem()->contains(sceneCenter(keep)));
     saveScreenshot(window, QStringLiteral("phone-duplicate-map.png"));
     QTRY_VERIFY(item("cancelDuplicateMap"));
     tap(item("cancelDuplicateMap"));
     QTRY_VERIFY(!dialog->property("opened").toBool());
-    QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("New_region.obf"))));
+    QTRY_VERIFY(dialog->property("presentations").toList().isEmpty());
+    QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("Very_long_disposable_region_name_for_testing_narrow_windows.obf"))));
     tap(item("offlineMapRow"));
     QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_VERIFY(item("keepBothMaps"));
     tap(item("keepBothMaps"));
     QTRY_VERIFY(!dialog->property("opened").toBool());
-    QTRY_VERIFY(QFile::exists(directory.filePath(QStringLiteral("New_region.obf"))));
+    QTRY_VERIFY(QFile::exists(directory.filePath(QStringLiteral("Very_long_disposable_region_name_for_testing_narrow_windows.obf"))));
     QFile oldMap(old);
     QVERIFY(oldMap.open(QIODevice::ReadOnly));
     QCOMPARE(oldMap.readAll(), bytes);
