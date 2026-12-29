@@ -370,6 +370,7 @@ private:
     friend class MapViewRenderer;
     friend class MapPickController;
     friend class MapViewTest;
+    friend class HelpTest;
     friend class MapMarkerTest;
     friend class PublicTransportTest;
     friend class TrackLibraryChangeTest;

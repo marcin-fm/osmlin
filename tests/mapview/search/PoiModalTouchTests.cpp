@@ -10,12 +10,14 @@
 #include "search/poi-interpretation/PoiInterpretation.h"
 
 #include <QClipboard>
+#include <QElapsedTimer>
 #include <QLineF>
 #include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QStyleHints>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -251,8 +253,51 @@ void MapViewTest::selectsMapPoiWithTouch()
     };
     QTRY_VERIFY_WITH_TIMEOUT(ready(), 5000);
     QSignalSpy poiSelected(map, &MapView::poiSelected);
+    QSignalSpy pointSelected(map, &MapView::mapPointSelected);
+    QSignalSpy rulerChanged(map, &MapView::rulerChanged);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("displayLanguageDialog"));
+    QVERIFY(dialog);
+    tap(tapPoint);
+    QTRY_VERIFY(map->property("pendingTapValid").toBool());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 200);
+    QCOMPARE(poiSelected.size(), 0);
+    QVERIFY(!panel->isVisible());
+    const int interval = QGuiApplication::styleHints()->mouseDoubleClickInterval();
+    for (const QPoint first : {tapPoint, tapPoint + QPoint(80, 0)}) {
+        QElapsedTimer clock;
+        clock.start();
+        tap(first);
+        QTRY_VERIFY(map->property("pendingTapValid").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY2(clock.elapsed() < interval, "dialog closed after original deadline");
+        tap(tapPoint);
+        QVERIFY2(clock.elapsed() < interval, "fresh tap occurred after original deadline");
+        QTRY_COMPARE_WITH_TIMEOUT(poiSelected.size(), 1, 5000);
+        QTest::qWait(interval + 200);
+        QCOMPARE(poiSelected.size(), 1);
+        QCOMPARE(pointSelected.size(), 0);
+        QCOMPARE(rulerChanged.size(), 0);
+        QCOMPARE(map->zoom(), zoom);
+        QCOMPARE(map->rulerDistance(), 0.0);
+        QTRY_VERIFY(panel->isVisible());
+        auto *selectedName = sceneItem(panel, QStringLiteral("placeName"));
+        QVERIFY(selectedName);
+        QVERIFY(selectedName->property("text").toString().contains(QStringLiteral("Biergarten"), Qt::CaseInsensitive));
+        map->clearSelectedPlace();
+        poiSelected.clear();
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 5000);
+    }
     tap(tapPoint);
     QTRY_VERIFY_WITH_TIMEOUT(!poiSelected.isEmpty(), 5000);
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 200);
+    QCOMPARE(poiSelected.size(), 1);
     QTRY_VERIFY(panel->isVisible());
     auto *placeName = sceneItem(panel, QStringLiteral("placeName"));
     QVERIFY(placeName);

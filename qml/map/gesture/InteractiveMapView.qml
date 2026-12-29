@@ -38,6 +38,65 @@ MapView {
     property alias mapGestureBegun: gestures.mapGestureBegun
     property alias rulerFirst: gestures.rulerFirst
     property alias rulerSecond: gestures.rulerSecond
+    property point pendingTapPosition
+    property point firstTapPressPosition
+    property bool pendingTapTouch: false
+    property int pendingTapDevice: -1
+    property bool pendingTapValid: false
+    property bool secondTapEligible: false
+    property int pendingTapGeneration: 0
+    property int secondTouchGeneration: 0
+    property point secondTapPressPosition
+
+    function cancelPendingMapTap() {
+        ++pendingTapGeneration
+        singleTapTimer.stop()
+        pendingTapValid = false
+    }
+
+    function finishSecondTouch() {
+        if (!secondTapEligible)
+            return
+        secondTapEligible = false
+        const generation = pendingTapGeneration
+        const contact = secondTouchGeneration
+        Qt.callLater(() => {
+            if (map.secondTouchGeneration !== contact || map.pendingTapGeneration !== generation)
+                return
+            if (map.pendingTapValid)
+                map.cancelPendingMapTap()
+        })
+    }
+
+    Timer {
+        id: singleTapTimer
+        interval: Qt.styleHints.mouseDoubleClickInterval
+        onTriggered: map.deliverPendingMapTap()
+    }
+
+    function deliverPendingMapTap() {
+        if (!pendingTapValid)
+            return
+        singleTapTimer.stop()
+        pendingTapValid = false
+        if (!map.mapAvailable || map.gesturesBlocked || map.measuring || map.pickingRoutePoint || map.navigationInfo?.enabled)
+            return
+        map.forceActiveFocus()
+        map.selectPoi(map.pendingTapPosition)
+        if (map.distanceByTap && (!map.hadTwoTouches || !map.pendingTapTouch))
+            map.measureTap(map.pendingTapPosition)
+    }
+
+    Connections {
+        target: gestures
+        function onPopupBlockingInputChanged() {
+            if (gestures.popupBlockingInput)
+            {
+                map.cancelPendingMapTap()
+                map.secondTapEligible = false
+            }
+        }
+    }
 
     Accessible.role: map.navigationInfo?.enabled ? Accessible.Button : Accessible.Pane
     Accessible.name: qsTranslate("Main", "Map")
@@ -106,7 +165,11 @@ MapView {
         enabled: !map.drawerOpened && !map.editPointsOpen && !map.gesturesBlocked
 
         target: null
-        onActiveChanged: gestures.dragActiveChanged()
+        onActiveChanged: {
+            if (active)
+                map.cancelPendingMapTap()
+            gestures.dragActiveChanged()
+        }
         onActiveTranslationChanged: gestures.dragMoved()
     }
 
@@ -115,9 +178,35 @@ MapView {
         objectName: "testMapFirstTouchHandler"
         acceptedDevices: PointerDevice.TouchScreen
         target: null
-        onActiveChanged: gestures.touchActivityChanged()
-        onCanceled: map.twoFingerTapCanceled = true
+        onActiveChanged: {
+            if (active)
+                ++map.secondTouchGeneration
+            if (active && !secondTouch.active && singleTapTimer.running && map.pendingTapTouch) {
+                map.secondTapPressPosition = point.pressPosition
+                map.secondTapEligible = Math.hypot(point.pressPosition.x - map.firstTapPressPosition.x,
+                                                   point.pressPosition.y - map.firstTapPressPosition.y)
+                                        <= Qt.styleHints.touchDoubleTapDistance
+                if (map.secondTapEligible)
+                    singleTapTimer.stop()
+            } else if (!active && !secondTouch.active)
+                map.finishSecondTouch()
+            if (active && secondTouch.active) {
+                map.cancelPendingMapTap()
+                map.secondTapEligible = false
+            }
+            gestures.touchActivityChanged()
+        }
+        onCanceled: {
+            map.twoFingerTapCanceled = true
+            if (map.pendingTapValid && map.pendingTapTouch)
+                map.cancelPendingMapTap()
+            map.secondTapEligible = false
+        }
         onPointChanged: {
+            if (map.secondTapEligible && active
+                    && Math.hypot(point.position.x - map.secondTapPressPosition.x,
+                                  point.position.y - map.secondTapPressPosition.y) > Qt.styleHints.startDragDistance)
+                map.cancelPendingMapTap()
             gestures.updateTapGesture()
             gestures.updateTouchGesture()
         }
@@ -128,9 +217,36 @@ MapView {
         objectName: "testMapSecondTouchHandler"
         acceptedDevices: PointerDevice.TouchScreen
         target: null
-        onActiveChanged: gestures.touchActivityChanged()
-        onCanceled: map.twoFingerTapCanceled = true
+        onActiveChanged: {
+            if (active)
+                ++map.secondTouchGeneration
+            if (active && !firstTouch.active && singleTapTimer.running && map.pendingTapTouch) {
+                map.secondTapPressPosition = point.pressPosition
+                map.secondTapEligible = Math.hypot(point.pressPosition.x - map.firstTapPressPosition.x,
+                                                   point.pressPosition.y - map.firstTapPressPosition.y)
+                                        <= Qt.styleHints.touchDoubleTapDistance
+                if (map.secondTapEligible)
+                    singleTapTimer.stop()
+            } else if (!active && !firstTouch.active)
+                map.finishSecondTouch()
+            if (active && firstTouch.active)
+            {
+                map.cancelPendingMapTap()
+                map.secondTapEligible = false
+            }
+            gestures.touchActivityChanged()
+        }
+        onCanceled: {
+            map.twoFingerTapCanceled = true
+            if (map.pendingTapValid && map.pendingTapTouch)
+                map.cancelPendingMapTap()
+            map.secondTapEligible = false
+        }
         onPointChanged: {
+            if (map.secondTapEligible && active
+                    && Math.hypot(point.position.x - map.secondTapPressPosition.x,
+                                  point.position.y - map.secondTapPressPosition.y) > Qt.styleHints.startDragDistance)
+                map.cancelPendingMapTap()
             gestures.updateTapGesture()
             gestures.updateTouchGesture()
         }
@@ -158,29 +274,50 @@ MapView {
     }
 
     TapHandler {
-        enabled: !map.gesturesBlocked && !map.measuring && map.mapAvailable
-                 && !map.pickingRoutePoint
+        enabled: !map.gesturesBlocked && !map.measuring && map.mapAvailable && !map.pickingRoutePoint
+                 && !!map.navigationInfo?.enabled
         onLongPressed: {
-            const selectCenter = map.navigationInfo?.enabled && map.location?.following
+            const selectCenter = map.location?.following
             map.selectMapPoint(selectCenter ? Qt.point(map.width / 2, map.height / 2) : point.position)
         }
-        onTapped: eventPoint => {
+        onTapped: {
             map.forceActiveFocus()
-            if (map.navigationInfo?.enabled) {
-                map.navigationInfo.requestNavigationHint()
-            } else {
-                map.selectPoi(eventPoint.position)
-            }
+            map.navigationInfo.requestNavigationHint()
         }
     }
 
     TapHandler {
-        enabled: !map.gesturesBlocked && !map.measuring && map.mapAvailable && map.distanceByTap && !map.pickingRoutePoint
-                 && !map.navigationInfo?.enabled
-        exclusiveSignals: TapHandler.SingleTap | TapHandler.DoubleTap
-        onSingleTapped: eventPoint => {
-            if (!map.hadTwoTouches || eventPoint.device.type !== PointerDevice.TouchScreen)
-                map.measureTap(eventPoint.position)
+        enabled: !map.gesturesBlocked && !map.measuring && map.mapAvailable
+                 && !map.pickingRoutePoint && !map.navigationInfo?.enabled
+        onLongPressed: {
+            map.cancelPendingMapTap()
+            map.selectMapPoint(point.position)
+        }
+        onTapped: eventPoint => {
+            if (eventPoint.device.type === PointerDevice.TouchScreen && map.hadTwoTouches)
+                return
+            const device = eventPoint.device.type
+            const distance = device === PointerDevice.TouchScreen
+                             ? Qt.styleHints.touchDoubleTapDistance
+                             : Qt.styleHints.mouseDoubleClickDistance
+            if (map.pendingTapValid && device === map.pendingTapDevice
+                    && Math.hypot(eventPoint.position.x - map.pendingTapPosition.x,
+                                  eventPoint.position.y - map.pendingTapPosition.y) <= distance) {
+                map.cancelPendingMapTap()
+                map.zoomAt(eventPoint.position, 1)
+                return
+            }
+            map.deliverPendingMapTap()
+            if (!map.mapAvailable || map.gesturesBlocked || map.measuring || map.pickingRoutePoint
+                    || map.navigationInfo?.enabled)
+                return
+            map.pendingTapPosition = eventPoint.position
+            map.firstTapPressPosition = eventPoint.pressPosition
+            map.pendingTapDevice = device
+            map.pendingTapTouch = device === PointerDevice.TouchScreen
+            map.pendingTapValid = true
+            ++map.pendingTapGeneration
+            singleTapTimer.restart()
         }
     }
 
@@ -190,7 +327,11 @@ MapView {
         enabled: !map.gesturesBlocked && !map.measuring && map.mapAvailable
                  && map.routePlanner.state !== RoutePlanner.PickStart
                  && map.routePlanner.state !== RoutePlanner.PickDestination
-        onTapped: eventPoint => map.selectMapPoint(eventPoint.position)
+        onTapped: eventPoint => {
+            map.cancelPendingMapTap()
+            map.secondTapEligible = false
+            map.selectMapPoint(eventPoint.position)
+        }
     }
 
     WheelHandler {

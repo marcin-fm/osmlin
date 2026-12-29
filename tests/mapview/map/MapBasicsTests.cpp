@@ -2,7 +2,9 @@
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "mapview/CheckedTouch.h"
+#include "location/MapLocation.h"
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
 #include "map/MapSession.h"
@@ -14,12 +16,310 @@
 #include <QQuickItem>
 #include <QScopeGuard>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QStyleHints>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QtTest>
 
 using namespace MapViewTestSupport;
+
+static void checkDoubleTapZoomsWithoutSelecting()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("doubletap.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    auto *device = new TestPositionSource;
+    MapLocation location(device);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QVERIFY2(map->property("pendingTapValid").isValid(), "combined recognizer is not loaded");
+    MapSession session(*map, settings, &profiles);
+    map->setPoiCategories({QStringLiteral("tourism")});
+    const QPointF initialCenter(24.159547, 56.92607);
+    map->restoreMaps({testMap()}, initialCenter, 16);
+    QVERIFY(location.startUpdates());
+    device->report(initialCenter, 1);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_COMPARE(map->zoom(), 16.0f);
+    QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(mapImage(window)), 15000);
+    const QPoint position = map->mapToScene({map->width() * 0.3, map->height() * 0.35}).toPoint();
+    auto *touch = QTest::createTouchDevice();
+    QSignalSpy pointSelected(map, &MapView::mapPointSelected);
+    QSignalSpy poiSelected(map, &MapView::poiSelected);
+    QSignalSpy rulerChanged(map, &MapView::rulerChanged);
+    map->setDistanceByTap(true);
+
+    auto *firstTouchHandler = map->findChild<QObject *>(QStringLiteral("testMapFirstTouchHandler"));
+    auto *secondTouchHandler = map->findChild<QObject *>(QStringLiteral("testMapSecondTouchHandler"));
+    QVERIFY(firstTouchHandler && secondTouchHandler);
+    for (auto *handler : {firstTouchHandler, secondTouchHandler}) {
+        auto *other = handler == firstTouchHandler ? secondTouchHandler : firstTouchHandler;
+        QVERIFY(other->setProperty("enabled", false));
+        map->showLinkedPlace(initialCenter, 16);
+        QTRY_COMPARE(map->zoom(), 16.0f);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTRY_VERIFY(handler->property("active").toBool());
+        QTest::touchEvent(window, touch).release(0, position, window);
+        QTest::qWait(80);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTRY_VERIFY(handler->property("active").toBool());
+        QTest::touchEvent(window, touch).release(0, position, window);
+        QTRY_COMPARE(map->zoom(), 17.0f);
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 100);
+        QCOMPARE(map->rulerDistance(), 0.0);
+        QCOMPARE(pointSelected.size(), 0);
+        QCOMPARE(poiSelected.size(), 0);
+        map->showLinkedPlace(initialCenter, 16);
+        QTRY_COMPARE(map->zoom(), 16.0f);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+        QTest::qWait(80);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTRY_VERIFY(handler->property("active").toBool());
+        QTouchEvent cancel(QEvent::TouchCancel, touch);
+        QVERIFY(QCoreApplication::sendEvent(window, &cancel));
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 100);
+        QCOMPARE(map->zoom(), 16.0f);
+        QCOMPARE(map->rulerDistance(), 0.0);
+        QCOMPARE(pointSelected.size(), 0);
+        QCOMPARE(poiSelected.size(), 0);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTRY_VERIFY(handler->property("active").toBool());
+        QTest::touchEvent(window, touch).release(0, position, window);
+        QTRY_VERIFY_WITH_TIMEOUT(map->rulerDistance() > 0.0, 5000);
+        QCOMPARE(map->zoom(), 16.0f);
+        map->clearRuler();
+        map->clearSelectedPlace();
+        pointSelected.clear();
+        poiSelected.clear();
+        rulerChanged.clear();
+        QVERIFY(other->setProperty("enabled", true));
+    }
+
+    QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, position, 80);
+    QTRY_COMPARE(map->zoom(), 17.0f);
+    QCOMPARE(map->rulerDistance(), 0.0);
+    QCOMPARE(pointSelected.size(), 0);
+    QCOMPARE(poiSelected.size(), 0);
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 100);
+    QCOMPARE(pointSelected.size(), 0);
+    QCOMPARE(poiSelected.size(), 0);
+    QCOMPARE(map->rulerDistance(), 0.0);
+    QCOMPARE(rulerChanged.size(), 0);
+    QVERIFY(QLineF(initialCenter, map->center()).length() > 0.00001);
+
+    map->showLinkedPlace(initialCenter, 16);
+    QTRY_COMPARE(map->zoom(), 16.0f);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTest::qWait(80);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).move(0, position + QPoint(80, 60), window);
+    QVERIFY(map->property("secondTapEligible").toBool());
+    QTest::touchEvent(window, touch).release(0, position + QPoint(80, 60), window);
+    QTRY_VERIFY(!map->property("secondTapEligible").toBool());
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 200);
+    QCOMPARE(map->zoom(), 16.0f);
+    QCOMPARE(map->rulerDistance(), 0.0);
+    QCOMPARE(pointSelected.size(), 0);
+    QCOMPARE(poiSelected.size(), 0);
+
+    // A second finger invalidates a pending single without leaking a ruler
+    // or selection, even if both contacts are subsequently canceled.
+    auto normalPair = QTest::touchEvent(window, touch, false);
+    normalPair.press(0, position, window).commit();
+    normalPair.stationary(0).press(1, position + QPoint(100, 0), window).commit();
+    QTRY_VERIFY(firstTouchHandler->property("active").toBool());
+    QTRY_VERIFY(secondTouchHandler->property("active").toBool());
+    normalPair.release(0, position, window).release(1, position + QPoint(100, 0), window).commit();
+    QTRY_VERIFY_WITH_TIMEOUT(map->rulerDistance() > 0.0, 1000);
+    map->clearRuler();
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTest::qWait(80);
+    auto multiSequence = QTest::touchEvent(window, touch, false);
+    multiSequence.press(0, position, window).commit();
+    multiSequence.stationary(0).press(1, position + QPoint(100, 0), window).commit();
+    QTRY_VERIFY(firstTouchHandler->property("active").toBool());
+    QTRY_VERIFY(secondTouchHandler->property("active").toBool());
+    QTouchEvent multiCancel(QEvent::TouchCancel, touch);
+    QCOMPARE(map->rulerDistance(), 0.0);
+    QVERIFY(QCoreApplication::sendEvent(window, &multiCancel));
+    QCOMPARE(map->rulerDistance(), 0.0);
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 200);
+    QCOMPARE(map->zoom(), 16.0f);
+    QCOMPARE(map->rulerDistance(), 0.0);
+    QCOMPARE(pointSelected.size(), 0);
+    QCOMPARE(poiSelected.size(), 0);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY_WITH_TIMEOUT(map->rulerDistance() > 0.0, 5000);
+    map->clearRuler();
+    map->clearSelectedPlace();
+    pointSelected.clear();
+    poiSelected.clear();
+
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, position, 20);
+    QTest::qWait(80);
+    QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, position + QPoint(50, 0), 20);
+    QTRY_COMPARE(pointSelected.size(), 1);
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 200);
+    QCOMPARE(pointSelected.size(), 1);
+    QCOMPARE(poiSelected.size(), 0);
+    QCOMPARE(map->rulerDistance(), 0.0);
+    map->clearSelectedPlace();
+    pointSelected.clear();
+
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTest::qWait(80);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTRY_VERIFY(firstTouchHandler->property("active").toBool() || secondTouchHandler->property("active").toBool());
+    QTouchEvent touchCancel(QEvent::TouchCancel, touch);
+    const bool cancelDelivered = QCoreApplication::sendEvent(window, &touchCancel);
+    QVERIFY(cancelDelivered);
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 200);
+    QCOMPARE(map->zoom(), 16.0f);
+    QCOMPARE(map->rulerDistance(), 0.0);
+    QCOMPARE(pointSelected.size(), 0);
+    QCOMPARE(poiSelected.size(), 0);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY_WITH_TIMEOUT(map->rulerDistance() > 0.0, 5000);
+    map->clearRuler();
+    map->clearSelectedPlace();
+    pointSelected.clear();
+    poiSelected.clear();
+    rulerChanged.clear();
+
+    // Cancel and start a fresh contact immediately, before the original deadline.
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTest::qWait(80);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTRY_VERIFY(firstTouchHandler->property("active").toBool() || secondTouchHandler->property("active").toBool());
+    QTouchEvent immediateCancel(QEvent::TouchCancel, touch);
+    QVERIFY(QCoreApplication::sendEvent(window, &immediateCancel));
+    QTest::touchEvent(window, touch).press(0, position + QPoint(40, 0), window);
+    QTest::touchEvent(window, touch).release(0, position + QPoint(40, 0), window);
+    QTRY_VERIFY_WITH_TIMEOUT(map->rulerDistance() > 0.0, 5000);
+    QCOMPARE(map->zoom(), 16.0f);
+    map->clearRuler();
+    map->clearSelectedPlace();
+    pointSelected.clear();
+    poiSelected.clear();
+    rulerChanged.clear();
+
+    map->showLinkedPlace(initialCenter, 16);
+    QTRY_COMPARE(map->zoom(), 16.0f);
+    map->clearSelectedPlace();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, position, 20);
+    QTest::qWait(80);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, position, 20);
+    QTRY_COMPARE(map->zoom(), 17.0f);
+    QCOMPARE(map->rulerDistance(), 0.0);
+    QCOMPARE(pointSelected.size(), 0);
+    QCOMPARE(poiSelected.size(), 0);
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 100);
+    QCOMPARE(map->rulerDistance(), 0.0);
+    QCOMPARE(pointSelected.size(), 0);
+    QCOMPARE(poiSelected.size(), 0);
+
+    // A distinct third tap after a double is a new single, not another zoom.
+    map->showLinkedPlace(initialCenter, 16);
+    QTRY_COMPARE(map->zoom(), 16.0f);
+    QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, position, 20);
+    QTRY_COMPARE(map->zoom(), 17.0f);
+    const QPoint third = position + QPoint(100, 40);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, third, 20);
+    QCOMPARE(map->rulerDistance(), 0.0);
+    QTRY_VERIFY_WITH_TIMEOUT(map->rulerDistance() > 0.0, 5000);
+    QCOMPARE(map->zoom(), 17.0f);
+    map->clearRuler();
+    rulerChanged.clear();
+    pointSelected.clear();
+    poiSelected.clear();
+    map->clearSelectedPlace();
+
+    map->showLinkedPlace(initialCenter, 16);
+    QTRY_COMPARE(map->zoom(), 16.0f);
+    map->clearSelectedPlace();
+    saveScreenshot(window, QStringLiteral("doubletap-before.png"));
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTest::qWait(80);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_COMPARE(map->zoom(), 17.0f);
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 100);
+    QCOMPARE(pointSelected.size(), 0);
+    QCOMPARE(poiSelected.size(), 0);
+    QCOMPARE(map->rulerDistance(), 0.0);
+    QCOMPARE(rulerChanged.size(), 0);
+    QVERIFY(QLineF(initialCenter, map->center()).length() > 0.00001);
+    saveScreenshot(window, QStringLiteral("doubletap-after.png"));
+
+    map->showLinkedPlace(initialCenter, 31);
+    QTRY_VERIFY(map->zoom() > 17.0f);
+    map->clearSelectedPlace();
+    const auto maximum = map->zoom();
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTest::qWait(80);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 300);
+    QCOMPARE(map->zoom(), maximum);
+    QCOMPARE(pointSelected.size(), 0);
+    QCOMPARE(poiSelected.size(), 0);
+
+    map->showLinkedPlace(initialCenter, 16);
+    QTRY_COMPARE(map->zoom(), 16.0f);
+    map->clearSelectedPlace();
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY_WITH_TIMEOUT(map->rulerDistance() > 0, 5000);
+    QCOMPARE(map->zoom(), 16.0f);
+
+    map->setDistanceByTap(false);
+    map->showLinkedPlace(initialCenter, 16);
+    QTRY_COMPARE(map->zoom(), 16.0f);
+    map->clearSelectedPlace();
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 150);
+    pointSelected.clear();
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 150);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_COMPARE(pointSelected.size(), 1);
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 150);
+    QCOMPARE(pointSelected.size(), 1);
+    map->clearSelectedPlace();
+
+    QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, position);
+    QTRY_COMPARE(pointSelected.size(), 2);
+    map->clearSelectedPlace();
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 150);
+    const auto zoomBeforeTwoFinger = map->zoom();
+    QTest::touchEvent(window, touch).press(0, position - QPoint(40, 0), window)
+                                   .press(1, position + QPoint(40, 0), window);
+    QTest::touchEvent(window, touch).release(0, position - QPoint(40, 0), window)
+                                   .release(1, position + QPoint(40, 0), window);
+    QTRY_COMPARE(map->zoom(), zoomBeforeTwoFinger - 1);
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 150);
+    QCOMPARE(pointSelected.size(), 2);
+    QCOMPARE(poiSelected.size(), 0);
+}
 
 namespace {
 
@@ -82,6 +382,8 @@ void MapViewTest::opensMapAndKeepsItAfterInvalidInput()
 
 void MapViewTest::rendersAndRespondsToInput()
 {
+    checkDoubleTapZoomsWithoutSelecting();
+    QVERIFY(!QTest::currentTestFailed());
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
