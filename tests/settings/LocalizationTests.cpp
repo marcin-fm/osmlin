@@ -118,6 +118,36 @@ static bool checkMeasurementSummary(const QLocale &locale)
     }
 }
 
+static bool checkBatchMessages(const QLocale &locale)
+{
+    const auto oneProcessed = QCoreApplication::translate("OfflineMapsPage", "1 map processed.");
+    const auto processed = [](int count) {
+        return QCoreApplication::translate("OfflineMapsPage", "%Ln maps processed.", nullptr, count);
+    };
+    const auto oneDeleted = QCoreApplication::translate("OfflineMapsPage", "Permanently delete 1 selected map?");
+    const auto deleted = [](int count) {
+        return QCoreApplication::translate("OfflineMapsPage", "Permanently delete %Ln selected maps?", nullptr, count);
+    };
+    switch (locale.language()) {
+    case QLocale::French:
+        return oneProcessed == QStringLiteral("1 carte traitée.") && processed(2) == QStringLiteral("2 cartes traitées.")
+            && oneDeleted == QStringLiteral("Supprimer définitivement 1 carte sélectionnée ?")
+            && deleted(2) == QStringLiteral("Supprimer définitivement 2 cartes sélectionnées ?");
+    case QLocale::German:
+        return oneProcessed == QStringLiteral("1 Karte verarbeitet.") && processed(2) == QStringLiteral("2 Karten verarbeitet.")
+            && oneDeleted == QStringLiteral("1 ausgewählte Karte dauerhaft löschen?")
+            && deleted(2) == QStringLiteral("2 ausgewählte Karten dauerhaft löschen?");
+    case QLocale::Arabic:
+        return oneProcessed == QStringLiteral("عُولجت خريطة واحدة.") && processed(2) == QStringLiteral("عُولجت خريطتان.")
+            && processed(3) == QStringLiteral("عُولجت ٣ خرائط.")
+            && oneDeleted == QStringLiteral("هل تريد حذف الخريطة المحددة نهائيًا؟")
+            && deleted(2) == QStringLiteral("هل تريد حذف الخريطتين المحددتين نهائيًا؟")
+            && deleted(3) == QStringLiteral("هل تريد حذف ٣ خرائط محددة نهائيًا؟");
+    default:
+        return false;
+    }
+}
+
 static bool checkMarkerMessages(const QLocale &locale, const QObject *object)
 {
     const char *sources[] = {"Restore marker %1", "Mark %1 as passed", "Actions for marker %1"};
@@ -241,12 +271,7 @@ int main(int argc, char **argv)
         && zero == QStringLiteral("لم تُسجّل أي نقطة") && one == QStringLiteral("سُجّلت نقطة واحدة")
         && count == QStringLiteral("سُجّلت نقطتان") && three == QStringLiteral("سُجّلت ٣ نقاط");
     const bool fallback = QCoreApplication::translate("Main", "Not translated") == QStringLiteral("Not translated");
-    const auto oneProcessed = QCoreApplication::translate("OfflineMapsPage", "%n map(s) processed.", nullptr, 1);
-    const auto twoProcessed = QCoreApplication::translate("OfflineMapsPage", "%n map(s) processed.", nullptr, 2);
-    const auto oneDeleted = QCoreApplication::translate("OfflineMapsPage", "Permanently delete %n selected map(s)?", nullptr, 1);
-    const auto twoDeleted = QCoreApplication::translate("OfflineMapsPage", "Permanently delete %n selected map(s)?", nullptr, 2);
-    const bool batchMessages = !oneProcessed.contains(QStringLiteral("map(s)")) && oneProcessed != twoProcessed
-        && !oneDeleted.contains(QStringLiteral("map(s)")) && oneDeleted != twoDeleted;
+    const bool batchMessages = checkBatchMessages(locale);
     const bool mainMessages = checkMainMessages();
     const bool startupMessages = checkStartupMessages();
     const bool orientationMessages = checkOrientationMessages();

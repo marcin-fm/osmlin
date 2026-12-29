@@ -468,7 +468,9 @@ Kirigami.ScrollablePage {
         standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
         onAccepted: localSelection.runBatch(MapDownloads.Delete)
         QQC.Label {
-            text: qsTr("Permanently delete %n selected map(s)?", "", localSelection.selectedMaps.length)
+            text: localSelection.selectedMaps.length === 1
+                ? qsTr("Permanently delete 1 selected map?")
+                : qsTr("Permanently delete %Ln selected maps?", "", localSelection.selectedMaps.length)
         }
     }
 

@@ -215,8 +215,10 @@
 <message numerus="yes"><source>%Ln points recorded</source><translation><numerusform>%Ln point enregistré</numerusform><numerusform>%Ln points enregistrés</numerusform></translation></message>
 </context>
 <context><name>OfflineMapsPage</name>
-<message numerus="yes"><source>%n map(s) processed.</source><translation><numerusform>%n carte traitée.</numerusform><numerusform>%n cartes traitées.</numerusform></translation></message>
-<message numerus="yes"><source>Permanently delete %n selected map(s)?</source><translation><numerusform>Supprimer définitivement %n carte sélectionnée ?</numerusform><numerusform>Supprimer définitivement %n cartes sélectionnées ?</numerusform></translation></message>
+<message><source>1 map processed.</source><translation>1 carte traitée.</translation></message>
+<message numerus="yes"><source>%Ln maps processed.</source><translation><numerusform>%Ln carte traitée.</numerusform><numerusform>%Ln cartes traitées.</numerusform></translation></message>
+<message><source>Permanently delete 1 selected map?</source><translation>Supprimer définitivement 1 carte sélectionnée ?</translation></message>
+<message numerus="yes"><source>Permanently delete %Ln selected maps?</source><translation><numerusform>Supprimer définitivement %Ln carte sélectionnée ?</numerusform><numerusform>Supprimer définitivement %Ln cartes sélectionnées ?</numerusform></translation></message>
 </context>
 <context><name>PlacePanel</name>
 <message><source>Share location</source><translation>Partager la position</translation></message>

@@ -121,7 +121,7 @@ void OfflineMapsTest::selectsLocalMapsOnPhone()
     auto *accessibleResult = QAccessible::queryAccessibleInterface(batchResult);
     QVERIFY(accessibleResult);
     QCOMPARE(accessibleResult->role(), QAccessible::AlertMessage);
-    QTRY_COMPARE(accessibleResult->text(QAccessible::Name), QStringLiteral("1 map(s) processed."));
+    QTRY_COMPARE(accessibleResult->text(QAccessible::Name), QStringLiteral("1 map processed."));
     QTRY_VERIFY(selection() && !selection()->property("checked").toBool());
     QVERIFY2(tapLocalMapControl(window, touch, QStringLiteral("localMapSelection")), "Unable to select the local map for restore");
     QTRY_VERIFY2(selection() && selection()->isVisible() && selection()->property("checked").toBool(),
@@ -140,6 +140,8 @@ void OfflineMapsTest::selectsLocalMapsOnPhone()
     auto *dialog = window->findChild<QObject *>(QStringLiteral("deleteSelectedMapsDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(visibleItemWithText(window, QStringLiteral("Permanently delete 1 selected map?")));
+    saveScreenshot(window, QStringLiteral("phone-local-map-delete-one.png"));
     QVERIFY(QFile::exists(directory.filePath(QStringLiteral("Riga.obf"))));
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!dialog->property("visible").toBool());
@@ -158,8 +160,34 @@ void OfflineMapsTest::selectsLocalMapsOnPhone()
              "Local map checkbox must remain visible and checked before retrying batch backup");
     QVERIFY2(tapLocalMapControl(window, touch, QStringLiteral("batchBackupMapsButton")), "Unable to tap batch backup after restoring Riga.obf");
     QTRY_VERIFY(QFile::exists(directory.filePath(QStringLiteral("backup/Riga.obf"))));
-    QTRY_COMPARE(accessibleResult->text(QAccessible::Name), QStringLiteral("1 map(s) processed."));
+    QTRY_COMPARE(accessibleResult->text(QAccessible::Name), QStringLiteral("1 map processed."));
     saveScreenshot(window, QStringLiteral("phone-local-map-selection.png"));
+
+    QVERIFY(QFile::copy(testMap().toLocalFile(), directory.filePath(QStringLiteral("backup/Second.obf"))));
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty() && downloads.rowCount() == 2);
+    auto *list = item("offlineMapsList");
+    QVERIFY(list);
+    for (int index : {0, 1}) {
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row),
+                                              Q_ARG(int, index)) && row);
+        auto *box = sceneItem(row, QStringLiteral("localMapSelection"));
+        QVERIFY(box && !box->property("checked").toBool());
+        QVERIFY(CheckedTouch::tapControl(window, touch, box));
+        QTRY_VERIFY(box->property("checked").toBool());
+    }
+    QVERIFY(tapLocalMapControl(window, touch, QStringLiteral("batchDeleteMapsButton")));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(visibleItemWithText(window, QStringLiteral("Permanently delete 2 selected maps?")));
+    saveScreenshot(window, QStringLiteral("phone-local-map-delete-two.png"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(tapLocalMapControl(window, touch, QStringLiteral("batchRestoreMapsButton")));
+    QTRY_COMPARE(accessibleResult->text(QAccessible::Name), QStringLiteral("2 maps processed."));
+    QVERIFY(QFile::exists(directory.filePath(QStringLiteral("Riga.obf"))));
+    QVERIFY(QFile::exists(directory.filePath(QStringLiteral("Second.obf"))));
+    saveScreenshot(window, QStringLiteral("phone-local-map-restore-two.png"));
 }
 
 static void writeLocalSortResources(const QTemporaryDir &directory)

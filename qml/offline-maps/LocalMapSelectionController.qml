@@ -37,9 +37,12 @@ QtObject {
         const result = downloads.changeLocalMaps(targets, operation)
         selectedMaps = selectedMaps.filter(item => !result.succeeded.some(done =>
             done.name === item.name && done.backedUp === item.backedUp))
-        batchResult = result.failures.length
-            ? qsTr("%1 succeeded; %2 failed:\n%3").arg(result.succeeded.length).arg(result.failures.length)
+        const count = result.succeeded.length
+        if (result.failures.length) {
+            batchResult = qsTr("%1 succeeded; %2 failed:\n%3").arg(count).arg(result.failures.length)
                 .arg(result.failures.map(item => item.name + ": " + item.error).join("\n"))
-            : qsTr("%n map(s) processed.", "", result.succeeded.length)
+        } else {
+            batchResult = count === 1 ? qsTr("1 map processed.") : qsTr("%Ln maps processed.", "", count)
+        }
     }
 }

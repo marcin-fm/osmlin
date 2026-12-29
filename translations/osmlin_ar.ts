@@ -215,8 +215,10 @@
 <message numerus="yes"><source>%Ln points recorded</source><translation><numerusform>لم تُسجّل أي نقطة</numerusform><numerusform>سُجّلت نقطة واحدة</numerusform><numerusform>سُجّلت نقطتان</numerusform><numerusform>سُجّلت %Ln نقاط</numerusform><numerusform>سُجّلت %Ln نقطة</numerusform><numerusform>سُجّلت %Ln نقطة</numerusform></translation></message>
 </context>
 <context><name>OfflineMapsPage</name>
-<message numerus="yes"><source>%n map(s) processed.</source><translation><numerusform>لم تُعالَج أي خريطة.</numerusform><numerusform>عُولجت خريطة واحدة.</numerusform><numerusform>عُولجت خريطتان.</numerusform><numerusform>عُولجت %n خرائط.</numerusform><numerusform>عُولجت %n خريطة.</numerusform><numerusform>عُولجت %n خريطة.</numerusform></translation></message>
-<message numerus="yes"><source>Permanently delete %n selected map(s)?</source><translation><numerusform>هل تريد حذف الخرائط المحددة نهائيًا؟</numerusform><numerusform>هل تريد حذف الخريطة المحددة نهائيًا؟</numerusform><numerusform>هل تريد حذف الخريطتين المحددتين نهائيًا؟</numerusform><numerusform>هل تريد حذف %n خرائط محددة نهائيًا؟</numerusform><numerusform>هل تريد حذف %n خريطة محددة نهائيًا؟</numerusform><numerusform>هل تريد حذف %n خريطة محددة نهائيًا؟</numerusform></translation></message>
+<message><source>1 map processed.</source><translation>عُولجت خريطة واحدة.</translation></message>
+<message numerus="yes"><source>%Ln maps processed.</source><translation><numerusform>لم تُعالَج أي خريطة.</numerusform><numerusform>عُولجت خريطة واحدة.</numerusform><numerusform>عُولجت خريطتان.</numerusform><numerusform>عُولجت %Ln خرائط.</numerusform><numerusform>عُولجت %Ln خريطة.</numerusform><numerusform>عُولجت %Ln خريطة.</numerusform></translation></message>
+<message><source>Permanently delete 1 selected map?</source><translation>هل تريد حذف الخريطة المحددة نهائيًا؟</translation></message>
+<message numerus="yes"><source>Permanently delete %Ln selected maps?</source><translation><numerusform>هل تريد حذف الخرائط المحددة نهائيًا؟</numerusform><numerusform>هل تريد حذف الخريطة المحددة نهائيًا؟</numerusform><numerusform>هل تريد حذف الخريطتين المحددتين نهائيًا؟</numerusform><numerusform>هل تريد حذف %Ln خرائط محددة نهائيًا؟</numerusform><numerusform>هل تريد حذف %Ln خريطة محددة نهائيًا؟</numerusform><numerusform>هل تريد حذف %Ln خريطة محددة نهائيًا؟</numerusform></translation></message>
 </context>
 <context><name>PlacePanel</name>
 <message><source>Share location</source><translation>مشاركة الموقع</translation></message>
