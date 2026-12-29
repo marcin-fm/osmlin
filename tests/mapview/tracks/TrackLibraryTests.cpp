@@ -217,6 +217,29 @@ void MapViewTest::retainsTrack3dLinePositionWithTouch()
     auto *scroll = item("trackAppearanceScroll");
     auto *flick = scroll->property("contentItem").value<QQuickItem *>();
     QVERIFY(flick);
+    auto *save = item("saveTrackAppearance");
+    auto *cancel = item("cancelTrackAppearance");
+    QVERIFY(save && cancel);
+    for (auto *button : {save, cancel}) {
+        QVERIFY(button->isVisible() && button->isEnabled() && button->activeFocusOnTab());
+        auto *accessible = QAccessible::queryAccessibleInterface(button);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->role(), QAccessible::Button);
+        QCOMPARE(accessible->text(QAccessible::Name), button == save ? QStringLiteral("Apply") : QStringLiteral("Cancel"));
+    }
+    QTRY_COMPARE(sceneCenter(save).y(), sceneCenter(cancel).y());
+    const auto footerVisible = [&] {
+        return save->isVisible() && cancel->isVisible()
+            && save->mapToItem(scroll, QPointF()).y() >= scroll->height() - 1
+            && window->contentItem()->contains(sceneCenter(save))
+            && window->contentItem()->contains(sceneCenter(cancel));
+    };
+    QTRY_VERIFY(footerVisible());
+    for (auto name : {"trackColoring", "trackColor", "trackWidth", "trackLineStyle", "track3dVisualization"}) {
+        auto *field = item(name);
+        QVERIFY(field);
+        QTRY_VERIFY(field->width() >= scroll->width() * 0.9 && field->width() <= scroll->width() + 1);
+    }
     const auto reveal = [&](QQuickItem *control) {
         if (!control)
             return false;
@@ -282,9 +305,7 @@ void MapViewTest::retainsTrack3dLinePositionWithTouch()
     QCOMPARE(line->property("currentValue").toString(), QStringLiteral("bottom"));
     QVERIFY(reveal(line));
     saveScreenshot(window, QStringLiteral("phone-track-3d-bottom-retained.png"));
-    auto *save = item("saveTrackAppearance");
-    QVERIFY(save);
-    QVERIFY(reveal(save));
+    QTRY_VERIFY(footerVisible());
     QVERIFY(tap(save));
     QTRY_COMPARE(tracks.appearance(row).value("visualization").toString(), QStringLiteral("altitude"));
     QTRY_COMPARE(tracks.appearance(row).value("linePosition").toString(), QStringLiteral("bottom"));
@@ -301,7 +322,7 @@ void MapViewTest::retainsTrack3dLinePositionWithTouch()
     QVERIFY(tap(item("track3dVisualization-")));
     QTRY_COMPARE(visualization->property("currentValue").toString(), QString());
     QTRY_VERIFY(!line->isVisible());
-    QVERIFY(reveal(save));
+    QTRY_VERIFY(footerVisible());
     QVERIFY(tap(save));
     QTRY_COMPARE(tracks.appearance(row).value("visualization").toString(), QString());
     QCOMPARE(tracks.appearance(row).value("linePosition").toString(), QStringLiteral("bottom"));
@@ -318,6 +339,9 @@ void MapViewTest::retainsTrack3dLinePositionWithTouch()
     QVERIFY(tap(item("track3dVisualization-altitude")));
     QTRY_VERIFY(line->isVisible());
     QCOMPARE(line->property("currentValue").toString(), QStringLiteral("bottom"));
+    QVERIFY(tap(cancel));
+    QTRY_VERIFY(!scroll->isVisible());
+    QCOMPARE(tracks.appearance(row).value("visualization").toString(), QString());
 }
 
 
@@ -864,22 +888,15 @@ static void saveElevationPalette(QQuickWindow *window, QPointingDevice *touch,
     QVERIFY(appearanceScroll);
     QQuickItem *appearanceFlick = appearanceScroll->property("contentItem").value<QQuickItem *>();
     QVERIFY(appearanceFlick);
+    const auto savePosition = sceneCenter(save);
     const QPoint start = appearanceScroll->mapToScene({appearanceScroll->width() * .5, appearanceScroll->height() - 40}).toPoint();
     const QPoint end = start - QPoint(0, 250);
     QTest::touchEvent(window, touch).press(0, start, window);
     QTest::touchEvent(window, touch).move(0, end, window);
     QTest::touchEvent(window, touch).release(0, end, window);
-    auto *appearanceContent = appearanceFlick->property("contentItem").value<QQuickItem *>();
-    QVERIFY(appearanceContent && save);
-    const auto saveCenter = save->mapToItem(appearanceContent, QPointF(save->width() / 2, save->height() / 2));
-    const auto appearanceOrigin = appearanceFlick->property("originY").toReal();
-    const auto appearanceMaximum = qMax(appearanceOrigin, appearanceOrigin
-        + appearanceFlick->property("contentHeight").toReal() - appearanceFlick->height());
-    appearanceFlick->setProperty("contentY", qBound(appearanceOrigin,
-        saveCenter.y() - appearanceFlick->height() / 2, appearanceMaximum));
-    QTRY_VERIFY(save->isVisible() && appearanceFlick->contains(save->mapToItem(
-        appearanceFlick, QPointF(save->width() / 2, save->height() / 2))));
-    appearanceFlick->setProperty("contentY", appearanceFlick->property("contentHeight").toReal() - appearanceFlick->height());
+    QTRY_VERIFY(!appearanceFlick->property("moving").toBool());
+    QCOMPARE(sceneCenter(save), savePosition);
+    QVERIFY(save->isVisible() && save->mapToItem(appearanceScroll, QPointF()).y() >= appearanceScroll->height() - 1);
     QTRY_VERIFY(window->contentItem()->contains(sceneCenter(save)));
     QVERIFY(tap("saveTrackAppearance"));
 }

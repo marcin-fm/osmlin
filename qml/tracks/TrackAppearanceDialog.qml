@@ -18,8 +18,11 @@ QQC.Dialog {
     title: qsTranslate("TrackOverviewPage", "Track appearance")
     anchors.centerIn: QQC.Overlay.overlay
     width: Math.min(appearanceDialog.pageWidth - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+    height: Math.min(implicitHeight, pageHeight - 2 * Kirigami.Units.largeSpacing)
+    horizontalPadding: Kirigami.Units.gridUnit
+    verticalPadding: Kirigami.Units.largeSpacing
     modal: true
-    standardButtons: QQC.Dialog.Cancel
+    onOpened: scroll.contentItem.contentY = 0
     onAboutToShow: {
         entryIdentity = appearanceDialog.tracks.entryIdentity(appearanceDialog.trackRow)
         const appearance = appearanceDialog.tracks.appearance(appearanceDialog.trackRow)
@@ -43,12 +46,14 @@ QQC.Dialog {
     }
 
     contentItem: QQC.ScrollView {
+      id: scroll
       objectName: "trackAppearanceScroll"
-      implicitHeight: Math.min(appearanceDialog.pageHeight * 0.72, appearanceContent.implicitHeight)
+      contentWidth: availableWidth
+      implicitHeight: appearanceContent.implicitHeight
       clip: true
       ColumnLayout {
         id: appearanceContent
-        width: parent.width
+        width: scroll.availableWidth
         QQC.Label { text: qsTranslate("TrackOverviewPage", "Coloring") }
         Kirigami.InlineMessage {
             objectName: "unsupportedTrackColoring"
@@ -172,11 +177,15 @@ QQC.Dialog {
         QQC.CheckBox {
             id: trackArrows
             objectName: "trackShowArrows"
+            Layout.fillWidth: true
+            Layout.minimumHeight: Kirigami.Units.gridUnit * 2
             text: qsTranslate("TrackOverviewPage", "Direction arrows")
         }
         QQC.CheckBox {
             id: trackEndpoints
             objectName: "trackShowStartFinish"
+            Layout.fillWidth: true
+            Layout.minimumHeight: Kirigami.Units.gridUnit * 2
             text: qsTranslate("TrackOverviewPage", "Start and finish icons")
         }
         TrackAppearanceChoice {
@@ -226,6 +235,7 @@ QQC.Dialog {
         QQC.SpinBox {
             id: track3dHeight
             objectName: "track3dHeight"
+            Layout.fillWidth: true
             visible: track3d.currentValue === "fixed_height"
             from: 1; to: 10000; editable: true
             Accessible.name: qsTranslate("TrackOverviewPage", "Wall height in meters")
@@ -233,43 +243,73 @@ QQC.Dialog {
         QQC.SpinBox {
             id: track3dScale
             objectName: "track3dScale"
+            Layout.fillWidth: true
             visible: track3d.currentValue !== "" && track3d.currentValue !== "fixed_height"
             from: 1; to: 100; editable: true
             Accessible.name: qsTranslate("TrackOverviewPage", "Vertical exaggeration in tenths")
         }
+      }
+    }
+
+    footer: ColumnLayout {
+        spacing: 0
         Kirigami.InlineMessage {
             objectName: "trackAppearanceError"
             Layout.fillWidth: true
+            Layout.leftMargin: appearanceDialog.leftPadding
+            Layout.rightMargin: appearanceDialog.rightPadding
             visible: appearanceDialog.tracks.error.length > 0
             text: appearanceDialog.tracks.error
             type: Kirigami.MessageType.Error
             Accessible.role: Accessible.AlertMessage
             Accessible.name: text
         }
-        QQC.Button {
-            objectName: "saveTrackAppearance"
-            Layout.alignment: Qt.AlignRight
-            text: qsTranslate("TrackOverviewPage", "Apply")
-            onClicked: {
-                const width = trackWidth.currentValue === "custom" ? String(customWidth.value)
-                    : trackWidth.currentValue
-                const changes = { color: trackColor.currentValue, width: width,
-                                                      lineStyle: trackLineStyle.currentValue,
-                                                     showArrows: trackArrows.checked,
-                                                     showStartFinish: trackEndpoints.checked,
-                                                     visualization: track3d.currentValue,
-                                                     linePosition: track3dLine.currentValue,
-                                                     wallColor: track3dWall.currentValue,
-                                                     fixedHeight: track3dHeight.value,
-                                                     exaggeration: track3dScale.value / 10 }
-                if (!appearanceDialog.unsupportedColoring || appearanceDialog.coloringChanged)
-                    changes.coloring = trackColoring.currentValue
-                if (trackPalette.visible)
-                    changes.gradientPalette = trackPalette.currentValue ?? ""
-                if (appearanceDialog.tracks.setAppearanceForIdentity(appearanceDialog.entryIdentity, changes))
-                    appearanceDialog.close()
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: appearanceDialog.leftPadding
+            Layout.rightMargin: appearanceDialog.rightPadding
+            Layout.topMargin: Kirigami.Units.largeSpacing
+            Layout.bottomMargin: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.largeSpacing
+            QQC.Button {
+                objectName: "cancelTrackAppearance"
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.minimumHeight: Kirigami.Units.gridUnit * 2.5
+                text: qsTranslate("Main", "Cancel")
+                Accessible.name: text
+                onClicked: appearanceDialog.reject()
+            }
+            QQC.Button {
+                objectName: "saveTrackAppearance"
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.minimumHeight: Kirigami.Units.gridUnit * 2.5
+                text: qsTranslate("TrackOverviewPage", "Apply")
+                Accessible.name: text
+                onClicked: appearanceDialog.applyAppearance()
             }
         }
-      }
+    }
+
+    function applyAppearance() {
+        const changes = {
+            color: trackColor.currentValue,
+            width: trackWidth.currentValue === "custom" ? String(customWidth.value) : trackWidth.currentValue,
+            lineStyle: trackLineStyle.currentValue,
+            showArrows: trackArrows.checked,
+            showStartFinish: trackEndpoints.checked,
+            visualization: track3d.currentValue,
+            linePosition: track3dLine.currentValue,
+            wallColor: track3dWall.currentValue,
+            fixedHeight: track3dHeight.value,
+            exaggeration: track3dScale.value / 10
+        }
+        if (!unsupportedColoring || coloringChanged)
+            changes.coloring = trackColoring.currentValue
+        if (trackPalette.visible)
+            changes.gradientPalette = trackPalette.currentValue ?? ""
+        if (tracks.setAppearanceForIdentity(entryIdentity, changes))
+            close()
     }
 }
