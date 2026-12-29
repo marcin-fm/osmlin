@@ -24,6 +24,8 @@ class MapCatalogReaderTest : public QObject {
     Q_OBJECT
 private slots:
     void parsesOrdinaryMapEntries();
+    void fallbackMapTitle_data();
+    void fallbackMapTitle();
     void readsNestedAndDeprecatedEntries();
     void continuesAfterUnknownCatalogTypesAndLimitsDeletedMaps();
     void parsesSpecializedMaps();
@@ -44,7 +46,7 @@ void MapCatalogReaderTest::parsesOrdinaryMapEntries()
     QVERIFY2(index.error.isEmpty(), qPrintable(index.error));
     QCOMPARE(index.entries.size(), 1);
     const auto &monaco = index.entries.first();
-    QCOMPARE(monaco.title, QStringLiteral("Monaco europe"));
+    QCOMPARE(monaco.title, QStringLiteral("Monaco"));
     QCOMPARE(monaco.archiveName, QStringLiteral("Monaco_europe_2.obf.zip"));
     QCOMPARE(monaco.fileName, QStringLiteral("Monaco_europe.obf"));
     QCOMPARE(monaco.description, QStringLiteral("Map & guide"));
@@ -56,6 +58,33 @@ void MapCatalogReaderTest::parsesOrdinaryMapEntries()
     QCOMPARE(QUrlQuery(url).queryItemValue(QStringLiteral("file")), QStringLiteral("Monaco_europe_2.obf.zip"));
     QVERIFY(!MapCatalog::readIndex("broken").error.isEmpty());
     QVERIFY(!MapCatalog::readIndex(archiveBytes("index.xml", "<osmand_regions><region>", true)).error.isEmpty());
+}
+
+void MapCatalogReaderTest::fallbackMapTitle_data()
+{
+    QTest::addColumn<QString>("fileName");
+    QTest::addColumn<QString>("title");
+    QTest::newRow("islands") << QStringLiteral("Antigua-and-barbuda_centralamerica.obf")
+                             << QStringLiteral("Antigua and Barbuda");
+    QTest::newRow("province") << QStringLiteral("Argentina_buenos-aires_southamerica.obf")
+                              << QStringLiteral("Argentina Buenos Aires");
+    QTest::newRow("roads") << QStringLiteral("Us_new-hampshire_northamerica.road.obf")
+                           << QStringLiteral("US New Hampshire");
+    QTest::newRow("contours") << QStringLiteral("South-africa_africa.srtmf.obf")
+                              << QStringLiteral("South Africa (feet)");
+    QTest::newRow("wiki") << QStringLiteral("Russia_moscow_asia.wiki.obf")
+                          << QStringLiteral("Russia Moscow");
+    QTest::newRow("australia") << QStringLiteral("Australia-oceania_new-south-wales_australia-oceania.obf")
+                               << QStringLiteral("Australia New South Wales");
+    QTest::newRow("local") << QStringLiteral("My-Trip_backup.obf") << QStringLiteral("My-Trip backup");
+    QTest::newRow("track") << QStringLiteral("My-Trip_europe.gpx") << QStringLiteral("My-Trip europe");
+}
+
+void MapCatalogReaderTest::fallbackMapTitle()
+{
+    QFETCH(QString, fileName);
+    QFETCH(QString, title);
+    QCOMPARE(MapCatalog::fileTitle(fileName), title);
 }
 
 void MapCatalogReaderTest::readsNestedAndDeprecatedEntries()

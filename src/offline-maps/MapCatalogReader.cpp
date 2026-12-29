@@ -88,10 +88,40 @@ QString MapCatalog::typeLabel(Type type)
     return {};
 }
 
-QString MapCatalog::fileTitle(const QString &name)
+namespace {
+QString regionTitle(const QString &base)
 {
+    // OsmAnd's regions.xml appends a continent to regional download names.
+    // Keep parent names in order, as in OsmandRegions.getLocaleName().
+    static const QSet<QString> continents{
+        QStringLiteral("africa"), QStringLiteral("asia"), QStringLiteral("europe"),
+        QStringLiteral("australia-oceania"), QStringLiteral("centralamerica"),
+        QStringLiteral("northamerica"), QStringLiteral("southamerica")};
+    const auto suffix = base.lastIndexOf(u'_');
+    if (suffix <= 0 || !continents.contains(base.mid(suffix + 1).toLower()))
+        return base;
+
+    auto label = base.left(suffix);
+    if (label.startsWith(QLatin1String("australia-oceania_"), Qt::CaseInsensitive))
+        label.replace(0, QStringLiteral("australia-oceania").size(), QStringLiteral("Australia"));
+    auto words = label.replace(u'_', u'-').split(u'-');
+    if (words.contains(QString()))
+        return base;
+    for (auto &word : words) {
+        if (word.compare(QLatin1String("us"), Qt::CaseInsensitive) == 0
+            || word.compare(QLatin1String("gb"), Qt::CaseInsensitive) == 0)
+            word = word.toUpper();
+        else if (word != u"and" && word != u"of" && word != u"the")
+            word[0] = word.at(0).toUpper();
+    }
+    return words.join(u' ');
+}
+
+QString catalogTitle(const QString &name, bool formatRegion)
+{
+    using MapCatalog::Type;
     auto title = QFileInfo(name).completeBaseName();
-    const auto type = fileType(name);
+    const auto type = MapCatalog::fileType(name);
     const bool feet = title.endsWith(QLatin1String(".srtmf"), Qt::CaseInsensitive);
     if (type == Type::Roads || type == Type::Wikipedia)
         title.chop(5);
@@ -101,10 +131,28 @@ QString MapCatalog::fileTitle(const QString &name)
         title.chop(7);
     if (type == Type::Contours)
         title.chop(feet ? 6 : 5);
+    if (formatRegion && name.endsWith(QLatin1String(".obf"), Qt::CaseInsensitive))
+        title = regionTitle(title);
     title.replace(QLatin1Char('_'), QLatin1Char(' '));
     if (type == Type::Contours)
         return feet ? tr("%1 (feet)").arg(title) : tr("%1 (meters)").arg(title);
     return title;
+}
+}
+
+QString MapCatalog::fileTitle(const QString &name)
+{
+    return catalogTitle(name, true);
+}
+
+bool MapCatalog::Entry::matchesTitle(const QString &filter) const
+{
+    if (title.contains(filter, Qt::CaseInsensitive))
+        return true;
+    // Keep the previous filename-based title searchable, including its continent.
+    return sourceName.isEmpty() && sourceUrl.isEmpty()
+        && fileName.endsWith(QLatin1String(".obf"), Qt::CaseInsensitive)
+        && catalogTitle(fileName, false).contains(QString(filter).replace(u'_', u' '), Qt::CaseInsensitive);
 }
 
 MapCatalog::Index MapCatalog::readIndex(const QByteArray &gzip)

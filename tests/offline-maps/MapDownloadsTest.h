@@ -151,6 +151,7 @@ private slots:
     void localOrderPolicyMapsCatalogTypesAndSortModes();
     void localOrderPolicyKeepsCaseInsensitiveTiesEquivalent();
     void preservesInstalledPluginSource();
+    void filtersFallbackMapNames();
     void installedSourceRetainsMetadataAndVoiceOwner();
     void preservesBackedUpVoiceOwner_data();
     void preservesBackedUpVoiceOwner();

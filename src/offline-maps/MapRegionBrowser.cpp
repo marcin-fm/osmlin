@@ -98,8 +98,8 @@ MapRegionBrowser::CatalogRows MapRegionBrowser::catalogRows(
     const bool localView = view == ViewMode::LocalMaps;
     const bool updatesView = view == ViewMode::Updates;
     const bool allMapsView = view == ViewMode::AllMaps;
-    const bool filtered = !filter.simplified().isEmpty();
-    result.browsingRegions = regionsEnabled && allMapsView && !filtered
+    const auto search = filter.simplified();
+    result.browsingRegions = regionsEnabled && allMapsView && search.isEmpty()
         && !regions.isEmpty();
     if (result.browsingRegions) {
         const auto current = m_path.isEmpty() ? QString() : m_path.constLast();
@@ -111,7 +111,7 @@ MapRegionBrowser::CatalogRows MapRegionBrowser::catalogRows(
             catalogFiles.insert(entry.fileName);
             if ((allMapsView ? entry.type == type && !entry.deprecated
                              : updates.contains(entry.fileName))
-                && entry.title.contains(filter.simplified(), Qt::CaseInsensitive))
+                && entry.matchesTitle(search))
                 result.rows.append({entry});
         }
     }
@@ -154,7 +154,7 @@ MapRegionBrowser::CatalogRows MapRegionBrowser::catalogRows(
                     entry = std::move(current);
                 }
             }
-            if (entry.title.contains(filter.simplified(), Qt::CaseInsensitive))
+            if (entry.matchesTitle(search))
                 result.rows.append({entry, backedUp});
         }
     };
@@ -176,7 +176,7 @@ MapRegionBrowser::CatalogRows MapRegionBrowser::catalogRows(
                 restoreInstalledSource(entry);
                 if (const auto *candidate = firstGpx.value(name, nullptr))
                     entry = *candidate;
-                if (entry.title.contains(filter.simplified(), Qt::CaseInsensitive))
+                if (entry.matchesTitle(search))
                     result.rows.append({entry, backedUp});
             }
         };
@@ -302,13 +302,15 @@ QList<MapRegionBrowser::Row> MapRegionBrowser::selectionRows(const QList<MapCata
     });
     if (candidates.isEmpty() && !m_selectionSearch.isEmpty()) {
         for (const auto &entry : entries)
-            if (entry.type == m_selectionType
-                && entry.title.contains(m_selectionSearch, Qt::CaseInsensitive))
+            if (entry.type == m_selectionType && entry.matchesTitle(m_selectionSearch))
                 candidates.append({entry});
-        for (const auto &name : localFiles)
-            if (!catalogFiles.contains(name) && MapCatalog::fileType(name) == m_selectionType
-                && MapCatalog::fileTitle(name).contains(m_selectionSearch, Qt::CaseInsensitive))
-                candidates.append(Row{{MapCatalog::fileTitle(name), {}, name, 0, 0, 0, m_selectionType}});
+        for (const auto &name : localFiles) {
+            if (catalogFiles.contains(name) || MapCatalog::fileType(name) != m_selectionType)
+                continue;
+            MapCatalog::Entry entry{MapCatalog::fileTitle(name), {}, name, 0, 0, 0, m_selectionType};
+            if (entry.matchesTitle(m_selectionSearch))
+                candidates.append({entry});
+        }
     }
     return candidates;
 }

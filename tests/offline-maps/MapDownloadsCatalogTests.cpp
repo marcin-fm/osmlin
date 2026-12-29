@@ -29,6 +29,38 @@ using OfflineMapsTestFixtures::mapTimestamp;
 using OfflineMapsTestFixtures::mapWithDate;
 }
 
+void MapDownloadsTest::filtersFallbackMapNames()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(path, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"Argentina_buenos-aires_southamerica_2.obf.zip\"/>"
+        "<region type=\"map\" name=\"Monaco_europe_2.obf.zip\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(path));
+    downloads.refresh();
+    QTRY_COMPARE(downloads.rowCount(), 2);
+    const auto title = downloads.roleNames().key("mapTitle");
+    const auto archive = downloads.roleNames().key("archiveName");
+    for (const auto &query : {QStringLiteral("Buenos Aires"), QStringLiteral("Argentina buenos-aires southamerica"),
+                              QStringLiteral("argentina_buenos-aires_southamerica")}) {
+        downloads.setFilter(query);
+        QCOMPARE(downloads.rowCount(), 1);
+        QCOMPARE(downloads.data(downloads.index(0), title).toString(), QStringLiteral("Argentina Buenos Aires"));
+        QCOMPARE(downloads.data(downloads.index(0), archive).toString(),
+                 QStringLiteral("Argentina_buenos-aires_southamerica_2.obf.zip"));
+    }
+    downloads.selectStandardMapAt(QPointF(0, 0), QStringLiteral("southamerica"));
+    QCOMPARE(downloads.rowCount(), 1);
+    QCOMPARE(downloads.data(downloads.index(0), title).toString(), QStringLiteral("Argentina Buenos Aires"));
+    downloads.browseStandardMaps();
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("Antigua-and-barbuda_centralamerica.obf")), "local"));
+    downloads.setView(MapDownloads::LocalMaps);
+    downloads.setFilter(QStringLiteral("antigua-and-barbuda"));
+    QCOMPARE(downloads.rowCount(), 1);
+    QCOMPARE(downloads.data(downloads.index(0), title).toString(), QStringLiteral("Antigua and Barbuda"));
+}
+
 void MapDownloadsTest::preservesInstalledPluginSource()
 {
     QTemporaryDir directory;

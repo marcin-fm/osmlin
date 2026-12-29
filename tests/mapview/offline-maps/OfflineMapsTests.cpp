@@ -187,7 +187,7 @@ void OfflineMapsTest::opensDownloadDetailsOnPhone()
     QTRY_VERIFY(button() && button()->isVisible());
     auto *detailsAccessible = QAccessible::queryAccessibleInterface(button());
     QVERIFY(detailsAccessible);
-    QCOMPARE(detailsAccessible->text(QAccessible::Name), QStringLiteral("Details for Monaco europe"));
+    QCOMPARE(detailsAccessible->text(QAccessible::Name), QStringLiteral("Details for Monaco"));
     auto *touch = QTest::createTouchDevice();
     const auto position = sceneCenter(button());
     QTest::touchEvent(window, touch).press(0, position, window);

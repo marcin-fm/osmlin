@@ -46,6 +46,7 @@ struct Entry {
     QString catalogOwner;
 
     QString catalogId() const { return sourceUrl.isEmpty() ? archiveName : fileName; }
+    bool matchesTitle(const QString &filter) const;
 };
 
 struct Index {
