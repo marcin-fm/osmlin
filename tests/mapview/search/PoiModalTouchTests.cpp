@@ -414,8 +414,8 @@ void MapViewTest::selectsMapPoiWithTouch()
         const auto start = configList->mapToScene(QPointF(configList->width() / 2, configList->height() * 0.82)).toPoint();
         const auto end = configList->mapToScene(QPointF(configList->width() / 2, configList->height() * 0.22)).toPoint();
         QTest::touchEvent(window, touch).press(0, start, window);
-        QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
-        QTest::touchEvent(window, touch).move(0, end, window);
+        for (int step = 1; step <= 8; ++step)
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 8, window);
         QTest::touchEvent(window, touch).release(0, end, window);
         QTRY_VERIFY(!configList->property("moving").toBool()
                     && configList->property("contentY").toReal() > before);
