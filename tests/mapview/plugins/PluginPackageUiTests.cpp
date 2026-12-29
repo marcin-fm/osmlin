@@ -3,10 +3,17 @@
 #include "mapview/plugins/PluginTest.h"
 #include "mapview/plugins/PluginPackageTestSupport.h"
 #include "fixtures/MapDownloadFixtures.h"
+#include "astronomy/Astronomy.h"
+#include "location/MapLocation.h"
+#include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
 #include "plugins/BundledPlugins.h"
 #include "map/MapView.h"
 #include "plugins/PluginPackages.h"
+#include "routing/NavigationInfo.h"
+#include "sensors/HeartRateSensor.h"
+#include "settings/ApplicationProfiles.h"
 
 #include <QAccessible>
 #include <QByteArray>
@@ -136,6 +143,47 @@ static void revealPackageActions(QQuickWindow *window)
     QVERIFY(contentY() > initialY);
     QVERIFY(atBottom());
     saveScreenshot(window, QStringLiteral("phone-package-accessibility-bottom.png"));
+}
+
+void PluginTest::showsBundledPluginIconsInCompactDrawer()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    BundledPlugins plugins(settings);
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.astronomy"), true));
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.accessibility"), true));
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.antplus"), true));
+    ApplicationProfiles profiles(settings);
+    Astronomy astronomy(settings);
+    MapLocation location(new TestPositionSource);
+    NavigationInfo info(location, profiles, settings);
+    HeartRateSensor sensor(settings, profiles);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {
+        {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+        {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+        {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+        {QStringLiteral("astronomy"), QVariant::fromValue(&astronomy)},
+        {QStringLiteral("navigationInfo"), QVariant::fromValue(&info)},
+        {QStringLiteral("heartRateSensor"), QVariant::fromValue(&sensor)}
+    });
+    QVERIFY(window);
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer && QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *content = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    const auto checkIcon = [&](const QString &action, const QString &filename) {
+        auto *icon = sceneItem(content, QStringLiteral("compactDrawerAction-") + action + QStringLiteral("-icon"));
+        QVERIFY2(icon && icon->isVisible(), qPrintable(action));
+        QCOMPARE(icon->property("source").toUrl(), QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/") + filename));
+        QVERIFY(icon->property("isMask").toBool());
+        QTRY_VERIFY(icon->property("valid").toBool());
+    };
+    checkIcon(QStringLiteral("astronomyAction"), QStringLiteral("plugin-ic_action_telescope.svg"));
+    checkIcon(QStringLiteral("navigationInfoAction"), QStringLiteral("plugin-ic_plugin_accessibility.svg"));
+    checkIcon(QStringLiteral("heartRateSensorAction"), QStringLiteral("plugin-ic_action_external_sensor.svg"));
 }
 
 void PluginTest::identifiesPluginPackageActions()

@@ -891,6 +891,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
         - [ ] Resolve routing subtitles for recognized derived and plugin routing profiles.
         - [x] Scroll the expanded profile list by touch without moving the map and open Manage.
     - [ ] Match the remaining action icons and light/dark presentation.
+      - [x] Show distinct plugin icons for Sky map, Navigation information and External sensors in the compact drawer.
   - [x] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
   - [ ] Assign newly pressed keys or controller buttons to actions beyond the built-in key list.
   - [ ] Add external-control actions for cycling application profiles and toggling the main drawer.

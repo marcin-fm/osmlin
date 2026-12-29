@@ -15,6 +15,7 @@ private slots:
     void migratesBoatAvailability();
     void duplicateRoutingProfilesUseFirstRouter();
     void isolatesPluginRoutersByOwner();
+    void showsBundledPluginIconsInCompactDrawer();
     void togglesBundledPluginsWithTouch();
     void togglesBundledPluginsOnDesktop();
     void storesAndroidPluginPackages();
