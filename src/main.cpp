@@ -337,17 +337,17 @@ bool configurePalette(const QStringList &originalArguments, std::unique_ptr<Phon
     const QByteArray breezePreview = qgetenv("OSMLIN_BREEZE_PREVIEW");
     if (!breezePreview.isEmpty())
         return PhonePalette::applyBreezePreview(breezePreview);
-    if (PhonePalette::shouldManage(qEnvironmentVariable("XDG_CURRENT_DESKTOP"),
+    const bool managePalette = PhonePalette::shouldManage(qEnvironmentVariable("XDG_CURRENT_DESKTOP"),
                                    qgetenv("QT_QUICK_CONTROLS_STYLE"),
                                    qgetenv("QT_QPA_PLATFORMTHEME"),
                                    originalArguments,
                                    qgetenv("OSMLIN_FOLLOW_SYSTEM_PALETTE"),
                                    QCoreApplication::testAttribute(Qt::AA_SetPalette),
-                                   qgetenv("QT_QUICK_CONTROLS_CONF"), flatpak)) {
-        if (flatpak)
-            QQuickStyle::setStyle(QStringLiteral("org.kde.breeze"));
-        phonePalette = std::make_unique<PhonePalette>(nullptr, std::function<void()>{}, flatpak);
-    }
+                                   qgetenv("QT_QUICK_CONTROLS_CONF"), flatpak);
+    if (flatpak && managePalette)
+        QQuickStyle::setStyle(QStringLiteral("org.kde.breeze"));
+    phonePalette = std::make_unique<PhonePalette>(nullptr, std::function<void()>{},
+                                                  flatpak && managePalette, managePalette);
     return true;
 }
 

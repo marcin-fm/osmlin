@@ -117,6 +117,64 @@ private slots:
         QCOMPARE(QGuiApplication::palette(), KColorScheme::createApplicationPalette(KSharedConfig::openConfig(light)));
         qApp->setProperty("KDE_COLOR_SCHEME_PATH", QVariant());
     }
+
+    void iconThemesFollowUnmanagedPalette()
+    {
+        const QString originalTheme = QIcon::themeName();
+        const QPalette originalPalette = QGuiApplication::palette();
+        QPalette palette = originalPalette;
+        palette.setColor(QPalette::Window, QColor("#f0f0f0"));
+        QGuiApplication::setPalette(palette);
+        PhonePalette controller(nullptr, {}, false, false);
+        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze"));
+        palette.setColor(QPalette::Window, QColor("#202020"));
+        QGuiApplication::setPalette(palette);
+        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze-dark"));
+        controller.apply(Qt::ColorScheme::Unknown);
+        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze-dark"));
+        palette.setColor(QPalette::Window, QColor("#f0f0f0"));
+        QGuiApplication::setPalette(palette);
+        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze"));
+        QGuiApplication::setPalette(originalPalette);
+        QIcon::setThemeName(originalTheme);
+    }
+
+    void managedIconThemesFollowPortal()
+    {
+        const QString originalTheme = QIcon::themeName();
+        const QPalette originalPalette = QGuiApplication::palette();
+        PhonePalette controller(nullptr, {}, true);
+        controller.updatePortal(QVariant::fromValue(uint(1)));
+        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze-dark"));
+        controller.updatePortal(QVariant::fromValue(uint(2)));
+        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze"));
+        controller.updatePortal(QVariant::fromValue(uint(99)));
+        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze"));
+        controller.apply(Qt::ColorScheme::Unknown);
+        QCOMPARE(QIcon::themeName(),
+                 QGuiApplication::palette().color(QPalette::Window).lightness() < 128
+                     ? QStringLiteral("breeze-dark") : QStringLiteral("breeze"));
+        QGuiApplication::setPalette(originalPalette);
+        QIcon::setThemeName(originalTheme);
+    }
+
+    void managedIconsFollowDelayedPlatformReset()
+    {
+        const QString originalTheme = QIcon::themeName();
+        const QPalette originalPalette = QGuiApplication::palette();
+        QPalette light = originalPalette;
+        light.setColor(QPalette::Window, QColor("#f0f0f0"));
+        QGuiApplication::setPalette(light);
+        PhonePalette controller(nullptr, [] {});
+        controller.updatePortal(QVariant::fromValue(uint(1)));
+        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze-dark"));
+        controller.updatePortal(QVariant::fromValue(uint(0)));
+        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze-dark"));
+        QGuiApplication::setPalette(light);
+        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze"));
+        QGuiApplication::setPalette(originalPalette);
+        QIcon::setThemeName(originalTheme);
+    }
 };
 
 QTEST_MAIN(PhonePaletteTest)

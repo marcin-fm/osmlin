@@ -3,6 +3,7 @@
 #include "EffectiveColorScheme.h"
 #include <QColor>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QPalette>
 #include <QStyleHints>
 #include <QDBusConnection>
@@ -33,6 +34,7 @@ public:
             return false;
         }
         EffectiveColorScheme::publish(preview == "dark" ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+        setIconPalette(QGuiApplication::palette());
         QQuickStyle::setStyle(QStringLiteral("org.kde.breeze"));
         return true;
     }
@@ -55,17 +57,22 @@ public:
 
     explicit PhonePalette(QObject *parent = nullptr,
                           std::function<void()> resetPlatform = {},
-                          bool breeze = false)
+                          bool breeze = false, bool managePalette = true)
         : QObject(parent), m_light(QGuiApplication::palette()),
           m_resetPlatform(resetPlatform ? std::move(resetPlatform) : [] {
               QPalette palette;
               palette.setResolveMask(0);
               QGuiApplication::setPalette(palette);
-          }), m_breeze(breeze)
+           }), m_breeze(breeze), m_managePalette(managePalette)
     {
-        // A dark startup palette supplies no reliable light baseline. Leave
-        // the platform in charge rather than restoring dark on a light change.
-        if (!m_breeze && m_light.color(QPalette::Window).lightness() < 128)
+        // A dark startup palette has no trustworthy light baseline.
+        if (m_managePalette && !m_breeze && !m_supported)
+            m_managePalette = false;
+        connect(qGuiApp, &QGuiApplication::paletteChanged, this, [](const QPalette &palette) {
+            setIconPalette(palette);
+        });
+        setIconPalette(QGuiApplication::palette());
+        if (!m_managePalette)
             return;
         connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged,
                 this, [this](Qt::ColorScheme scheme) {
@@ -131,6 +138,8 @@ public:
 
     void apply(Qt::ColorScheme scheme)
     {
+        if (!m_managePalette)
+            return;
         if ((!m_supported && !m_breeze) || scheme == Qt::ColorScheme::Unknown)
             return;
         if (m_breeze) {
@@ -176,6 +185,12 @@ public:
     }
 
 private:
+    static void setIconPalette(const QPalette &palette)
+    {
+        QIcon::setThemeName(palette.color(QPalette::Window).lightness() < 128
+                            ? QStringLiteral("breeze-dark") : QStringLiteral("breeze"));
+    }
+
     static bool applyBreezePalette(Qt::ColorScheme scheme)
     {
         const auto name = scheme == Qt::ColorScheme::Dark
@@ -197,5 +212,6 @@ private:
     bool m_portalPreference = false;
     bool m_portalChanged = false;
     bool m_breeze = false;
+    bool m_managePalette = true;
     bool m_ownsScheme = false;
 };
