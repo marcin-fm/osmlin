@@ -35,6 +35,44 @@
 
 using namespace MapViewTestSupport;
 
+static void checkRoutePanelSwipes()
+{
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 800}, {QStringLiteral("height"), 400}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QPointF center(24.159547, 56.92607);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, center, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *planner = map->routePlanner();
+    planner->setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(planner->beginThrough({center, QPointF(24.169659, 56.923128)}));
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("routePanel"));
+    QTRY_VERIFY(panel && panel->isVisible());
+    auto *touch = QTest::createTouchDevice();
+    const auto swipe = [window, touch](QPoint start, int distance) {
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 10; ++step) {
+            QTest::qWait(25);
+            QTest::touchEvent(window, touch).move(0, start - QPoint(0, distance * step / 10), window);
+        }
+        QTest::touchEvent(window, touch).release(0, start - QPoint(0, distance), window);
+    };
+    const QPoint panelStart = panel->mapToScene({panel->width() * 0.5, panel->height() * 0.5}).toPoint();
+    QVERIFY(panel->contains(panel->mapFromScene(panelStart)));
+    const auto before = map->center();
+    swipe(panelStart, 100);
+    QTest::qWait(300);
+    QCOMPARE(map->center(), before);
+    const QPoint exposed = panel->mapToScene({panel->width() * 0.5, -20}).toPoint();
+    QVERIFY(exposed.y() > 0 && !panel->contains(panel->mapFromScene(exposed)));
+    swipe(exposed, 80);
+    QTRY_VERIFY(map->center() != before);
+}
+
 void MapViewTest::clearsOrdinaryRoutePixels()
 {
     const QTemporaryDir directory;
@@ -628,6 +666,9 @@ void checkRouteSaveConflicts(RoutePlanner *planner, Tracks &tracks, const QTempo
 
 void MapViewTest::plansRouteWithTouch()
 {
+    checkRoutePanelSwipes();
+    if (QTest::currentTestFailed())
+        return;
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     Tracks tracks(directory.path());

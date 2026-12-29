@@ -153,6 +153,7 @@ Kirigami.Page {
                 return position.x >= 0 && position.x < map.width
                     && position.y >= 0 && position.y < map.height
                     && (!placePanel.visible || !placePanel.contains(placePanel.mapFromItem(map, position)))
+                    && (!routePanel.visible || !routePanel.contains(routePanel.mapFromItem(map, position)))
             }
         }
         placeActionsPanel: placePanel
