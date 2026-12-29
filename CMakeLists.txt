@@ -1555,6 +1555,7 @@ if(BUILD_TESTING)
         tests/mapview/offline-maps/FirstRunNearbyTests.cpp
         tests/mapview/editing/OsmNotesTests.cpp
         tests/mapview/editing/NearbyNotesTests.cpp
+        tests/mapview/editing/OsmPoiDraftTests.cpp
         tests/mapview/editing/OsmPoiTests.cpp
         tests/mapview/editing/OsmPoiConfirmationTests.cpp
         tests/mapview/editing/OsmEditingTest.h
