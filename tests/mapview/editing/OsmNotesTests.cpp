@@ -609,6 +609,8 @@ void OsmEditingTest::publishesOsmBulkWithTouch()
     QVERIFY(layersReady(window));
     QVERIFY(server.posts.isEmpty());
     saveScreenshot(window, QStringLiteral("phone-osm-bulk-confirmation.png"));
+    QVERIFY(visibleItemWithText(window, QStringLiteral("1 selected draft will be sent to OpenStreetMap. "
+                                                       "You can stop after the current upload.")));
     QVERIFY(notes.saveDraft(QStringLiteral("-2"), {0, 0}, QStringLiteral("CREATE"), QStringLiteral("Revised entrance")));
     QVERIFY(tap("acceptOsmBulkUpload"));
     QTRY_COMPARE(bulk.results().size(), 1);
@@ -631,6 +633,18 @@ void OsmEditingTest::publishesOsmBulkWithTouch()
     QVERIFY(bulk.results().first().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
     scrollToEnd();
     saveScreenshot(window, QStringLiteral("phone-osm-bulk-result.png"));
+
+    QVERIFY(tap("osmBulkNote-3"));
+    QVERIFY(tap("osmBulkNote-4"));
+    QVERIFY(tap("osmBulkUploadStart"));
+    auto *confirmation = window->findChild<QObject *>(QStringLiteral("osmBulkUploadConfirmation"));
+    QVERIFY(confirmation);
+    QTRY_VERIFY(confirmation->property("opened").toBool());
+    QVERIFY(layersReady(window));
+    QVERIFY(visibleItemWithText(window, QStringLiteral("2 selected drafts will be sent to OpenStreetMap. "
+                                                       "You can stop after the current upload.")));
+    QCOMPARE(server.posts.size(), 1);
+    saveScreenshot(window, QStringLiteral("phone-osm-bulk-confirmation-multiple.png"));
 }
 
 #ifdef OSMLIN_OSM_OAUTH

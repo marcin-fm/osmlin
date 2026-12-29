@@ -173,7 +173,9 @@ Kirigami.ScrollablePage {
         standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
         onOpened: standardButton(QQC.Dialog.Ok).objectName = "acceptOsmBulkUpload"
         contentItem: QQC.Label {
-            text: qsTr("%n selected draft(s) will be sent to OpenStreetMap.", "", confirmation.selection.length)
+            text: (confirmation.selection.length === 1
+                   ? qsTr("1 selected draft will be sent to OpenStreetMap.")
+                   : qsTr("%n selected drafts will be sent to OpenStreetMap.", "", confirmation.selection.length))
                   + " " + qsTr("You can stop after the current upload.")
             wrapMode: Text.Wrap
         }
