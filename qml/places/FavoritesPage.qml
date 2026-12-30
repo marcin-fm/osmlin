@@ -134,6 +134,14 @@ Kirigami.ScrollablePage {
             ColumnLayout {
                 id: favoriteFields
                 width: parent.width
+                FavoriteAppearancePreview {
+                    objectName: "editFavoritePreview"
+                    Layout.fillWidth: true
+                    colorValue: favoriteColor.text
+                    fallbackColor: page.favorites.groupColor(favoriteCategory.text)
+                    iconValue: favoriteIcon.text
+                    shapeValue: favoriteShape.currentValue || "circle"
+                }
                 QQC.TextField {
                     id: favoriteName
                     objectName: "editFavoriteName"
@@ -161,6 +169,12 @@ Kirigami.ScrollablePage {
                     Accessible.name: placeholderText
                 }
                 QQC.Label { text: qsTr("Color") }
+                FavoriteColorChoices {
+                    Layout.fillWidth: true
+                    value: favoriteColor.text
+                    objectPrefix: "editFavorite"
+                    onSelected: color => favoriteColor.text = color
+                }
                 QQC.TextField {
                     id: favoriteColor
                     objectName: "editFavoriteColor"
@@ -168,6 +182,12 @@ Kirigami.ScrollablePage {
                     Accessible.name: qsTr("Color")
                 }
                 QQC.Label { text: qsTr("Icon") }
+                FavoriteIconChoices {
+                    Layout.fillWidth: true
+                    value: favoriteIcon.text
+                    objectPrefix: "editFavorite"
+                    onSelected: icon => favoriteIcon.text = icon
+                }
                 QQC.TextField {
                     id: favoriteIcon
                     objectName: "editFavoriteIcon"

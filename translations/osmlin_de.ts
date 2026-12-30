@@ -237,6 +237,9 @@
 <message numerus="yes"><source>Permanently delete %Ln selected maps?</source><translation><numerusform>%Ln ausgewählte Karte dauerhaft löschen?</numerusform><numerusform>%Ln ausgewählte Karten dauerhaft löschen?</numerusform></translation></message>
 </context>
 <context><name>FavoritesPage</name>
+<message><source>Set favorite color to %1</source><translation>Favoritenfarbe auf %1 setzen</translation></message>
+<message><source>Star</source><translation>Stern</translation></message>
+<message><source>Heart</source><translation>Herz</translation></message>
 <message><source>Favorites</source><translation>Favoriten</translation></message>
 <message><source>1 favorite</source><translation>1 Favorit</translation></message>
 <message numerus="yes"><source>%Ln favorites</source><translation><numerusform>%Ln Favorit</numerusform><numerusform>%Ln Favoriten</numerusform></translation></message>

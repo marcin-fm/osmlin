@@ -21,7 +21,9 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QtTest>
 
 #include <OsmAndCore/GpxDocument.h>
@@ -425,6 +427,12 @@ void createFavoriteFromExit(QQuickWindow *window, QObject *dialog, Favorites &fa
 template<typename Tap>
 void editFavoriteDetails(QQuickWindow *window, Favorites &favorites, const Tap &tap)
 {
+    const auto seed = favorites.favoriteDetails(0);
+    QVERIFY(favorites.editFavoriteAppearance(0, seed, seed.value(QStringLiteral("name")).toString(),
+        seed.value(QStringLiteral("group")).toString(), seed.value(QStringLiteral("description")).toString(),
+        seed.value(QStringLiteral("address")).toString(),
+        {{QStringLiteral("color"), QStringLiteral("#80445566")},
+         {QStringLiteral("icon"), QStringLiteral("custom_unknown_icon")}}));
     tap(QStringLiteral("editFavorite"));
     auto *editPoint = window->findChild<QObject *>(QStringLiteral("editFavoriteDialog"));
     QVERIFY(editPoint);
@@ -432,6 +440,39 @@ void editFavoriteDetails(QQuickWindow *window, Favorites &favorites, const Tap &
     auto *title = sceneItem(window->contentItem(), QStringLiteral("editFavoriteName"));
     QVERIFY(title);
     QCOMPARE(title->property("text").toString(), QStringLiteral("River walk"));
+    const auto original = favorites.favoriteDetails(0);
+    auto *editScroll = sceneItem(window->contentItem(), QStringLiteral("editFavoriteScroll"));
+    QVERIFY(editScroll);
+    auto *editView = editScroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(editView);
+    QVERIFY(editView->setProperty("contentY", editView->property("contentHeight").toReal() - editView->height()));
+    waitForLayers(window);
+    tap(QStringLiteral("editFavoriteColorChoice-0"));
+    tap(QStringLiteral("editFavoriteIconChoice-special_heart"));
+    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("editFavoriteIcon"))->property("text").toString(),
+             QStringLiteral("special_heart"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!editPoint->property("visible").toBool());
+    QCOMPARE(favorites.favoriteDetails(0), original);
+    tap(QStringLiteral("editFavorite"));
+    QTRY_VERIFY(editPoint->property("visible").toBool());
+    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("editFavoriteColor"))->property("text").toString(),
+             original.value(QStringLiteral("color")).toString());
+    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("editFavoriteIcon"))->property("text").toString(),
+             original.value(QStringLiteral("icon")).toString());
+    QVERIFY(title->setProperty("text", QStringLiteral("River walk preserved")));
+    tap(QStringLiteral("saveEditedFavorite"));
+    QTRY_VERIFY(!editPoint->property("visible").toBool());
+    const auto preserved = favorites.favoriteDetails(0);
+    QCOMPARE(preserved.value(QStringLiteral("color")).toString(), QStringLiteral("#80445566"));
+    QCOMPARE(preserved.value(QStringLiteral("icon")).toString(), QStringLiteral("custom_unknown_icon"));
+    QCOMPARE(preserved.value(QStringLiteral("background")), original.value(QStringLiteral("background")));
+    tap(QStringLiteral("editFavorite"));
+    QTRY_VERIFY(editPoint->property("visible").toBool());
+    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("editFavoriteColor"))->property("text").toString(),
+             QStringLiteral("#80445566"));
+    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("editFavoriteIcon"))->property("text").toString(),
+             QStringLiteral("custom_unknown_icon"));
     QVERIFY(title->setProperty("text", QStringLiteral("Riverside walk")));
     auto *description = sceneItem(window->contentItem(), QStringLiteral("editFavoriteDescription"));
     QVERIFY(description);
@@ -439,6 +480,27 @@ void editFavoriteDetails(QQuickWindow *window, Favorites &favorites, const Tap &
     auto *pointColor = sceneItem(window->contentItem(), QStringLiteral("editFavoriteColor"));
     auto *pointIcon = sceneItem(window->contentItem(), QStringLiteral("editFavoriteIcon"));
     QVERIFY(pointColor && pointIcon);
+    auto *swatch = sceneItem(window->contentItem(), QStringLiteral("editFavoriteColorChoice-0"));
+    auto *heart = sceneItem(window->contentItem(), QStringLiteral("editFavoriteIconChoice-special_heart"));
+    QVERIFY(swatch && heart);
+    auto *accessibleSwatch = QAccessible::queryAccessibleInterface(swatch);
+    auto *accessibleHeart = QAccessible::queryAccessibleInterface(heart);
+    QVERIFY(accessibleSwatch && accessibleHeart);
+    QCOMPARE(accessibleSwatch->text(QAccessible::Name), QStringLiteral("Set favorite color to #d00d0d"));
+    QCOMPARE(accessibleHeart->text(QAccessible::Name), QStringLiteral("Heart"));
+    {
+        QTranslator translator;
+        QVERIFY(translator.load(QStringLiteral("osmlin_fr"), QCoreApplication::applicationDirPath()));
+        QVERIFY(QCoreApplication::installTranslator(&translator));
+        const auto cleanup = qScopeGuard([&] {
+            QCoreApplication::removeTranslator(&translator);
+            qmlEngine(window)->retranslate();
+        });
+        qmlEngine(window)->retranslate();
+        QCOMPARE(accessibleSwatch->text(QAccessible::Name),
+                 QString::fromUtf8("Définir la couleur du favori sur #d00d0d"));
+        QCOMPARE(accessibleHeart->text(QAccessible::Name), QString::fromUtf8("Cœur"));
+    }
     QVERIFY(pointColor->setProperty("text", QStringLiteral("#445566")));
     QVERIFY(pointIcon->setProperty("text", QStringLiteral("special_walking")));
     auto *shape = sceneItem(window->contentItem(), QStringLiteral("editFavoriteShape"));

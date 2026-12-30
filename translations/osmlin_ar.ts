@@ -237,6 +237,9 @@
 <message numerus="yes"><source>Permanently delete %Ln selected maps?</source><translation><numerusform>هل تريد حذف الخرائط المحددة نهائيًا؟</numerusform><numerusform>هل تريد حذف الخريطة المحددة نهائيًا؟</numerusform><numerusform>هل تريد حذف الخريطتين المحددتين نهائيًا؟</numerusform><numerusform>هل تريد حذف %Ln خرائط محددة نهائيًا؟</numerusform><numerusform>هل تريد حذف %Ln خريطة محددة نهائيًا؟</numerusform><numerusform>هل تريد حذف %Ln خريطة محددة نهائيًا؟</numerusform></translation></message>
 </context>
 <context><name>FavoritesPage</name>
+<message><source>Set favorite color to %1</source><translation>تعيين لون المفضلة إلى %1</translation></message>
+<message><source>Star</source><translation>نجمة</translation></message>
+<message><source>Heart</source><translation>قلب</translation></message>
 <message><source>Favorites</source><translation>المفضلة</translation></message>
 <message><source>1 favorite</source><translation>مكان مفضل واحد</translation></message>
 <message numerus="yes"><source>%Ln favorites</source><translation><numerusform>لا توجد أماكن مفضلة</numerusform><numerusform>مكان مفضل واحد</numerusform><numerusform>مكانان مفضلان</numerusform><numerusform>%Ln أماكن مفضلة</numerusform><numerusform>%Ln مكانًا مفضلًا</numerusform><numerusform>%Ln مكان مفضل</numerusform></translation></message>
