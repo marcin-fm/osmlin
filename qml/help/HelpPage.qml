@@ -277,6 +277,7 @@ Kirigami.ScrollablePage {
         footer: HelpCatalogFooter {
             width: list.width
             visible: !page.readerUrl && !page.path.length && !query.text.length
+            height: visible ? implicitHeight : 0
             chats: page.chats
             onSupportRequested: {
                 if (!Qt.openUrlExternally(page.help.supportEmail()))
