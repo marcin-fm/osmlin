@@ -205,6 +205,11 @@ void StartupSearchScenariosTest::reopensSearchHistoryWithTouch()
     QCOMPARE(historyFilter->property("text").toString().toLower(), QStringLiteral("oldz"));
     QVERIFY(historyFilter->hasActiveFocus());
     QTRY_COMPARE(historyList->property("count").toInt(), 0);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchPlaceholder"))
+                && sceneItem(window->contentItem(), QStringLiteral("searchPlaceholder"))->isVisible());
+    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("searchPlaceholder"))->property("text").toString(),
+             QStringLiteral("No matches in history"));
+    saveScreenshot(window, QStringLiteral("phone-search-history-no-matches.png"));
     QVERIFY(waitForFramePresentation(window));
     QCOMPARE(historyList->property("count").toInt(), 0);
     QVERIFY(historyFilter);
@@ -288,10 +293,42 @@ void StartupSearchScenariosTest::reopensSearchHistoryWithTouch()
     if (QTest::currentTestFailed())
         return;
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
+    history.setEnabled(false);
+    QTRY_VERIFY(!sourceFilter->isEnabled());
+    history.setEnabled(true);
+    QTRY_VERIFY(sourceFilter->isEnabled());
+    QTRY_COMPARE(sourceFilter->property("currentIndex").toInt(), 2);
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
+    QQuickItem *selectedRow = nullptr;
+    QTRY_VERIFY(QMetaObject::invokeMethod(historyList, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, selectedRow),
+                                         Q_ARG(int, 0)) && selectedRow && selectedRow->isVisible());
+    QCOMPARE(selectedRow->property("placeTitle").toString(), QStringLiteral("NavigationOnly"));
+    QVERIFY(selectedRow->property("placeTitle").toString() != QStringLiteral("Deleted.gpx"));
     chooseHistorySource(window, touch, sourceFilter, 1);
     if (QTest::currentTestFailed())
         return;
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
+    navigation.setEnabled(false);
+    QTRY_VERIFY(!sourceFilter->isEnabled());
+    navigation.setEnabled(true);
+    QTRY_VERIFY(sourceFilter->isEnabled());
+    QTRY_COMPARE(sourceFilter->property("currentIndex").toInt(), 1);
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
+    selectedRow = nullptr;
+    QTRY_VERIFY(QMetaObject::invokeMethod(historyList, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, selectedRow),
+                                         Q_ARG(int, 0)) && selectedRow && selectedRow->isVisible()
+                && selectedRow->property("placeTitle").toString() != QStringLiteral("NavigationOnly"));
+    QCOMPARE(selectedRow->property("historyAlternateName").toString(), QStringLiteral("Old trail"));
+    auto *closeSearch = window->findChild<QObject *>(QStringLiteral("closeSearchAction"));
+    QVERIFY(closeSearch && QMetaObject::invokeMethod(closeSearch, "trigger"));
+    waitForLayers(window);
+    openSearch();
+    selectHistory();
+    historyList = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
+    sourceFilter = sceneItem(window->contentItem(), QStringLiteral("searchHistorySourceFilter"));
+    QVERIFY(historyList && sourceFilter);
+    QTRY_COMPARE(sourceFilter->property("currentIndex").toInt(), 0);
+    QTRY_COMPARE(historyList->property("count").toInt(), 2);
     chooseHistorySource(window, touch, sourceFilter, 0);
     if (QTest::currentTestFailed())
         return;
@@ -357,11 +394,7 @@ void StartupSearchScenariosTest::reopensSearchHistoryWithTouch()
     QTRY_VERIFY(sourceFilter && sourceFilter->property("currentIndex").toInt() == 2);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
     history.setEnabled(true);
-    QTRY_VERIFY(sourceFilter && sourceFilter->property("currentIndex").toInt() == 2);
-    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
-    chooseHistorySource(window, touch, sourceFilter, 0);
-    if (QTest::currentTestFailed())
-        return;
+    QTRY_VERIFY(sourceFilter && sourceFilter->property("currentIndex").toInt() == 0);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
     QVERIFY(navigation.clear());
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
@@ -578,7 +611,7 @@ void StartupSearchScenariosTest::reopensSearchHistoryWithTouch()
     QTRY_VERIFY(!historySettingsDialog->property("visible").toBool());
     QTRY_VERIFY(item("searchPlaceholder") && item("searchPlaceholder")->isVisible());
     QTRY_COMPARE(item("searchResults")->property("count").toInt(), 0);
-    QCOMPARE(item("searchPlaceholder")->property("text").toString(), QStringLiteral("No history"));
+    QCOMPARE(item("searchPlaceholder")->property("text").toString(), QStringLiteral("No navigation history"));
     QVERIFY(history.record(QStringLiteral("Ignored"), {}, {0, 0}));
     QCOMPARE(history.count(), 1);
     tap(QStringLiteral("openSearchHistorySettings"));

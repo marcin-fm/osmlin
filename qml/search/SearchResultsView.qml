@@ -185,7 +185,15 @@ ListView {
                 visible: list.count === 0 && list.matchingHistory.length === 0 && !list.search.busy && !footer.offerMore
                 spacing: Kirigami.Units.largeSpacing
                 readonly property string text: list.showingHistory
-                    ? (list.historyState.anyEnabled ? qsTr("No history") : qsTr("History is disabled"))
+                    ? (!list.historyState.anyEnabled ? qsTr("History is disabled")
+                       : list.historyState.filter.trim().length ? qsTr("No matches in history")
+                       : (list.historyState.history?.enabled && !list.historyState.navigationHistory?.enabled)
+                         || (list.historyState.history?.enabled && list.historyState.sourceFilter === 1
+                             && list.historyState.navigationHistory?.enabled) ? qsTr("No search history")
+                       : (list.historyState.navigationHistory?.enabled && !list.historyState.history?.enabled)
+                         || (list.historyState.navigationHistory?.enabled && list.historyState.sourceFilter === 2
+                             && list.historyState.history?.enabled) ? qsTr("No navigation history")
+                       : qsTr("No history"))
                     : list.search.category.length ? qsTr("No places in this category nearby")
                     : list.search.addressScope.length ? qsTr("No matching addresses")
                     : list.search.addressMode === MapSearch.Postcode && !list.search.query.trim().length
@@ -194,7 +202,9 @@ ListView {
                         ? qsTr("No nearby cities or towns")
                     : list.search.query.trim().length < 2 ? qsTr("Search by name or coordinates") : qsTr("No matching places")
                 readonly property string explanation: list.showingHistory
-                    ? (list.historyState.anyEnabled ? qsTr("Places you open from search or navigation will appear here.")
+                    ? (list.historyState.anyEnabled ? (list.historyState.filter.trim().length
+                                                       ? qsTr("Try a different search.")
+                                                       : qsTr("Places you open from search or navigation will appear here."))
                                                    : qsTr("Turn on recording in History settings to see past places."))
                     : list.search.category.length ? qsTr("Move the map closer to where you want to search.")
                     : list.search.addressMode === MapSearch.Postcode && !list.search.query.trim().length ? ""
