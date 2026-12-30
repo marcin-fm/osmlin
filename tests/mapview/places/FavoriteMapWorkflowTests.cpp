@@ -290,6 +290,16 @@ void enterFavoriteAppearance(QQuickWindow *window, const Tap &tap)
     auto *shapeCreate = sceneItem(window->contentItem(), QStringLiteral("favoriteShape"));
     auto *createScroll = sceneItem(window->contentItem(), QStringLiteral("addFavoriteScroll"));
     QVERIFY(descriptionCreate && addressCreate && colorCreate && iconCreate && shapeCreate && createScroll);
+    auto *preview = sceneItem(window->contentItem(), QStringLiteral("addFavoritePreview"));
+    QVERIFY(preview);
+    for (const auto &value : {QStringLiteral("red"), QStringLiteral("#f00")}) {
+        QVERIFY(colorCreate->setProperty("text", value));
+        QTRY_COMPARE(preview->property("markerColor").value<QColor>(), QColor::fromString(value));
+    }
+    QVERIFY(colorCreate->setProperty("text", QStringLiteral("not-a-color")));
+    QCOMPARE(preview->property("markerColor").value<QColor>(), preview->property("fallbackColor").value<QColor>());
+    QVERIFY(colorCreate->setProperty("text", QString()));
+    QCOMPARE(preview->property("markerColor").value<QColor>(), preview->property("fallbackColor").value<QColor>());
     QVERIFY(descriptionCreate->setProperty("text", QStringLiteral("Riverside")));
     tap(QStringLiteral("favoriteAddress"));
     QTRY_VERIFY(addressCreate->hasActiveFocus());
@@ -312,6 +322,19 @@ void enterFavoriteAppearance(QQuickWindow *window, const Tap &tap)
                                                     - createFlickable->height()));
     waitForLayers(window);
     QCOMPARE(sceneCenter(save), fixedSavePosition);
+    auto *addSwatch = sceneItem(window->contentItem(), QStringLiteral("addFavoriteColorChoice-0"));
+    auto *addHeart = sceneItem(window->contentItem(), QStringLiteral("addFavoriteIconChoice-special_heart"));
+    QVERIFY(addSwatch && addHeart);
+    tap(QStringLiteral("addFavoriteColorChoice-0"));
+    QVERIFY(addSwatch->property("checked").toBool());
+    tap(QStringLiteral("addFavoriteColorChoice-0"));
+    QVERIFY(addSwatch->property("checked").toBool());
+    tap(QStringLiteral("addFavoriteIconChoice-special_heart"));
+    QVERIFY(addHeart->property("checked").toBool());
+    tap(QStringLiteral("addFavoriteIconChoice-special_heart"));
+    QVERIFY(addHeart->property("checked").toBool());
+    QVERIFY(colorCreate->setProperty("text", QStringLiteral("#445566")));
+    QVERIFY(iconCreate->setProperty("text", QStringLiteral("special_walking")));
     tap(QStringLiteral("favoriteShape"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("favoriteCreateShape-2")));
     waitForLayers(window);
@@ -445,10 +468,30 @@ void editFavoriteDetails(QQuickWindow *window, Favorites &favorites, const Tap &
     QVERIFY(editScroll);
     auto *editView = editScroll->property("contentItem").value<QQuickItem *>();
     QVERIFY(editView);
+    auto *editPreview = sceneItem(window->contentItem(), QStringLiteral("editFavoritePreview"));
+    auto *editColor = sceneItem(window->contentItem(), QStringLiteral("editFavoriteColor"));
+    QVERIFY(editPreview && editColor);
+    for (const auto &value : {QStringLiteral("red"), QStringLiteral("#f00")}) {
+        QVERIFY(editColor->setProperty("text", value));
+        QTRY_COMPARE(editPreview->property("markerColor").value<QColor>(), QColor::fromString(value));
+    }
+    for (const auto &value : {QString(), QStringLiteral("not-a-color")}) {
+        QVERIFY(editColor->setProperty("text", value));
+        QCOMPARE(editPreview->property("markerColor").value<QColor>(),
+                 editPreview->property("fallbackColor").value<QColor>());
+    }
     QVERIFY(editView->setProperty("contentY", editView->property("contentHeight").toReal() - editView->height()));
     waitForLayers(window);
     tap(QStringLiteral("editFavoriteColorChoice-0"));
+    auto *selectedSwatch = sceneItem(window->contentItem(), QStringLiteral("editFavoriteColorChoice-0"));
+    QVERIFY(selectedSwatch && selectedSwatch->property("checked").toBool());
+    tap(QStringLiteral("editFavoriteColorChoice-0"));
+    QVERIFY(selectedSwatch->property("checked").toBool());
     tap(QStringLiteral("editFavoriteIconChoice-special_heart"));
+    auto *selectedHeart = sceneItem(window->contentItem(), QStringLiteral("editFavoriteIconChoice-special_heart"));
+    QVERIFY(selectedHeart && selectedHeart->property("checked").toBool());
+    tap(QStringLiteral("editFavoriteIconChoice-special_heart"));
+    QVERIFY(selectedHeart->property("checked").toBool());
     QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("editFavoriteIcon"))->property("text").toString(),
              QStringLiteral("special_heart"));
     QTest::keyClick(window, Qt::Key_Escape);
@@ -456,6 +499,7 @@ void editFavoriteDetails(QQuickWindow *window, Favorites &favorites, const Tap &
     QCOMPARE(favorites.favoriteDetails(0), original);
     tap(QStringLiteral("editFavorite"));
     QTRY_VERIFY(editPoint->property("visible").toBool());
+    QTRY_COMPARE(editView->property("contentY").toDouble(), 0.0);
     QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("editFavoriteColor"))->property("text").toString(),
              original.value(QStringLiteral("color")).toString());
     QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("editFavoriteIcon"))->property("text").toString(),

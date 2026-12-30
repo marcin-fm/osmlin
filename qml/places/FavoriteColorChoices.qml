@@ -8,9 +8,11 @@ RowLayout {
     id: choices
     property string value
     property string objectPrefix
-    readonly property bool validColor: /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value.trim())
+    required property var favorites
+    readonly property color selectedColor: favorites.appearanceColor(value, "transparent")
     signal selected(string color)
 
+    QQC.ButtonGroup { id: colorGroup }
     Repeater {
         model: ["#d00d0d", "#ff5425", "#eecc22", "#87e030", "#00862a", "#00ffff"]
         delegate: QQC.ToolButton {
@@ -21,7 +23,8 @@ RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: 40
             checkable: true
-            checked: choices.validColor && Qt.color(choices.value.trim()) == Qt.color(modelData)
+            QQC.ButtonGroup.group: colorGroup
+            checked: choices.selectedColor == Qt.color(modelData)
             Accessible.name: qsTranslate("FavoritesPage", "Set favorite color to %1").arg(modelData)
             onClicked: choices.selected(modelData)
             contentItem: Item {

@@ -9,6 +9,7 @@ RowLayout {
     property string objectPrefix
     signal selected(string icon)
 
+    QQC.ButtonGroup { id: iconGroup }
     Repeater {
         model: [
             { value: "special_star", glyph: "★" },
@@ -22,6 +23,7 @@ RowLayout {
             Layout.fillWidth: true
             text: modelData.glyph + "  " + label
             checkable: true
+            QQC.ButtonGroup.group: iconGroup
             checked: choices.value === modelData.value
             Accessible.name: label
             onClicked: choices.selected(modelData.value)

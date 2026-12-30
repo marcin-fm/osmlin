@@ -92,6 +92,7 @@ public:
     Q_INVOKABLE int removableGroupCount(const QString &group) const;
     Q_INVOKABLE bool removeGroup(const QString &group);
     Q_INVOKABLE QColor groupColor(const QString &group) const;
+    Q_INVOKABLE QColor appearanceColor(const QString &value, const QColor &fallback) const;
     Q_INVOKABLE QString groupIcon(const QString &group) const;
     Q_INVOKABLE QString groupBackground(const QString &group) const;
     Q_INVOKABLE bool groupVisible(const QString &group) const;

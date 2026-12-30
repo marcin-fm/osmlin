@@ -7,7 +7,8 @@ Rectangle {
     property color fallbackColor
     property string iconValue
     property string shapeValue
-    readonly property bool validColor: /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(colorValue.trim())
+    required property var favorites
+    readonly property color markerColor: favorites.appearanceColor(colorValue, fallbackColor)
     implicitHeight: 72
     color: "#eae7e4"
     radius: 4
@@ -18,7 +19,7 @@ Rectangle {
         width: 36
         height: 36
         ShapePath {
-            fillColor: preview.validColor ? Qt.color(preview.colorValue.trim()) : preview.fallbackColor
+            fillColor: preview.markerColor
             strokeWidth: -1
             PathSvg {
                 path: {

@@ -122,10 +122,12 @@ Kirigami.ScrollablePage {
             initialIcon = favoriteIcon.text
             initialShape = shape
             showError = false
+            editScroll.contentItem.contentY = 0
             open()
         }
 
         contentItem: QQC.ScrollView {
+            id: editScroll
             objectName: "editFavoriteScroll"
             implicitHeight: Math.min(favoriteFields.implicitHeight, page.height * 0.65)
             contentWidth: availableWidth
@@ -135,6 +137,7 @@ Kirigami.ScrollablePage {
                 id: favoriteFields
                 width: parent.width
                 FavoriteAppearancePreview {
+                    favorites: page.favorites
                     objectName: "editFavoritePreview"
                     Layout.fillWidth: true
                     colorValue: favoriteColor.text
@@ -170,6 +173,7 @@ Kirigami.ScrollablePage {
                 }
                 QQC.Label { text: qsTr("Color") }
                 FavoriteColorChoices {
+                    favorites: page.favorites
                     Layout.fillWidth: true
                     value: favoriteColor.text
                     objectPrefix: "editFavorite"

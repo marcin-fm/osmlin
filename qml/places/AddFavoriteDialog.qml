@@ -174,6 +174,8 @@ QQC.Dialog {
             }
 
             FavoriteAppearancePreview {
+                objectName: "addFavoritePreview"
+                favorites: dialog.favorites
                 Layout.row: 0
                 Layout.fillWidth: true
                 visible: dialog.compactLayout
@@ -261,6 +263,7 @@ QQC.Dialog {
                 Layout.row: dialog.compactLayout ? 11 : 5
                 Layout.fillWidth: true
                 FavoriteColorChoices {
+                    favorites: dialog.favorites
                     Layout.fillWidth: true
                     value: favoriteColor.text.trim() || dialog.groupColor.toString()
                     objectPrefix: "addFavorite"
