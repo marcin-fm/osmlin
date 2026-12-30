@@ -173,6 +173,7 @@ void LocationTest::followsLocationWithTouch()
     QTRY_VERIFY_WITH_TIMEOUT(hasFewerThan(changedPixels(mapImage(window)), 100), 10000);
     saveScreenshot(window, QStringLiteral("phone-location-circle-lost.png"));
     location.prepareForSleep(false);
+    source->epoch = QDateTime::currentDateTimeUtc();
     source->report(second, 5, 40, -1, 0);
     QTRY_VERIFY_WITH_TIMEOUT(hasMoreThan(changedPixels(mapImage(window)), 100), 10000);
     saveScreenshot(window, QStringLiteral("phone-location-circle-restored.png"));
@@ -210,6 +211,7 @@ void LocationTest::followsLocationWithTouch()
     QCOMPARE(source->starts, 3);
     source->report(first, 6);
     QVERIFY(!location.fix().isValid());
+    source->epoch = QDateTime::currentDateTimeUtc();
     source->report(second, 8);
     QTRY_VERIFY(QLineF(map->center(), second).length() < 0.00001);
     emit source->errorOccurred(QGeoPositionInfoSource::AccessError);

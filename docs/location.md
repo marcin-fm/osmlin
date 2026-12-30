@@ -78,10 +78,15 @@ can be [derived by the service](https://gitlab.freedesktop.org/geoclue/geoclue/-
 Unknown motion and altitude stay absent; zero motion is valid.
 
 The service timestamp is measurement or receipt time, potentially cached.
-Convert seconds and microseconds to UTC milliseconds. `MapLocation` checks
-the 20-minute clock window on arrival, rejects regressions, and requires a
-newer timestamp after sleep or loss. This does not expire a stationary marker
-on a timer. The recorder separately accepts delayed provider callbacks under
+Convert seconds and microseconds to UTC milliseconds. GeoClue can
+[report whole seconds](https://gitlab.freedesktop.org/geoclue/geoclue/-/blob/97df14726a95a06e0e3f1b3c9c4388ed1aff7e8c/src/gclue-service-location.c#L163-168).
+`MapLocation` checks the 20-minute clock window on every arrival, rejects
+regressions, and expires a silent marker at the same age. After wake, or
+loss of an accepted fix, a replacement must be newer than the last fix
+and from the recovery second or later. A recent cache at startup, a
+same-second update, or an old position stamped anew by a service may be
+indistinguishable from a measurement. Clock changes can affect this check.
+The recorder separately accepts delayed provider callbacks under
 its ordering and quality rules; explicit cache lookups never record. The
 default recording limit is 50 m inclusive. Guidance requires reported error
 below 50 m for measured progress; satellite provenance is unknown even when
@@ -90,6 +95,26 @@ the UI uses OsmAnd's “GPS” wording.
 Compare OsmAnd's [provider selection and routing](https://github.com/osmandapp/OsmAnd/blob/1fcef0f7c09e9bb9fe72ee249bbda446334cbf4d/OsmAnd/src/net/osmand/plus/OsmAndLocationProvider.java#L213-L246),
 [quality gate](https://github.com/osmandapp/OsmAnd/blob/1fcef0f7c09e9bb9fe72ee249bbda446334cbf4d/OsmAnd/src/net/osmand/plus/OsmAndLocationProvider.java#L398-L405)
 and [recording filter](https://github.com/osmandapp/OsmAnd/blob/1fcef0f7c09e9bb9fe72ee249bbda446334cbf4d/OsmAnd/src/net/osmand/plus/plugins/monitoring/SavingTrackHelper.java#L585-L610).
-Android can distinguish providers and delay network fallback. Linux leaves
-that choice to GeoClue. See [private bus tests](../tests/mapview/location/private-geoclue/README.md)
+Android can distinguish providers and [delay network fallback](https://github.com/osmandapp/OsmAnd/blob/1fcef0f7c09e9bb9fe72ee249bbda446334cbf4d/OsmAnd/src/net/osmand/plus/OsmAndLocationProvider.java#L561-L569).
+Its [12-second interval and 50 m threshold](https://github.com/osmandapp/OsmAnd/blob/1fcef0f7c09e9bb9fe72ee249bbda446334cbf4d/OsmAnd/src/net/osmand/plus/OsmAndLocationProvider.java#L94-L99)
+inform a narrower display rule here:
+
+* GeoClue already rejects unknown accuracy, older positions and many
+  downgrades. Its 30-second priority lock depends on provider flags and
+  accuracy below 20 m. A client cannot reproduce that decision from the
+  exported fields. Both Linux paths reject missing or malformed accuracy.
+* Show an initial coarse result immediately and accept a fresh upgrade.
+  If a fix below 50 m is less than 12 seconds old and a new estimate of
+  50 m or worse still contains that position in its uncertainty circle,
+  hold the latest such estimate until the original 12 seconds elapse.
+  The timer does not require another callback. Retain the original time
+  and uncertainty of each position. Movement outside the circle, a fresh
+  precise update, sleep or loss ends the hold. This bounds delay even
+  when the user moves within a large circle.
+* Deferred updates reach the recorder once, on arrival. They cannot advance
+  measured guidance. A coarse fallback uses its own uncertainty; no previous
+  precision is transferred to it. A user-configured radius can be hidden
+  and snapped positions suppress it.
+
+See [private bus tests](../tests/mapview/location/private-geoclue/README.md)
 for reproducible synthetic checks.

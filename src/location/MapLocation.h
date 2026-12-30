@@ -1,12 +1,15 @@
 #pragma once
 
+#include <QDateTime>
 #include <QGeoPositionInfo>
 #include <QObject>
 #include <QString>
 #include <QList>
+#include <QTimer>
 #include <QtQmlIntegration>
 
 #include <limits>
+#include <functional>
 
 class QGeoPositionInfoSource;
 
@@ -24,7 +27,8 @@ class MapLocation : public QObject
     Q_PROPERTY(double displaySpeed READ displaySpeed NOTIFY displaySpeedChanged FINAL)
 
 public:
-    explicit MapLocation(QGeoPositionInfoSource *source = nullptr, QObject *parent = nullptr);
+    explicit MapLocation(QGeoPositionInfoSource *source = nullptr, QObject *parent = nullptr,
+                         std::function<QDateTime()> now = QDateTime::currentDateTimeUtc);
 
     bool following() const;
     QString message() const;
@@ -67,6 +71,14 @@ signals:
     void suspending();
 
 private:
+    void invalidateDeviceFix();
+    QGeoPositionInfo currentDeviceFix() const;
+    Q_SLOT void refreshDeviceFix();
+    void scheduleRefresh();
+    std::function<QDateTime()> m_now;
+    QTimer m_refresh;
+    QGeoPositionInfo m_fallback;
+    QDateTime m_recoveryTime;
     void connectSource();
     bool acceptFix(const QGeoPositionInfo &fix, const char *origin);
     void displayFix(const QGeoPositionInfo &fix, bool estimated = false, bool updateNavigation = true);

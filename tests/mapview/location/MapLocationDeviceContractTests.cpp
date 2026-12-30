@@ -57,10 +57,136 @@ private slots:
     void locationDiagnosticIsOptInAndCoordinateFree();
     void locationWakeWithoutPreviousFixAcceptsQueuedUpdate();
     void rejectsFutureDatedDeviceFix();
+    void rejectsExpiredUpdatesDuringRecovery();
+    void preservesRecentPrecisionUntilFallback();
+    void expiresPrecisionAndStaleCallbacks();
     void locationRequestsAvailableMethods();
     void nearbyIgnoresRejectedDeviceFixes();
     void accessErrorRetryRestartsLocationUpdates();
 };
+
+void MapLocationDeviceContractTest::rejectsExpiredUpdatesDuringRecovery()
+{
+    for (int mode = 0; mode < 3; ++mode) {
+        auto *source = new TestPositionSource;
+        MapLocation location(source);
+        location.recenter();
+        const auto now = QDateTime::currentDateTimeUtc();
+        const QGeoPositionInfo first(QGeoCoordinate(1, 1), now.addSecs(-600));
+        emit source->positionUpdated(first);
+        QCOMPARE(location.fix(), first);
+        if (mode == 0) {
+            location.prepareForSleep(true);
+            location.prepareForSleep(false);
+        } else if (mode == 1) {
+            location.clearLostFix();
+        } else {
+            emit source->errorOccurred(QGeoPositionInfoSource::ClosedError);
+            location.recenter();
+        }
+        QSignalSpy navigation(&location, &MapLocation::positionForNavigation);
+        QSignalSpy recording(&location, &MapLocation::recordingFix);
+        QGeoPositionInfo queued(QGeoCoordinate(2, 2), now.addSecs(-300));
+        queued.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 3);
+        emit source->positionUpdated(queued);
+        QVERIFY(!location.fix().isValid());
+        QVERIFY(navigation.isEmpty());
+        QCOMPARE(recording.size(), 1);
+        QGeoPositionInfo coarse(QGeoCoordinate(3, 3), QDateTime::currentDateTimeUtc());
+        coarse.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 5000);
+        emit source->positionUpdated(coarse);
+        QCOMPARE(location.fix(), coarse);
+        QCOMPARE(navigation.size(), 1);
+        QCOMPARE(recording.size(), 2);
+    }
+}
+
+void MapLocationDeviceContractTest::preservesRecentPrecisionUntilFallback()
+{
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    location.recenter();
+    const auto now = QDateTime::currentDateTimeUtc();
+    QGeoPositionInfo coarse(QGeoCoordinate(1.001, 1), now.addSecs(-3));
+    coarse.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 3500);
+    emit source->positionUpdated(coarse);
+    QCOMPARE(location.fix(), coarse);
+    QGeoPositionInfo fine(QGeoCoordinate(1, 1), now.addSecs(-2));
+    fine.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 5);
+    emit source->positionUpdated(fine);
+    QCOMPARE(location.fix(), fine);
+    QSignalSpy navigation(&location, &MapLocation::positionForNavigation);
+    QSignalSpy recording(&location, &MapLocation::recordingFix);
+    coarse.setTimestamp(now.addSecs(-1));
+    emit source->positionUpdated(coarse);
+    QCOMPARE(location.fix(), fine);
+    QVERIFY(navigation.isEmpty());
+    QCOMPARE(recording.size(), 1);
+    fine.setTimestamp(now);
+    fine.setCoordinate(QGeoCoordinate(1.0001, 1));
+    emit source->positionUpdated(fine);
+    QCOMPARE(location.fix(), fine);
+    coarse.setTimestamp(now.addSecs(1));
+    coarse.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 60);
+    emit source->positionUpdated(coarse); // Outside the new uncertainty circle.
+    QCOMPARE(location.fix(), coarse);
+    QCOMPARE(navigation.size(), 2);
+}
+
+void MapLocationDeviceContractTest::expiresPrecisionAndStaleCallbacks()
+{
+    auto *source = new TestPositionSource;
+    auto now = QDateTime::currentDateTimeUtc();
+    MapLocation location(source, nullptr, [&] { return now; });
+    location.recenter();
+    QGeoPositionInfo measured(QGeoCoordinate(1, 1), now);
+    measured.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 5);
+    emit source->positionUpdated(measured);
+    QSignalSpy recording(&location, &MapLocation::recordingFix);
+    QSignalSpy navigation(&location, &MapLocation::positionForNavigation);
+    now = now.addSecs(1);
+    QGeoPositionInfo coarse(QGeoCoordinate(1.001, 1), now);
+    coarse.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 5000);
+    emit source->positionUpdated(coarse);
+    QCOMPARE(location.fix(), measured);
+    now = now.addSecs(11);
+    QVERIFY(QMetaObject::invokeMethod(&location, "refreshDeviceFix"));
+    QCOMPARE(location.fix(), coarse);
+    QCOMPARE(recording.size(), 1);
+    QCOMPARE(navigation.size(), 1);
+
+    measured.setTimestamp(now);
+    emit source->positionUpdated(measured);
+    now = now.addSecs(25 * 60);
+    auto stale = measured;
+    stale.setTimestamp(now.addSecs(-21 * 60));
+    emit source->positionUpdated(stale);
+    QCOMPARE(navigation.size(), 2);
+    QCOMPARE(recording.size(), 3);
+    QVERIFY(QMetaObject::invokeMethod(&location, "refreshDeviceFix"));
+    QVERIFY(!location.fix().isValid());
+    location.beginSimulation();
+    location.endSimulation();
+    QVERIFY(!location.fix().isValid());
+    coarse.setTimestamp(now.addSecs(-30));
+    emit source->positionUpdated(coarse);
+    QCOMPARE(location.fix(), coarse);
+    emit source->positionUpdated(stale);
+    QCOMPARE(location.fix(), coarse);
+    measured.setTimestamp(now);
+    emit source->positionUpdated(measured);
+    coarse.setTimestamp(now.addMSecs(100));
+    emit source->positionUpdated(coarse);
+    QCOMPARE(location.fix(), measured);
+    location.prepareForSleep(true);
+    now = now.addSecs(120);
+    location.prepareForSleep(false);
+    QVERIFY(QMetaObject::invokeMethod(&location, "refreshDeviceFix"));
+    QVERIFY(!location.fix().isValid());
+    coarse.setTimestamp(now);
+    emit source->positionUpdated(coarse);
+    QCOMPARE(location.fix(), coarse);
+}
 
 void MapLocationDeviceContractTest::locationDiagnosticIsOptInAndCoordinateFree()
 {
@@ -205,6 +331,7 @@ void MapLocationDeviceContractTest::nearbyIgnoresRejectedDeviceFixes()
     location.prepareForSleep(false);
     source->report(QPointF(4, 4), 2); // Same timestamp is not fresh after wake.
     QCOMPARE(updates.size(), 1);
+    source->epoch = QDateTime::currentDateTimeUtc();
     source->report(QPointF(5, 5), 3);
     QCOMPARE(updates.size(), 2);
     QCOMPARE(qvariant_cast<QGeoCoordinate>(updates.last().at(0)), QGeoCoordinate(5, 5, 35));

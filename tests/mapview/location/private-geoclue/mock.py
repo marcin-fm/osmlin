@@ -218,6 +218,7 @@ class Portal(dbus.service.Object):
         self.deny = False
         self.LocationUpdated("/another/session", dict(values, Latitude=5.0))
         self.LocationUpdated(path, dict(values, Accuracy=-1.0))
+        self.LocationUpdated(path, {key: value for key, value in values.items() if key != "Accuracy"})
         self.LocationUpdated(path, dict(values, Timestamp="broken"))
         return handle
 
