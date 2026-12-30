@@ -215,6 +215,36 @@ void SavedPlaceSelectionTest::selectsVisibleFavoritesWithTouch()
     QVERIFY(QMetaObject::invokeMethod(sourceChooser, "reject"));
     QTRY_VERIFY(!sourceChooser->property("visible").toBool());
     QVERIFY(markers.remove(0));
+    QVERIFY(markers.add(QStringLiteral("Independent marker"), location));
+    QTest::qWait(1000);
+    multiplePoisSelected.clear();
+    poiSelected.clear();
+    timedTap(tapPoint);
+    QTRY_COMPARE_WITH_TIMEOUT(multiplePoisSelected.size(), 1, 5000);
+    const auto mergedChoices = multiplePoisSelected.constFirst().constFirst().toList();
+    QCOMPARE(mergedChoices.size(), 2);
+    int mergedAction = -1;
+    for (const auto &choice : mergedChoices) {
+        const auto candidate = choice.toMap();
+        if (candidate.value(QStringLiteral("osmPoi")).toMap().value(QStringLiteral("markerIdentity")).toString()
+            == sourceMarkerId)
+            mergedAction = candidate.value(QStringLiteral("actionIndex")).toInt();
+    }
+    QVERIFY(mergedAction >= 0);
+    MapMarkers staleReplacement(directory.filePath(QStringLiteral("stale-replacement.json")));
+    map->setMarkers(&staleReplacement);
+    map->activateMapChoice(mergedAction);
+    QVERIFY(poiSelected.isEmpty());
+    map->setMarkers(&markers);
+    QVERIFY(markers.setPassedById(sourceMarkerId, true));
+    map->activateMapChoice(mergedAction);
+    QVERIFY(poiSelected.isEmpty());
+    auto *staleChooser = window->findChild<QObject *>(QStringLiteral("multiplePoiChooser"));
+    QVERIFY(staleChooser);
+    QVERIFY(QMetaObject::invokeMethod(staleChooser, "reject"));
+    QTRY_VERIFY(!staleChooser->property("visible").toBool());
+    QVERIFY(markers.setPassedById(sourceMarkerId, false));
+    QVERIFY(markers.remove(1));
     QVERIFY(markers.remove(0));
     const QPointF markerLocation = location + QPointF(0.00001, 0);
     QVERIFY(markers.add(QStringLiteral("Touch marker"), markerLocation));
