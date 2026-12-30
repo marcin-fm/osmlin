@@ -326,75 +326,16 @@ title: qsTr("Search offline maps")
             onClicked: page.search.leaveFavoriteGroup()
         }
 
-        GridLayout {
+        QQC.Button {
+            objectName: "backAddressScope"
             Layout.fillWidth: true
             Layout.leftMargin: Kirigami.Units.smallSpacing
             Layout.rightMargin: Kirigami.Units.smallSpacing
             visible: page.search.addressMode !== MapSearch.Everywhere
-            columns: page.compactLayout ? 1 : 2
-
-            QQC.Button {
-                objectName: "backAddressScope"
-                Layout.row: 0
-                Layout.column: 0
-                Layout.columnSpan: page.compactLayout ? 1 : 2
-                Layout.fillWidth: true
-                visible: page.search.addressScope.length > 0 || page.search.addressMode !== MapSearch.Address
-                icon.name: "go-previous"
-                text: page.search.addressScope.length ? page.search.addressScope : qsTr("Back to addresses")
-                onClicked: page.search.leaveAddress()
-            }
-            QQC.Button {
-                objectName: "searchByCity"
-                Layout.row: 0
-                Layout.column: 0
-                Layout.fillWidth: true
-                visible: !page.search.addressScope.length && page.search.addressMode === MapSearch.Address
-                    && (!page.compactLayout || !page.search.query.trim().length)
-                text: qsTr("City or town")
-                onClicked: {
-                    page.search.browseAddresses(MapSearch.City)
-                    query.forceActiveFocus()
-                }
-            }
-            QQC.Button {
-                objectName: "searchByPostcode"
-                Layout.row: page.compactLayout ? 1 : 0
-                Layout.column: page.compactLayout ? 0 : 1
-                Layout.fillWidth: true
-                visible: !page.search.addressScope.length && page.search.addressMode === MapSearch.Address
-                    && (!page.compactLayout || !page.search.query.trim().length)
-                text: qsTr("Postcode")
-                onClicked: {
-                    page.search.browseAddresses(MapSearch.Postcode)
-                    query.forceActiveFocus()
-                }
-            }
-            QQC.Button {
-                objectName: "addressCoordinateSearch"
-                Layout.row: 2
-                Layout.column: 0
-                Layout.fillWidth: true
-                visible: page.compactLayout && coordinateSearch.active
-                    && page.search.addressMode === MapSearch.Address
-                    && !page.search.addressScope.length && !page.search.query.trim().length
-                text: qsTr("Coordinates")
-                onClicked: coordinateSearch.item.open()
-            }
-        }
-
-        QQC.Button {
-            objectName: "searchLastCity"
-            Layout.fillWidth: true
-            Layout.leftMargin: Kirigami.Units.smallSpacing
-            Layout.rightMargin: Kirigami.Units.smallSpacing
-            visible: page.search.addressMode === MapSearch.Address && !page.search.addressScope.length
-                && !page.search.query.trim().length && page.search.lastCityName.length > 0
-            text: qsTr("Select streets in %1").arg(page.search.lastCityName)
-            onClicked: {
-                page.search.enterLastCity()
-                query.forceActiveFocus()
-            }
+                && (page.search.addressScope.length > 0 || page.search.addressMode !== MapSearch.Address)
+            icon.name: "go-previous"
+            text: page.search.addressScope.length ? page.search.addressScope : qsTr("Back to addresses")
+            onClicked: page.search.leaveAddress()
         }
 
         QQC.Button {
@@ -468,6 +409,71 @@ title: qsTr("Search offline maps")
             Accessible.role: Accessible.AlertMessage
             Accessible.name: text
         }
+    }
+
+    // Address choices scroll with settlements on short screens.
+    readonly property Component addressControls: ColumnLayout {
+        width: results.width
+        GridLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            visible: page.search.addressMode !== MapSearch.Everywhere
+            columns: page.compactLayout ? 1 : 2
+
+            QQC.Button {
+                objectName: "searchByCity"
+                Layout.row: 0
+                Layout.column: 0
+                Layout.fillWidth: true
+                visible: !page.search.addressScope.length && page.search.addressMode === MapSearch.Address
+                    && (!page.compactLayout || !page.search.query.trim().length)
+                text: qsTr("City or town")
+                onClicked: {
+                    page.search.browseAddresses(MapSearch.City)
+                    query.forceActiveFocus()
+                }
+            }
+            QQC.Button {
+                objectName: "searchByPostcode"
+                Layout.row: page.compactLayout ? 1 : 0
+                Layout.column: page.compactLayout ? 0 : 1
+                Layout.fillWidth: true
+                visible: !page.search.addressScope.length && page.search.addressMode === MapSearch.Address
+                    && (!page.compactLayout || !page.search.query.trim().length)
+                text: qsTr("Postcode")
+                onClicked: {
+                    page.search.browseAddresses(MapSearch.Postcode)
+                    query.forceActiveFocus()
+                }
+            }
+            QQC.Button {
+                objectName: "addressCoordinateSearch"
+                Layout.row: 2
+                Layout.column: 0
+                Layout.fillWidth: true
+                visible: page.compactLayout && coordinateSearch.active
+                    && page.search.addressMode === MapSearch.Address
+                    && !page.search.addressScope.length && !page.search.query.trim().length
+                text: qsTr("Coordinates")
+                onClicked: coordinateSearch.item.open()
+            }
+        }
+
+        QQC.Button {
+            objectName: "searchLastCity"
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            visible: page.search.addressMode === MapSearch.Address && !page.search.addressScope.length
+                && !page.search.query.trim().length && page.search.lastCityName.length > 0
+            text: qsTr("Select streets in %1").arg(page.search.lastCityName)
+            onClicked: {
+                page.search.enterLastCity()
+                query.forceActiveFocus()
+            }
+        }
+
     }
 
     // History filters can wrap across several rows. Scroll them together with the entries.
@@ -620,6 +626,7 @@ title: qsTr("Search offline maps")
         id: results
         search: page.search
         historyHeader: page.historyControls
+        addressHeader: page.addressControls
         historyState: historyState
         profiles: page.profiles
         deviceCoordinate: page.deviceCoordinate

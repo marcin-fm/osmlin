@@ -13,6 +13,7 @@ ListView {
     id: list
     required property MapSearch search
     required property SearchHistoryState historyState
+    required property Component addressHeader
     required property Component historyHeader
     required property ApplicationProfiles profiles
     required property var deviceCoordinate
@@ -76,7 +77,9 @@ ListView {
             }
         }
 
-        header: list.showingHistory ? list.historyHeader : recentMatches
+        header: list.showingHistory ? list.historyHeader
+            : list.search.addressMode === MapSearch.Address && !list.search.addressScope.length
+              ? list.addressHeader : recentMatches
         function resetToBeginning() {
             // positionViewAtBeginning() does not reposition an empty ListView's header.
             list.contentY = (list.headerItem?.y ?? list.originY) - list.topMargin
