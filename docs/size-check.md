@@ -22,6 +22,11 @@ rewritten moves; review those as new files.
 There are no size exceptions. Do not pack code, delete assertions, or split
 unrelated pieces merely to satisfy the limit.
 
+For maintenance review, a file at or above 90% of its limit is near the limit:
+900 C++ lines, 450 header lines, or 720 QML or JavaScript lines. This 10%
+headroom is a review target, not a second enforcement threshold; split a file
+only at a cohesive responsibility boundary and preserve behavior and discovery.
+
 Function and test-example lengths are not reported: a reliable inventory across
 C++, QML and JavaScript needs language-aware parsing, and a regex would be
 misleading. Review those manually (initial targets: 100 lines per function,
