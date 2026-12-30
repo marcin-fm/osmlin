@@ -635,6 +635,10 @@ title: qsTr("Search offline maps")
     }
 
     SearchResultsView {
+        onCategorySuggestionChosen: {
+            if (tabs.currentIndex === 2)
+                tabs.currentIndex = 1
+        }
         id: results
         search: page.search
         historyHeader: page.historyControls

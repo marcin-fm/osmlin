@@ -26,6 +26,7 @@ ListView {
     signal historySourceRequested(string file)
     signal editFilterRequested(string filterId)
     signal removeFilterRequested(string filterId)
+    signal categorySuggestionChosen()
 
     function focusFirstResult() {
         if (count > 0) {
@@ -298,6 +299,7 @@ ListView {
                     list.historySourceRequested(model.historyTrackFile ?? "")
                 } else if (canEnterCategory) {
                     list.queryField.focus = false
+                    list.categorySuggestionChosen()
                     list.search.enterCategorySuggestion(index)
                 } else if (canEnterGroup) {
                     list.queryField.focus = false

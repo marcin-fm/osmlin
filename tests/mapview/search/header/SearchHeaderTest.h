@@ -15,4 +15,6 @@ private slots:
     void opensHistoryFromWhitespaceSearchWithTouch();
     void clearsCompactSearchQueryWithTouch();
     void keepsSearchKeyboardFocusOnOpenAndResize();
+    void opensCategorySuggestionFromHistory_data();
+    void opensCategorySuggestionFromHistory();
 };
