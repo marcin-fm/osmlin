@@ -6,12 +6,78 @@
 #include "settings/ApplicationProfiles.h"
 
 #include <QQmlApplicationEngine>
+#include <QGuiApplication>
+#include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
 
 using namespace MapViewTestSupport;
+
+template<typename Find>
+static void openWakeSettings(QQuickWindow *window, QPointingDevice *touch, const Find &item);
+
+void PreferencesTest::switchLabelsAvoidIndicators_data()
+{
+    QTest::addColumn<bool>("rtl");
+    QTest::newRow("english-ltr") << false;
+    QTest::newRow("fallback-rtl") << true;
+}
+
+void PreferencesTest::switchLabelsAvoidIndicators()
+{
+    QFETCH(bool, rtl);
+    const auto oldDirection = QGuiApplication::layoutDirection();
+    const auto restore = qScopeGuard([oldDirection] { QGuiApplication::setLayoutDirection(oldDirection); });
+    QGuiApplication::setLayoutDirection(rtl ? Qt::RightToLeft : Qt::LeftToRight);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 360}, {QStringLiteral("height"), 580},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *action = window->findChild<QObject *>(QStringLiteral("settingsAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(item("settingsLandingPage") && item("settingsLandingPage")->isVisible());
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    auto verifySeparation = [rtl](QQuickItem *row, const char *name) {
+        QVERIFY(row);
+        auto *content = row->findChild<QQuickItem *>(QString::fromLatin1(name));
+        auto *indicator = row->property("indicator").value<QQuickItem *>();
+        QVERIFY(content && indicator);
+        QVERIFY(row->height() >= 44);
+        const QRectF labelRect(content->mapToScene(QPointF(0, 0)), content->size());
+        const QRectF switchRect(indicator->mapToScene(QPointF(0, 0)), indicator->size());
+        QVERIFY2(!labelRect.intersects(switchRect), "switch overlaps its label");
+        QVERIFY(rtl ? switchRect.right() <= labelRect.left() : labelRect.right() <= switchRect.left());
+    };
+    auto *profile = item("settingsEnableProfile-car");
+    QTRY_VERIFY(profile);
+    verifySeparation(profile, "profileSwitchContent");
+    auto *selected = item("settingsSelectedProfile");
+    QVERIFY(selected);
+    QVERIFY(CheckedTouch::tapControl(window, touch, selected));
+    QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
+    openWakeSettings(window, touch, item);
+    if (QTest::currentTestFailed())
+        return;
+    auto *timeout = item("screenControlSystemTimeout");
+    auto *instructions = item("screenControlNavigationInstructions");
+    verifySeparation(timeout, "preferenceSwitchText");
+    verifySeparation(instructions, "preferenceSwitchText");
+    QVERIFY(timeout->property("text").toString().contains(QStringLiteral("screen timeout")));
+    const bool before = profiles.systemScreenTimeout();
+    QVERIFY(CheckedTouch::tapControl(window, touch, timeout));
+    QTRY_COMPARE(profiles.systemScreenTimeout(), !before);
+}
 
 template<typename Find>
 static void openWakeSettings(QQuickWindow *window, QPointingDevice *touch, const Find &item)

@@ -116,24 +116,36 @@ Kirigami.ScrollablePage {
         Repeater {
             model: page.profiles.profiles.filter(profile => profile.id !== "default")
             ContrastSwitchDelegate {
+                id: profileRow
                 required property var modelData
                 objectName: "settingsEnableProfile-" + modelData.id
                 Layout.fillWidth: true
+                Layout.minimumHeight: 48
                 text: modelData.label
                 checked: modelData.available
-                contentItem: RowLayout {
-                    spacing: Kirigami.Units.mediumSpacing
-                    Kirigami.Icon {
-                        source: modelData.icon
-                        isMask: true
-                        color: Kirigami.Theme.textColor
-                        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                        Layout.preferredHeight: Layout.preferredWidth
-                    }
-                    QQC.Label {
-                        Layout.fillWidth: true
-                        text: modelData.label
-                        elide: Text.ElideRight
+                contentItem: Item {
+                    readonly property real switchSpace: profileRow.indicator.width + profileRow.spacing
+                    implicitWidth: profileContent.implicitWidth + switchSpace
+                    implicitHeight: profileContent.implicitHeight
+                    RowLayout {
+                        id: profileContent
+                        objectName: "profileSwitchContent"
+                        x: profileRow.mirrored ? parent.switchSpace : 0
+                        width: Math.max(0, parent.width - parent.switchSpace)
+                        height: parent.height
+                        spacing: Kirigami.Units.mediumSpacing
+                        Kirigami.Icon {
+                            source: modelData.icon
+                            isMask: true
+                            color: Kirigami.Theme.textColor
+                            Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                            Layout.preferredHeight: Layout.preferredWidth
+                        }
+                        QQC.Label {
+                            Layout.fillWidth: true
+                            text: modelData.label
+                            elide: Text.ElideRight
+                        }
                     }
                 }
                 onToggled: page.profiles.setAvailable(modelData.id, checked)

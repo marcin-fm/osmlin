@@ -51,11 +51,10 @@ Kirigami.ScrollablePage {
 
             PreferenceText {
                 id: switchText
+                objectName: "preferenceSwitchText"
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.leftMargin: row.mirrored ? parent.switchSpace : 0
-                anchors.rightMargin: row.mirrored ? 0 : parent.switchSpace
+                x: row.mirrored ? parent.switchSpace : 0
+                width: Math.max(0, parent.width - parent.switchSpace)
                 title: row.text
                 subtitle: row.Accessible.description
             }
