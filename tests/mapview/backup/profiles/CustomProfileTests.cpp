@@ -16,6 +16,9 @@ static void createCommutingProfile(ApplicationProfiles &profiles, QSettings &set
 {
     profiles.setActive(QStringLiteral("bicycle"));
     profiles.setDistanceUnit(UnitFormatter::MilesYards);
+    profiles.setSystemScreenTimeout(true);
+    profiles.setScreenWakeInstructions(true);
+    profiles.setScreenWakeSeconds(30);
     settings.setValue(QStringLiteral("map/appearance/bicycle/style"), QStringLiteral("topo"));
     settings.setValue(QStringLiteral("recording/live/bicycle"), QVariantMap{{"enabled", true}});
     QVERIFY(profiles.createProfile(QStringLiteral("unknown"), QStringLiteral("Test")).isEmpty());
@@ -27,6 +30,17 @@ static void createCommutingProfile(ApplicationProfiles &profiles, QSettings &set
     profiles.setActive(id);
     QCOMPARE(profiles.routingProfile(), QStringLiteral("bicycle"));
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesYards);
+    QVERIFY(profiles.systemScreenTimeout());
+    QVERIFY(profiles.screenWakeInstructions());
+    QCOMPARE(profiles.screenWakeSeconds(), 30);
+    profiles.setSystemScreenTimeout(false);
+    profiles.setScreenWakeInstructions(false);
+    profiles.setScreenWakeSeconds(5);
+    profiles.setActive(QStringLiteral("bicycle"));
+    QVERIFY(profiles.systemScreenTimeout());
+    QVERIFY(profiles.screenWakeInstructions());
+    QCOMPARE(profiles.screenWakeSeconds(), 30);
+    profiles.setActive(id);
     QCOMPARE(settings.value(QStringLiteral("map/appearance/bicycle_1/style")).toString(), QStringLiteral("topo"));
     QVERIFY(!settings.contains(QStringLiteral("recording/live/bicycle_1")));
 }
@@ -65,6 +79,9 @@ void ProfileArchiveGuiTest::managesCustomApplicationProfiles()
     ApplicationProfiles restored(reopened);
     QCOMPARE(restored.active(), id);
     QCOMPARE(restored.startup(), id);
+    QVERIFY(!restored.systemScreenTimeout());
+    QVERIFY(!restored.screenWakeInstructions());
+    QCOMPARE(restored.screenWakeSeconds(), 5);
     const auto modes = restored.profiles();
     const auto mode = std::find_if(modes.cbegin(), modes.cend(), [&id](const QVariant &entry) {
         const auto mode = entry.toMap();
@@ -77,9 +94,13 @@ void ProfileArchiveGuiTest::managesCustomApplicationProfiles()
     QCOMPARE(restored.active(), QStringLiteral("default"));
     QCOMPARE(restored.startup(), QStringLiteral("default"));
     QVERIFY(!reopened.contains(QStringLiteral("map/appearance/bicycle_1/style")));
+    QVERIFY(!reopened.contains(QStringLiteral("profiles/bicycle_1/screenWake/seconds")));
     QCOMPARE(reopened.value(QStringLiteral("profiles/lastUsed")).toString(), QStringLiteral("default"));
     restored.setActive(QStringLiteral("bicycle"));
     QCOMPARE(restored.distanceUnit(), UnitFormatter::MilesYards);
+    QVERIFY(restored.systemScreenTimeout());
+    QVERIFY(restored.screenWakeInstructions());
+    QCOMPARE(restored.screenWakeSeconds(), 30);
     QVERIFY(!restored.removeProfile(id));
 }
 
