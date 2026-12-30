@@ -30,6 +30,7 @@ signals:
     void articleReady(const QUrl &url, const QString &html, bool cached, const QString &error);
 
 private:
+    friend class HelpTest;
     QString cachePath(const QString &key) const;
     void fetch(const QUrl &url, const QString &key, bool index);
     QNetworkAccessManager *m_network;

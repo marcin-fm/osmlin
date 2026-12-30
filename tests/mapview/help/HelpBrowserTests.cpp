@@ -12,7 +12,11 @@
 #include <QGuiApplication>
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
+#include <QNetworkReply>
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQmlExpression>
+#include <QQmlProperty>
 #include <QQuickTextDocument>
 #include <QRegularExpression>
 #include <QQuickWindow>
@@ -29,6 +33,48 @@
 using namespace MapViewTestSupport;
 
 namespace {
+class SimulatedReply : public QNetworkReply {
+public:
+    SimulatedReply(const QNetworkRequest &request, QObject *parent) : QNetworkReply(parent)
+    {
+        setRequest(request);
+        setUrl(request.url());
+        open(QIODevice::ReadOnly | QIODevice::Unbuffered);
+    }
+    void abort() override { close(); }
+    void failOffline() { setError(QNetworkReply::ConnectionRefusedError, QStringLiteral("Offline")); setFinished(true); emit finished(); }
+    void finish(const QByteArray &data) {
+        body = data;
+        setAttribute(QNetworkRequest::HttpStatusCodeAttribute, 200);
+        setFinished(true);
+        emit readyRead();
+        emit finished();
+    }
+    qint64 bytesAvailable() const override { return body.size() + QNetworkReply::bytesAvailable(); }
+protected:
+    qint64 readData(char *data, qint64 maxlen) override {
+        if (body.isEmpty()) return -1;
+        const auto count = qMin(maxlen, qint64(body.size()));
+        memcpy(data, body.constData(), size_t(count));
+        body.remove(0, count);
+        return count;
+    }
+private:
+    QByteArray body;
+};
+class SimulatedNetwork : public QNetworkAccessManager {
+public:
+    QPointer<SimulatedReply> latest;
+    bool holdNext = true;
+protected:
+    QNetworkReply *createRequest(Operation, const QNetworkRequest &request, QIODevice *) override {
+        latest = new SimulatedReply(request, this);
+        auto *reply = latest.data();
+        if (holdNext) holdNext = false;
+        else QTimer::singleShot(0, reply, [reply] { reply->failOffline(); });
+        return reply;
+    }
+};
 class HelpIndexServer
 {
 public:
@@ -601,10 +647,79 @@ void HelpTest::browsesHelpWithTouch()
     QVERIFY(anchorPoint().y() > viewport->height());
     QSignalSpy links(article, SIGNAL(linkActivated(QString)));
     QVERIFY(links.isValid());
+    auto *simulated = new SimulatedNetwork;
+    help.cancel();
+    delete help.m_network;
+    help.m_network = simulated;
+    simulated->setParent(&help);
+    QVERIFY(QMetaObject::invokeMethod(page, "readArticle", Q_ARG(QVariant, base), Q_ARG(QVariant, QStringLiteral("Map display")), Q_ARG(QVariant, false)));
+    QTRY_VERIFY(simulated->latest && simulated->latest->isOpen());
+    QCOMPARE(simulated->latest->url(), QUrl(base));
+    QVERIFY(page->property("articleCached").toBool());
+    QVERIFY(article->property("text").toString().contains(QStringLiteral("Map display")));
     QVERIFY(tapLink(QStringLiteral("See details")));
     QTRY_COMPARE(links.size(), 1);
     QTRY_COMPARE(page->property("readerUrl").toString(), base + QStringLiteral("#details"));
     QTRY_VERIFY(viewport->contains(anchorPoint()));
+    QTRY_VERIFY(simulated->latest && simulated->latest->isOpen());
+    QCOMPARE(simulated->latest->url(), QUrl(base));
+    // A real scrollbar drag while the marked response is still held.
+    QVERIFY(simulated->latest && simulated->latest->isOpen());
+    QVERIFY(page->property("loading").toBool());
+    QQmlExpression barExpression(qmlContext(page), page, QStringLiteral("contentItem.QQC.ScrollBar.vertical"));
+    auto *bar = qobject_cast<QQuickItem *>(barExpression.evaluate().value<QObject *>());
+    QVERIFY(bar && bar->isVisible());
+    const QPoint start = bar->mapToScene(QPointF(bar->width() / 2, bar->height() * (bar->property("position").toReal() + bar->property("size").toReal() / 2))).toPoint();
+    qInfo() << "BAR_BEFORE" << bar->mapToScene(QPointF(0,0)) << bar->size() << bar->property("position") << bar->property("size") << "start" << start << "anchor" << anchorPoint() << "contentY" << viewport->property("contentY");
+    QSignalSpy pressed(bar, SIGNAL(pressedChanged()));
+    auto drag = QTest::touchEvent(window, touch, false);
+    drag.press(0, start, window).commit();
+    QTest::qWait(100);
+    qInfo() << "BAR_PRESS" << bar->property("pressed") << "signals" << pressed.size();
+    for (int step = 1; step <= 20; ++step) {
+        drag.move(0, start - QPoint(0, step * 10), window).commit();
+        QTest::qWait(12);
+    }
+    drag.release(0, start - QPoint(0, 200), window).commit();
+    QTest::qWait(500);
+    QVERIFY(simulated->latest && simulated->latest->isOpen());
+    qInfo() << "BAR_AFTER" << bar->property("position") << bar->property("size") << "pressedSignals" << pressed.size() << "anchor" << anchorPoint() << "contentY" << viewport->property("contentY");
+    QVERIFY(pressed.size() >= 2);
+    QVERIFY(!viewport->contains(anchorPoint()));
+    QVariant before;
+    QVERIFY(QMetaObject::invokeMethod(page, "capturePassage", Q_RETURN_ARG(QVariant, before)));
+    qInfo() << "HELD_BEFORE" << page->property("readerUrl") << simulated->latest->url()
+            << before.value<QJSValue>().property("position").toInt()
+            << before.value<QJSValue>().property("offset").toNumber() << anchorPoint();
+    const QJSValue beforeJs = before.value<QJSValue>();
+    const QString beforeContext = beforeJs.property("context").toString();
+    const QString beforeOriginal = beforeJs.property("original").toString();
+    const int beforeAnchor = HelpContent::anchorPosition(article->property("text").toString(), QStringLiteral("details"));
+    qInfo() << "IDENTITY_BEFORE anchor" << beforeAnchor << "context" << beforeContext << "occurrences" << beforeOriginal.count(beforeContext);
+    QSignalSpy liveSignals(&help, &HelpContent::articleReady);
+    const QByteArray marked = "<article>" + article->property("text").toString().toUtf8()
+                              + "<p>Fresh response marker</p></article>";
+    simulated->latest->finish(marked);
+    QTRY_COMPARE(liveSignals.size(), 1);
+    QCOMPARE(liveSignals.at(0).at(0).toUrl(), QUrl(base));
+    QCOMPARE(liveSignals.at(0).at(2).toBool(), false);
+    QVERIFY(!article->property("text").toString().contains(QStringLiteral("Fresh response marker")));
+    QTest::qWait(500);
+    QVariant after;
+    QVERIFY(QMetaObject::invokeMethod(page, "capturePassage", Q_RETURN_ARG(QVariant, after)));
+    const int refreshedAnchor = HelpContent::anchorPosition(article->property("text").toString(), QStringLiteral("details"));
+    QVERIFY(refreshedAnchor > 0);
+    QVERIFY(QMetaObject::invokeMethod(article, "positionToRectangle", Q_RETURN_ARG(QRectF, target), Q_ARG(int, refreshedAnchor)));
+    const QString afterOriginal = after.value<QJSValue>().property("original").toString();
+    qInfo() << "IDENTITY_AFTER anchor" << refreshedAnchor << "oldContextOccurrences" << afterOriginal.count(beforeContext)
+            << "oldAroundAnchor" << beforeOriginal.mid(qMax(0,beforeAnchor-35),70)
+            << "newAroundAnchor" << afterOriginal.mid(qMax(0,refreshedAnchor-35),70);
+    qInfo() << "HELD_AFTER" << page->property("readerUrl") << "anchorPosition" << refreshedAnchor
+            << "passage" << after.value<QJSValue>().property("position").toInt()
+            << after.value<QJSValue>().property("offset").toNumber() << "anchor" << anchorPoint()
+            << "viewport" << viewport->boundingRect();
+    QVERIFY(!viewport->contains(anchorPoint()));
+    QCOMPARE(after.value<QJSValue>().property("position").toInt(), before.value<QJSValue>().property("position").toInt());
     const auto history = [&] { return engine.newQObject(page).property(QStringLiteral("history")).toVariant().toList(); };
     QCOMPARE(history().size(), 1);
     QCOMPARE(history().first().toMap().value(QStringLiteral("url")).toString(), base);

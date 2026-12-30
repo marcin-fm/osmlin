@@ -253,7 +253,15 @@ Kirigami.ScrollablePage {
                 // Keep the displayed article if its current passage cannot be identified
                 // unambiguously in the refreshed document. The cache may still update.
                 if (current && page.passagePosition(current, page.help.plainArticleText(html)) < 0) {
+                    page.pendingPosition = current
                     page.loading = false
+                    const generation = page.positionGeneration
+                    Qt.callLater(() => {
+                        if (generation === page.positionGeneration && page.pendingPosition) {
+                            page.restorePassage()
+                            page.pendingPosition = null
+                        }
+                    })
                     return
                 }
                 page.readerHtml = html
