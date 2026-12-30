@@ -16,6 +16,7 @@
 #include "WidgetDialogGeometry.h"
 
 #include <QAccessible>
+#include <QElapsedTimer>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
@@ -27,6 +28,32 @@
 #include <cmath>
 
 using namespace MapViewTestSupport;
+
+static bool widgetTapReady(QQuickWindow *window, QQuickItem *scroll, QQuickItem *target,
+                           QObject *firstPopup, QObject *secondPopup, int width)
+{
+    QElapsedTimer timer;
+    timer.start();
+    QRectF previous;
+    int stable = 0;
+    while (timer.elapsed() < 3000) {
+        QPointF center;
+        const QRectF bounds = target->mapRectToScene(target->boundingRect());
+        const bool ready = window->width() == width && window->height() == 530
+                && !scroll->property("moving").toBool() && !scroll->property("dragging").toBool()
+                && (!firstPopup || (!firstPopup->property("visible").toBool()
+                                    && !firstPopup->property("opened").toBool()))
+                && (!secondPopup || (!secondPopup->property("visible").toBool()
+                                     && !secondPopup->property("opened").toBool()))
+                && CheckedTouch::centerVisibleThroughClips(target, center);
+        stable = ready && bounds == previous ? stable + 1 : 0;
+        if (stable >= 3)
+            return true;
+        previous = bounds;
+        QTest::qWait(50);
+    }
+    return false;
+}
 
 static void checkWidgetSettingsDialog(const QString &name, const QStringList &buttons)
 {
@@ -145,6 +172,8 @@ void MapViewTest::widgetSettingsAndPlacementTargets()
     auto *touch = QTest::createTouchDevice();
     for (const int width : {320, 360}) {
         window->resize(width, 530);
+        QTRY_COMPARE(window->width(), width);
+        QTRY_COMPARE(window->height(), 530);
         auto *speed = sceneItem(window->contentItem(), QStringLiteral("widgetAverageSpeedSettings-average_speed"));
         auto *placement = sceneItem(window->contentItem(), QStringLiteral("widgetPlacement-average_speed"));
         QVERIFY(speed && placement);
@@ -154,7 +183,10 @@ void MapViewTest::widgetSettingsAndPlacementTargets()
         const qreal maximum = origin + qMax(0.0, scroll->property("contentHeight").toReal() - scroll->height());
         const qreal y = speed->mapToItem(content, QPointF(0, speed->height() / 2)).y();
         QVERIFY(scroll->setProperty("contentY", qBound(origin, y - scroll->height() / 2, maximum)));
-        QTest::qWait(250);
+        QPointF speedCenter;
+        QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(speed, speedCenter));
+        QPointF placementCenter;
+        QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(placement, placementCenter));
         QVERIFY(!speed->mapRectToScene(speed->boundingRect()).intersects(
                     placement->mapRectToScene(placement->boundingRect())));
         auto *speedAccessible = QAccessible::queryAccessibleInterface(speed);
@@ -162,14 +194,24 @@ void MapViewTest::widgetSettingsAndPlacementTargets()
         QVERIFY(speedAccessible && placementAccessible);
         QCOMPARE(speedAccessible->text(QAccessible::Name), QStringLiteral("Average speed settings"));
         QCOMPARE(placementAccessible->text(QAccessible::Name), QStringLiteral("Panel for Average speed"));
-        QVERIFY(CheckedTouch::tapControl(window, touch, speed));
+        QSignalSpy speedClicked(speed, SIGNAL(clicked()));
+        QVERIFY(speedClicked.isValid());
         auto *speedDialog = window->findChild<QObject *>(QStringLiteral("averageSpeedSettingsDialog"));
+        auto *panelDialog = window->findChild<QObject *>(QStringLiteral("widgetPlacementDialog"));
+        QVERIFY(widgetTapReady(window, scroll, speed, speedDialog, panelDialog, width));
+        QVERIFY(CheckedTouch::tapControl(window, touch, speed));
+        QTRY_COMPARE(speedClicked.size(), 1);
+        speedDialog = window->findChild<QObject *>(QStringLiteral("averageSpeedSettingsDialog"));
         QVERIFY(speedDialog);
         QTRY_VERIFY(speedDialog->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!speedDialog->property("visible").toBool());
+        QSignalSpy placementClicked(placement, SIGNAL(clicked()));
+        QVERIFY(placementClicked.isValid());
+        QVERIFY(widgetTapReady(window, scroll, placement, speedDialog, panelDialog, width));
         QVERIFY(CheckedTouch::tapControl(window, touch, placement));
-        auto *panelDialog = window->findChild<QObject *>(QStringLiteral("widgetPlacementDialog"));
+        QTRY_COMPARE(placementClicked.size(), 1);
+        panelDialog = window->findChild<QObject *>(QStringLiteral("widgetPlacementDialog"));
         QVERIFY(panelDialog);
         QTRY_VERIFY(panelDialog->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
