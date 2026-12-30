@@ -147,14 +147,15 @@ Kirigami.Page {
         anchors.fill: parent
         focus: true
         enabled: !page.blocksMapInput
-        // A passive map drag can steal a swipe from the place panel's Flickable.
-        // Leave the exposed part of the map interactive while the panel is open.
+        // A passive map drag can steal swipes from panels over the map.
+        // Leave the exposed part of the map interactive while panels are open.
         containmentMask: QtObject {
             function contains(position: point): bool {
                 return position.x >= 0 && position.x < map.width
                     && position.y >= 0 && position.y < map.height
                     && (!placePanel.visible || !placePanel.contains(placePanel.mapFromItem(map, position)))
                     && (!routePanel.visible || !routePanel.contains(routePanel.mapFromItem(map, position)))
+                    && (!measurementPanel.visible || !measurementPanel.contains(measurementPanel.mapFromItem(map, position)))
             }
         }
         placeActionsPanel: placePanel
