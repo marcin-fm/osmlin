@@ -364,10 +364,20 @@ Kirigami.ScrollablePage {
         RowLayout {
             Layout.fillWidth: true
             QQC.Label {
+                objectName: "trackChartAxisStart"
                 Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.minimumWidth: 0
+                wrapMode: Text.Wrap
                 text: page.formatAxis(page.axisStart)
             }
             QQC.Label {
+                objectName: "trackChartAxisEnd"
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.minimumWidth: 0
+                horizontalAlignment: Text.AlignRight
+                wrapMode: Text.Wrap
                 text: page.formatAxis(page.axisStart + page.extent)
             }
         }

@@ -357,6 +357,22 @@ void ChartSession::checkAxisSelection()
         return;
     QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("timestamp"));
     QVERIFY(show->isEnabled());
+    const QSize originalSize = window->size();
+    const bool originalCompact = analysisPage->property("compactLayout").toBool();
+    for (const int width : {360, 720}) {
+        window->resize(width, 580);
+        QTRY_COMPARE(window->width(), width);
+        auto *start = item("trackChartAxisStart");
+        auto *end = item("trackChartAxisEnd");
+        QVERIFY(start && end);
+        QTRY_VERIFY(start->mapToScene(QPointF(start->width(), 0)).x()
+                    <= end->mapToScene(QPointF(0, 0)).x());
+        QVERIFY(start->property("text").toString().size() > 0);
+        QVERIFY(end->property("text").toString().size() > 0);
+    }
+    window->resize(originalSize);
+    QTRY_COMPARE(window->size(), originalSize);
+    QTRY_COMPARE(analysisPage->property("compactLayout").toBool(), originalCompact);
     const auto selectedTime = QDateTime::fromString(QStringLiteral("2026-11-30T12:00:30Z"), Qt::ISODate).toLocalTime();
     QVERIFY(item("trackChartSelection")->property("text").toString().contains(
         QLocale().toString(selectedTime.time(), QLocale::LongFormat)));
