@@ -28,7 +28,7 @@ public:
                 const std::shared_ptr<const OsmAnd::ResolvedMapStyle> &style,
                 const std::shared_ptr<OsmAnd::MapStylesCollection> &styles, bool night,
                 const QStringList &options, const QVariantMap &attributes, const RouteLayers &routeLayers);
-    std::optional<Tracks::WaypointPin> waypointAt(OsmAnd::IMapRenderer &renderer,
+    QList<Tracks::WaypointPin> waypointsAt(OsmAnd::IMapRenderer &renderer,
                                                   const OsmAnd::PointI &point, qreal scale) const;
     quint64 waypointRevision() const { return m_waypointRevision; }
 

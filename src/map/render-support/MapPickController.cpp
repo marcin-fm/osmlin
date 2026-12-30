@@ -42,42 +42,40 @@ void MapPickController::pickSymbol(OsmAnd::IMapRenderer &renderer, const OsmAnd:
         candidates.append(candidate);
         actions.append(std::move(action));
     };
-    if (const auto target = ais.targetAt(renderer, point, scale)) {
-        auto name = target->details.value(QStringLiteral("name")).toString();
+    for (const auto &target : ais.targetsAt(renderer, point, scale)) {
+        auto name = target.details.value(QStringLiteral("name")).toString();
         if (name.isEmpty())
-            name = target->details.value(QStringLiteral("mmsi")).toString();
+            name = target.details.value(QStringLiteral("mmsi")).toString();
         add({{QStringLiteral("name"), name},
              {QStringLiteral("category"), QCoreApplication::translate("MapPickController", "AIS target")}},
-            [target = *target, revision = ais.revision()](MapView *view) {
+            [target, revision = ais.revision()](MapView *view) {
                 if (view->m_aisRevision == revision)
                     emit view->aisTargetSelected(target.location, target.details);
             });
     }
-    const auto *osmNote = MapRenderPrimitives::nearestPin(renderer, scale, point, pins.notes());
-    const auto *mediaNote = qRound(renderer.getZoom()) >= MediaNotes::MinimumZoom
-        ? MapRenderPrimitives::nearestPin(renderer, scale, point, pins.media(), true) : nullptr;
-    if (osmNote)
-        add({{QStringLiteral("name"), osmNote->id},
+    for (const auto &osmNote : MapRenderPrimitives::pinsAt(renderer, scale, point, pins.notes()))
+        add({{QStringLiteral("name"), osmNote.id},
              {QStringLiteral("category"), QCoreApplication::translate("MapPickController", "OSM note")}},
-            [id = osmNote->id](MapView *view) { emit view->osmNoteSelected(id); });
-    if (mediaNote)
-        add({{QStringLiteral("name"), mediaNote->id},
+            [id = osmNote.id](MapView *view) { emit view->osmNoteSelected(id); });
+    if (qRound(renderer.getZoom()) >= MediaNotes::MinimumZoom)
+      for (const auto &mediaNote : MapRenderPrimitives::pinsAt(renderer, scale, point, pins.media(), true))
+        add({{QStringLiteral("name"), mediaNote.id},
              {QStringLiteral("category"), QCoreApplication::translate("MapPickController", "Media note")}},
-            [id = mediaNote->id](MapView *view) { emit view->mediaNoteSelected(id); });
-    if (const auto pin = tracks.waypointAt(renderer, point, scale)) {
-        add({{QStringLiteral("name"), pin->waypoint.value(QStringLiteral("name"))},
+            [id = mediaNote.id](MapView *view) { emit view->mediaNoteSelected(id); });
+    for (const auto &pin : tracks.waypointsAt(renderer, point, scale)) {
+        add({{QStringLiteral("name"), pin.waypoint.value(QStringLiteral("name"))},
              {QStringLiteral("category"), QCoreApplication::translate("MapPickController", "Track waypoint")}},
-            [pin = *pin, revision = tracks.waypointRevision()](MapView *view) {
+            [pin, revision = tracks.waypointRevision()](MapView *view) {
                 if (view->m_trackWaypointsRevision == revision)
                     emit view->trackWaypointSelected(pin.fileName, pin.waypoint);
             });
     }
-    if (const auto picture = panoramax.pictureAt(renderer, point, scale))
-        add({{QStringLiteral("name"), *picture}, {QStringLiteral("category"), QStringLiteral("Panoramax")}},
-            [id = *picture](MapView *view) { emit view->panoramaxPictureSelected(id); });
-    if (const auto picture = mapillary.pictureAt(renderer, point, scale))
-        add({{QStringLiteral("name"), *picture}, {QStringLiteral("category"), QStringLiteral("Mapillary")}},
-            [id = *picture](MapView *view) { emit view->mapillaryPictureSelected(id); });
+    for (const auto &picture : panoramax.picturesAt(renderer, point, scale))
+        add({{QStringLiteral("name"), picture}, {QStringLiteral("category"), QStringLiteral("Panoramax")}},
+            [id = picture](MapView *view) { emit view->panoramaxPictureSelected(id); });
+    for (const auto &picture : mapillary.picturesAt(renderer, point, scale))
+        add({{QStringLiteral("name"), picture}, {QStringLiteral("category"), QStringLiteral("Mapillary")}},
+            [id = picture](MapView *view) { emit view->mapillaryPictureSelected(id); });
 
     const auto winner = poi.nearest(renderer, point, scale);
     const auto favorites = pins.favorites();

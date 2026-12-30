@@ -17,7 +17,7 @@ public:
 
     void synchronize(quint64 revision, const StreetImageryLayer *layer);
     void update(OsmAnd::IMapRenderer &renderer, int zoom, qreal scale);
-    std::optional<QString> pictureAt(OsmAnd::IMapRenderer &renderer, const OsmAnd::PointI &point, qreal scale) const;
+    QList<QString> picturesAt(OsmAnd::IMapRenderer &renderer, const OsmAnd::PointI &point, qreal scale) const;
 
 private:
     const int m_sequenceZoom;

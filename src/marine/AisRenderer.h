@@ -17,7 +17,7 @@ public:
     void synchronize(quint64 revision, const AisReceiver *receiver);
     void update(OsmAnd::IMapRenderer &renderer, int zoom, qreal scale,
                 const QPointF &center, const QSize &size);
-    std::optional<AisReceiver::MapTarget> targetAt(OsmAnd::IMapRenderer &renderer,
+    QList<AisReceiver::MapTarget> targetsAt(OsmAnd::IMapRenderer &renderer,
                                                    const OsmAnd::PointI &point, qreal scale) const;
     quint64 revision() const { return m_revision; }
 

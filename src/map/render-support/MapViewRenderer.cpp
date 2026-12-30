@@ -126,6 +126,8 @@ public:
     {
         auto *view = static_cast<MapView *>(item);
         m_renderObserver = view->m_renderObserver;
+        m_holdPendingRevealForTest = view->m_holdPendingRevealForTest;
+        m_pendingRevealObserverForTest = view->m_pendingRevealObserverForTest;
         m_renderedFrames = view->m_frameRateMonitor.snapshot();
         m_measureCameraDistances = view->m_measureCameraDistances;
         if (m_cameraDistanceRevision != view->m_cameraDistanceRevision) {
@@ -318,12 +320,15 @@ public:
             m_pinLayers.updateNotes(*m_renderer, m_scale);
             m_locationRenderer.update(*m_renderer, m_scale);
             m_pendingReveal.beginFrame(m_inputs);
-            if (const auto *pending = m_pendingReveal.pending()) {
-                revealPlace(*pending);
-                m_pendingReveal.finishConsumption();
-            }
+            if (!m_holdPendingRevealForTest)
+                if (const auto *pending = m_pendingReveal.pending()) {
+                    revealPlace(*pending);
+                    m_pendingReveal.finishConsumption();
+                }
             for (const auto &input : std::as_const(m_inputs))
                 handleInput(input);
+            if (m_pendingRevealObserverForTest)
+                m_pendingRevealObserverForTest(m_pendingReveal.pending() != nullptr);
             advanceAutoZoom();
             const auto trackZoom = qRound(m_renderer->getZoom());
             m_panoramax.update(*m_renderer, trackZoom, m_scale);
@@ -361,6 +366,8 @@ public:
 
 private:
     MapView::RenderObserver m_renderObserver;
+    bool m_holdPendingRevealForTest = false;
+    std::function<void(bool)> m_pendingRevealObserverForTest;
     void publishRuler()
     {
         const auto display = m_ruler.update(*m_renderer, m_locationRenderer.fix().coordinate(), m_scale, m_night);

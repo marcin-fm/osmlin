@@ -16,8 +16,7 @@
 #include <OsmAndCore/Utilities.h>
 #include <QScopeGuard>
 #include <mutex>
-#include <condition_variable>
-#include <chrono>
+#include <atomic>
 
 namespace {
 QVariant plainValue(const QVariant &value)
@@ -311,55 +310,20 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
     QTRY_VERIFY(MapViewTestSupport::hasMapDetail(MapViewTestSupport::mapImage(window)));
     QTRY_VERIFY(QLineF(map->center(), center).length() < 0.00001);
 
-    struct Barrier {
-        std::mutex mutex;
-        std::condition_variable changed;
-        bool armed = false;
-        bool entered = false;
-        bool released = false;
-        bool timedOut = false;
-    };
-    const auto barrier = std::make_shared<Barrier>();
-    map->m_renderObserver = [barrier](OsmAnd::IMapRenderer *renderer, qreal) {
-        if (!renderer)
-            return;
-        std::unique_lock lock(barrier->mutex);
-        if (!barrier->armed)
-            return;
-        barrier->armed = false;
-        barrier->entered = true;
-        barrier->changed.notify_all();
-        if (!barrier->changed.wait_for(lock, std::chrono::seconds(10), [&] { return barrier->released; }))
-            barrier->timedOut = true;
-    };
-    const auto cleanup = qScopeGuard([map, barrier] {
-        {
-            std::lock_guard lock(barrier->mutex);
-            barrier->released = true;
-        }
-        barrier->changed.notify_all();
-        map->m_renderObserver = {};
+    const auto pending = std::make_shared<std::atomic_bool>(false);
+    map->m_pendingRevealObserverForTest = [pending](bool value) { pending->store(value); };
+    const auto cleanup = qScopeGuard([map] {
+        map->m_holdPendingRevealForTest = false;
+        map->m_pendingRevealObserverForTest = {};
+        map->update();
     });
-    const auto arm = [&] {
-        std::lock_guard lock(barrier->mutex);
-        barrier->armed = true;
-        barrier->entered = false;
-        barrier->released = false;
-        barrier->timedOut = false;
-    };
-    const auto entered = [&] {
-        std::lock_guard lock(barrier->mutex);
-        return barrier->entered && !barrier->timedOut;
-    };
     const auto release = [&] {
-        {
-            std::lock_guard lock(barrier->mutex);
-            barrier->released = true;
-        }
-        barrier->changed.notify_all();
+        map->m_holdPendingRevealForTest = false;
+        map->update();
     };
     const auto queueA = [&] {
-        arm();
+        pending->store(false);
+        map->m_holdPendingRevealForTest = true;
         map->revealPlace(a, QRectF(40, 40, 310, 80));
     };
     QVariantMap first{{QStringLiteral("location"), a}, {QStringLiteral("name"), QStringLiteral("A")},
@@ -372,7 +336,7 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
     QVERIFY(chooser);
     QTRY_VERIFY(chooser->property("opened").toBool());
     queueA();
-    QTRY_VERIFY_WITH_TIMEOUT(entered(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(pending->load(), 5000);
     QQuickItem *cancel = nullptr;
     QTRY_VERIFY((cancel = MapViewTestSupport::visibleItemWithText(window, QStringLiteral("Cancel"))));
     auto *touch = QTest::createTouchDevice();
@@ -381,6 +345,7 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
     QTest::touchEvent(window, touch).release(0, cancelPosition, window).commit();
     QTRY_VERIFY(!chooser->property("opened").toBool());
     QVERIFY(!panel->property("opened").toBool());
+    QVERIFY(pending->load());
     release();
     QTRY_VERIFY_WITH_TIMEOUT(QLineF(map->center(), center).length() > 0.00001, 5000);
 
@@ -389,7 +354,7 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
     map->multiplePoisSelected({first, second});
     QTRY_VERIFY(chooser->property("opened").toBool());
     queueA();
-    QTRY_VERIFY_WITH_TIMEOUT(entered(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(pending->load(), 5000);
     QQuickItem *choice = nullptr;
     QTRY_VERIFY((choice = MapViewTestSupport::visibleItemWithText(window, QStringLiteral("B — Cafe"))));
     const auto choicePosition = MapViewTestSupport::sceneCenter(choice);
@@ -397,6 +362,7 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
     QTest::touchEvent(window, touch).release(0, choicePosition, window).commit();
     QTRY_VERIFY(!chooser->property("opened").toBool());
     QTRY_COMPARE(panel->property("location").toPointF(), b);
+    QTRY_VERIFY_WITH_TIMEOUT(!pending->load(), 5000);
     release();
     QTRY_VERIFY_WITH_TIMEOUT(QLineF(map->center(), center).length() > 0.00001, 5000);
     QTest::qWait(700);

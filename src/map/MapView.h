@@ -424,6 +424,8 @@ private:
     QList<QUrl> m_openedMaps;
     QList<Input> m_inputs;
     RenderObserver m_renderObserver;
+    bool m_holdPendingRevealForTest = false;
+    std::function<void(bool)> m_pendingRevealObserverForTest;
     QList<QList<QPointF>> m_measurementPaths;
     QList<QPointF> m_measurementPoints;
     int m_measurementSelection = -1;
