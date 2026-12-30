@@ -26,6 +26,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Let each profile opt into tapping an empty area of the map to hide and restore map controls.
   - [ ] Complete location marker controls in [profile appearance](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/profileappearance/ProfileAppearanceFragment.java).
     - [x] Choose location accuracy circle visibility per profile for resting, navigating, both or neither.
+    - [x] Keep profile and coordinate-grid color chooser confirmation reachable on compact screens.
+    - [ ] Match Android's color picker interface and palette selection on compact screens.
     - [ ] Choose separate resting and navigation position icons per profile and use them on the map.
     - [ ] Rotate the navigation position icon to the direction of travel, using the last valid bearing during guidance when the current fix has no usable bearing.
     - [ ] Choose view-angle visibility per profile for resting, navigating, both or neither; hide it for stale fixes or while snapped to the route.

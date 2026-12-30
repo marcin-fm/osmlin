@@ -159,7 +159,7 @@ QQC.Dialog {
             }
         }
     }
-    ColorDialog {
+    ResponsiveColorDialog {
         id: gridColor
         property bool day
         title: day ? qsTranslate("ConfigureMapPage", "Day color") : qsTranslate("ConfigureMapPage", "Night color")
