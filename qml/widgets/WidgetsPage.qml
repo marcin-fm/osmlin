@@ -25,6 +25,7 @@ Kirigami.ScrollablePage {
             objectName: "widgetCheckboxLabel"
             text: control.text
             font: control.font
+            wrapMode: Text.Wrap
             color: control.enabled ? page.Kirigami.Theme.textColor
                                    : Qt.rgba(page.Kirigami.Theme.textColor.r, page.Kirigami.Theme.textColor.g,
                                              page.Kirigami.Theme.textColor.b, 0.72)
@@ -272,6 +273,7 @@ Kirigami.ScrollablePage {
                         WidgetCheckBox {
                             objectName: "showWidget-" + widgetRow.modelData.id
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             text: widgetRow.modelData.label
                             checked: widgetRow.modelData.enabled
                             enabled: section.modelData.available !== false

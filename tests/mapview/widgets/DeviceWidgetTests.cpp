@@ -63,6 +63,65 @@ void MapViewTest::coordinateFormatDialogFitsWindow()
                               {QStringLiteral("Cancel"), QStringLiteral("Apply")});
 }
 
+void MapViewTest::coordinateWidgetLabelTouchTargets()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("widget-label.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 320}, {QStringLiteral("height"), 530},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("configureMapWidgets")));
+    QVERIFY(QMetaObject::invokeMethod(sceneItem(window->contentItem(), QStringLiteral("configureMapWidgets")), "clicked"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("showWidget-coordinates_current_location")));
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("widgetsPage"));
+    QVERIFY(page);
+    auto *scroll = qobject_cast<QQuickItem *>(page->property("flickable").value<QObject *>());
+    QVERIFY(scroll);
+    auto *touch = QTest::createTouchDevice();
+    for (const int width : {320, 360}) {
+        window->resize(width, 530);
+        auto *check = sceneItem(window->contentItem(), QStringLiteral("showWidget-coordinates_current_location"));
+        auto *button = sceneItem(window->contentItem(), QStringLiteral("widgetFormat-coordinates_current_location"));
+        QVERIFY(check && button);
+        auto *content = scroll->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content);
+        const qreal origin = scroll->property("originY").toReal();
+        const qreal maximum = origin + qMax(0.0, scroll->property("contentHeight").toReal() - scroll->height());
+        const qreal y = check->mapToItem(content, QPointF(0, check->height() / 2)).y();
+        QVERIFY(scroll->setProperty("contentY", qBound(origin, y - scroll->height() / 2, maximum)));
+        QTest::qWait(250);
+        auto *label = check->findChild<QQuickItem *>(QStringLiteral("widgetCheckboxLabel"));
+        QVERIFY(label);
+        const QRectF checkBounds = check->mapRectToScene(check->boundingRect());
+        const QRectF buttonBounds = button->mapRectToScene(button->boundingRect());
+        const QRectF labelBounds = label->mapRectToScene(label->boundingRect());
+        QVERIFY(checkBounds.contains(labelBounds));
+        QVERIFY(!checkBounds.intersects(buttonBounds));
+        const auto point = label->mapToScene(QPointF(label->width() - 3, label->height() / 2)).toPoint();
+        QVERIFY(checkBounds.contains(point) && !buttonBounds.contains(point));
+        const bool old = check->property("checked").toBool();
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+        QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("showWidget-coordinates_current_location"))
+                    && sceneItem(window->contentItem(), QStringLiteral("showWidget-coordinates_current_location"))
+                           ->property("checked").toBool() == !old);
+        auto *dialog = window->findChild<QObject *>(QStringLiteral("widgetCoordinateFormatDialog"));
+        QVERIFY(dialog && !dialog->property("opened").toBool());
+        button = sceneItem(window->contentItem(), QStringLiteral("widgetFormat-coordinates_current_location"));
+        QVERIFY(button);
+        QVERIFY(CheckedTouch::tapControl(window, touch, button));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+    }
+}
+
 static void enableIntermediateWidgets(ApplicationProfiles &profiles)
 {
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("intermediate_distance"), true));
