@@ -211,7 +211,10 @@ void MapViewTest::managesTrackFoldersWithTouch()
     QTest::qWait(500);
     QTRY_VERIFY(menu.item("manageTrackFolders") && menu.item("manageTrackFolders")->isVisible());
     QCOMPARE(menu.item("tracksPage")->property("folder").toString(), QStringLiteral("Trips"));
-    QVERIFY(list->contains(list->mapFromScene(sceneCenter(menu.item("manageTrackFolders")))));
+    // Folder changes update the header layout asynchronously. Do not send the
+    // touch until the actual target has returned inside the clipped viewport.
+    QTRY_VERIFY_WITH_TIMEOUT(list->contains(list->mapFromScene(
+        sceneCenter(menu.item("manageTrackFolders")))), 2000);
     QSignalSpy reopenedClicks(menu.item("manageTrackFolders"), SIGNAL(clicked()));
     QVERIFY(reopenedClicks.isValid());
     QVERIFY(menu.tap("manageTrackFolders"));
