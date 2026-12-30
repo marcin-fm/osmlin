@@ -315,6 +315,7 @@ set(osmlin_shared_sources
     src/search/SearchHistory.cpp
     src/search/SearchHistory.h
     src/routing/RouteProvider.cpp
+    src/routing/road/RouteRoadGeometry.cpp
     src/routing/native/NativeProcess.cpp
     src/routing/native/NativeRouter.cpp
     src/routing/native/NativeRouteData.cpp
