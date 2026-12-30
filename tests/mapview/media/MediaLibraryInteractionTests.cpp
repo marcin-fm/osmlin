@@ -207,6 +207,77 @@ void MediaNotesTest::autoplaysAudioLibraryRowWithTouch()
     QTRY_VERIFY(!item("mediaPlaybackError")->isVisible());
 }
 
+void MediaNotesTest::showsReadableMediaGridWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
+    BundledPlugins plugins(settings);
+    for (int i = 1; i <= 4; ++i) {
+        QImage image(400, 225, QImage::Format_RGB32);
+        image.fill(i % 2 ? Qt::white : Qt::black);
+        const auto path = directory.filePath(QStringLiteral("Park%1.png").arg(i, 2, 10, QLatin1Char('0')));
+        QVERIFY(image.save(path));
+        QVERIFY(notes.importFile(QUrl::fromLocalFile(path)));
+    }
+    notes.setGridView(true);
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    openMediaNotesAction(engine, plugins, notes, window);
+    if (QTest::currentTestFailed())
+        return;
+    auto *page = mediaItem(window, "mediaNotesPage");
+    QVERIFY(page);
+    for (int width : {320, 360}) {
+        window->resize(width, 580);
+        QTRY_COMPARE(window->width(), width);
+        QTRY_COMPARE(page->property("gridColumns").toInt(), 2);
+        auto *title = mediaItem(window, "mediaNoteTitle-0");
+        auto *image = mediaItem(window, "mediaNoteThumbnail-0");
+        QVERIFY(title && image);
+        QTRY_COMPARE(image->property("status").toInt(), 1);
+        QVERIFY(title->width() >= title->property("implicitWidth").toReal());
+        QVERIFY(image->width() >= 90);
+        QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+        window->requestUpdate();
+        QTRY_VERIFY(frame.count() > 0);
+        saveScreenshot(window, QStringLiteral("media-grid-%1.png").arg(width));
+    }
+    auto *touch = QTest::createTouchDevice();
+    for (int width : {320, 360}) {
+        window->resize(width, 580);
+        QTRY_COMPARE(window->width(), width);
+        for (const char *name : {"mediaNoteMenu-Park01.png", "mediaNoteMenu-Park02.png"}) {
+            QVERIFY(tapMediaItem(window, touch, name));
+            QTRY_VERIFY(mediaItem(window, "mediaLibraryRename")->isVisible());
+            QVERIFY(tapMediaItem(window, touch, "mediaLibraryRename"));
+            auto *description = mediaItem(window, "mediaNoteDescription");
+            QTRY_VERIFY(description && description->isVisible());
+            QTRY_COMPARE(description->property("text").toString(),
+                         QFileInfo(QString::fromLatin1(name).mid(14)).completeBaseName());
+            QVERIFY(tapMediaItem(window, touch, "cancelMediaNoteRename"));
+            QTRY_VERIFY(!description->isVisible());
+        }
+        QVERIFY(tapMediaItem(window, touch, "mediaNote-0"));
+        QTRY_COMPARE(page->property("noteId").toString(), QStringLiteral("Park01.png"));
+        QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
+        QTRY_COMPARE(page->property("noteId").toString(), QString());
+    }
+    notes.setPortraitGridColumns(3);
+    QTRY_COMPARE(page->property("gridColumns").toInt(), 3);
+    window->resize(640, 320);
+    QTRY_COMPARE(page->property("gridColumns").toInt(), 4);
+    notes.setLandscapeGridColumns(5);
+    QTRY_COMPARE(page->property("gridColumns").toInt(), 5);
+    window->resize(360, 580);
+    QTRY_COMPARE(page->property("gridColumns").toInt(), 3);
+    MediaNotes reopened(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
+    QCOMPARE(reopened.portraitGridColumns(), 3);
+    QCOMPARE(reopened.landscapeGridColumns(), 5);
+}
+
 void MediaNotesTest::zoomsMediaPhotoWithTouch()
 {
     QTemporaryDir directory;
