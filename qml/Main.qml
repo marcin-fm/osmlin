@@ -260,7 +260,7 @@ Kirigami.ApplicationWindow {
         bundledIconForAction: function(action) {
             if (action === mapFilePicker.action)
                 return Qt.resolvedUrl("drawer-open-maps.svg")
-            if (action === astronomyAction)
+            if (action === astronomyNavigation.action)
                 return Qt.resolvedUrl("plugin-ic_action_telescope.svg")
             if (action === osmEditing.notesAction || action === osmEditing.poiEditsAction)
                 return Qt.resolvedUrl("drawer-edit.svg")
@@ -277,11 +277,11 @@ Kirigami.ApplicationWindow {
         onProfilesRequested: settingsNavigation.profilesAction.trigger()
         onConfigureProfileRequested: settingsNavigation.openProfiles(true)
         onDisplayLanguageRequested: displayLanguageWorkflow.openDialog()
-        readonly property var sharedActions: [astronomyAction, media.notesAction, osmEditing.notesAction, osmEditing.poiEditsAction, osmEditing.bulkUploadAction,
+        readonly property var sharedActions: [astronomyNavigation.action, media.notesAction, osmEditing.notesAction, osmEditing.poiEditsAction, osmEditing.bulkUploadAction,
                   backupNavigation.placeBackupAction, backupNavigation.cloudBackupAction, navigationAccessibility.navigationInfoAction, deviceIntegrations.heartRateSensorAction,
                   deviceIntegrations.obd2AdapterAction, deviceIntegrations.aisReceiverAction,
                   settingsNavigation.settingsAction, settingsNavigation.profilesAction,
-                   pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpAction]
+                   pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpNavigation.action]
         compactActions: [savedPlaces.markersAction, savedPlaces.myPlacesAction, searchAction, directionsWorkflow.action, configureMapWorkflow.action,
                        offlineNavigation.drawerAction, articleReturn.guideAction, measurementPanel.action, weatherWorkflow.action,
                        dashboardAction, savedPlaces.parkingAction, recordingWorkflow.action, mapFilePicker.action]
@@ -314,21 +314,12 @@ Kirigami.ApplicationWindow {
             : Qt.resolvedUrl("drawer-" + stem + (root.globalDrawer.header.darkTheme ? "-dark.svg" : "-light.svg"))
     }
 
-    Kirigami.Action {
-        id: helpAction
-        objectName: "helpAction"
-        text: qsTr("Help")
-        icon.name: root.globalDrawer.isMenu ? "help-contents" : ""
-        icon.source: root.drawerIconSource("help")
-        onTriggered: root.pageStack.layers.push(helpPage)
-    }
-
-    Component {
-        id: helpPage
-        HelpPage {
-            help: root.helpContent
-            onCloseRequested: root.pageStack.layers.pop()
-        }
+    HelpNavigation {
+        id: helpNavigation
+        layers: root.pageStack.layers
+        help: root.helpContent
+        isMenu: root.globalDrawer.isMenu
+        iconSource: root.drawerIconSource("help")
     }
 
     DeviceIntegrations {
@@ -371,22 +362,12 @@ Kirigami.ApplicationWindow {
         articleReturn.openGuide()
     }
 
-    Kirigami.Action {
-        id: astronomyAction
-        objectName: "astronomyAction"
-        text: qsTr("Sky map")
-        icon.name: "weather-clear-night"
-        visible: root.astronomy !== null
-            && (root.plugins?.activeIds.includes("osmand.astronomy") ?? false)
-        onTriggered: root.pageStack.layers.push(astronomyPage, {location: map.center})
-    }
-
-    Component {
-        id: astronomyPage
-        AstronomyPage {
-            astronomy: root.astronomy
-            onCloseRequested: root.pageStack.layers.pop()
-        }
+    AstronomyNavigation {
+        id: astronomyNavigation
+        layers: root.pageStack.layers
+        astronomy: root.astronomy
+        plugins: root.plugins
+        mapCenter: map.center
     }
 
     WeatherWorkflow {
