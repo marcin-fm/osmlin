@@ -27,6 +27,7 @@ QQC.Dialog {
     modal: true
     anchors.centerIn: QQC.Overlay.overlay
     width: appearance.dialogWidth
+    height: Math.min(implicitHeight, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing)
     property string styleError: ""
     function preview() {
         if (styleChoice.currentIndex >= 0 && magnifier.currentIndex >= 0 && textScale.currentIndex >= 0
@@ -58,7 +59,15 @@ QQC.Dialog {
         }
     }
 
-    contentItem: ColumnLayout {
+    contentItem: QQC.ScrollView {
+      id: appearanceScroll
+      objectName: "mapAppearanceScroll"
+      contentWidth: availableWidth
+      implicitHeight: appearanceContent.implicitHeight
+      clip: true
+      ColumnLayout {
+        id: appearanceContent
+        width: appearanceScroll.availableWidth
         Item {
             id: appearancePreview
             objectName: "mapAppearancePreview"
@@ -136,6 +145,7 @@ QQC.Dialog {
             choices: [33, 50, 75, 100, 125, 150, 200, 300]
             onActivated: appearance.preview()
         }
+      }
     }
 
     FileDialog {
