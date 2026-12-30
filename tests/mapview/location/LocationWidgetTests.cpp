@@ -463,7 +463,9 @@ void LocationTest::hudStatusAndOverlapTouch()
                 && ruler && ruler->isVisible());
     auto *articleReturn = item("returnToTravelArticle");
     auto *articleWorkflow = window->findChild<QObject *>(QStringLiteral("articleReturnWorkflow"));
-    QVERIFY(articleReturn && articleWorkflow);
+    auto *topActions = item("compactMapTopActions");
+    auto *compass = item("mapCompass");
+    QVERIFY(articleReturn && articleWorkflow && topActions && compass);
     QQmlExpression spacingExpression(qmlContext(articleReturn), articleReturn,
                                     QStringLiteral("Kirigami.Units.largeSpacing"));
     const auto largeSpacing = spacingExpression.evaluate().toInt();
@@ -471,7 +473,18 @@ void LocationTest::hudStatusAndOverlapTouch()
     QVERIFY(largeSpacing > 0);
     QVERIFY(articleWorkflow->setProperty("travelContext", QVariant::fromValue(QVariantMap{})));
     QTRY_VERIFY(articleReturn->isVisible());
-    QTRY_COMPARE(articleReturn->y(), status->y() + status->height() + largeSpacing);
+    const auto expectedReturnY = [&] {
+        qreal bottom = 0;
+        for (auto *obstacle : {status, topActions, compact ? compass : nullptr}) {
+            if (obstacle && obstacle->isVisible()) {
+                const auto point = articleReturn->parentItem()->mapFromScene(
+                    obstacle->mapToScene(QPointF(0, obstacle->height())));
+                bottom = qMax(bottom, point.y());
+            }
+        }
+        return bottom + largeSpacing;
+    };
+    QTRY_COMPARE(articleReturn->y(), expectedReturnY());
     QVERIFY(QMetaObject::invokeMethod(articleWorkflow, "cancelTravel"));
     QTRY_VERIFY(!articleReturn->isVisible());
     checkStatusWidgetTaps(coordinate, status, ruler, profiles, tap);
@@ -485,7 +498,19 @@ void LocationTest::hudStatusAndOverlapTouch()
     QTRY_VERIFY(!status->isVisible());
     QVERIFY(articleWorkflow->setProperty("travelContext", QVariant::fromValue(QVariantMap{})));
     QTRY_VERIFY(articleReturn->isVisible());
-    QTRY_COMPARE(articleReturn->y(), largeSpacing);
+    QTRY_COMPARE(articleReturn->y(), expectedReturnY());
+    if (compact) {
+        QVERIFY(compass->isVisible());
+        compass->setVisible(false);
+        QTRY_COMPARE(articleReturn->y(), expectedReturnY());
+        QVERIFY(topActions->isVisible());
+        topActions->setVisible(false);
+        QTRY_COMPARE(articleReturn->y(), qreal(largeSpacing));
+        topActions->setVisible(true);
+        QTRY_COMPARE(articleReturn->y(), expectedReturnY());
+        compass->setVisible(true);
+        QTRY_COMPARE(articleReturn->y(), expectedReturnY());
+    }
 }
 
 template<class Tap>
