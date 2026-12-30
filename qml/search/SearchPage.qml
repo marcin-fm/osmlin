@@ -593,6 +593,13 @@ title: qsTr("Search offline maps")
                 onClicked: historySettingsWorkflow.open()
             }
         }
+        QQC.Label {
+            objectName: "searchHistoryLocationSortFallback"
+            visible: historyState.locationSortUnavailable
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: qsTr("Location unavailable. Showing recent history.")
+        }
         Flow {
             objectName: "searchHistoryCategory"
             visible: historyState.categories.length > 0
