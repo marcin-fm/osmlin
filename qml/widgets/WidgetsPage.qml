@@ -339,7 +339,7 @@ Kirigami.ScrollablePage {
                         QQC.ToolButton {
                             objectName: "widgetPlacement-" + widgetRow.modelData.id
                             visible: widgetRow.modelData.placement !== undefined
-                            icon.name: "configure"
+                            icon.name: "view-split-left-right"
                             Accessible.name: qsTr("Panel for %1").arg(widgetRow.modelData.label)
                             onClicked: {
                                 placementDialog.widgetId = widgetRow.modelData.id

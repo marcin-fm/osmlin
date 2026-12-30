@@ -122,6 +122,61 @@ void MapViewTest::coordinateWidgetLabelTouchTargets()
     }
 }
 
+void MapViewTest::widgetSettingsAndPlacementTargets()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("widget-icons.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 320}, {QStringLiteral("height"), 530},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("configureMapWidgets")));
+    QVERIFY(QMetaObject::invokeMethod(sceneItem(window->contentItem(), QStringLiteral("configureMapWidgets")), "clicked"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("widgetAverageSpeedSettings-average_speed")));
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("widgetsPage"));
+    QVERIFY(page);
+    auto *scroll = qobject_cast<QQuickItem *>(page->property("flickable").value<QObject *>());
+    QVERIFY(scroll);
+    auto *touch = QTest::createTouchDevice();
+    for (const int width : {320, 360}) {
+        window->resize(width, 530);
+        auto *speed = sceneItem(window->contentItem(), QStringLiteral("widgetAverageSpeedSettings-average_speed"));
+        auto *placement = sceneItem(window->contentItem(), QStringLiteral("widgetPlacement-average_speed"));
+        QVERIFY(speed && placement);
+        auto *content = scroll->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content);
+        const qreal origin = scroll->property("originY").toReal();
+        const qreal maximum = origin + qMax(0.0, scroll->property("contentHeight").toReal() - scroll->height());
+        const qreal y = speed->mapToItem(content, QPointF(0, speed->height() / 2)).y();
+        QVERIFY(scroll->setProperty("contentY", qBound(origin, y - scroll->height() / 2, maximum)));
+        QTest::qWait(250);
+        QVERIFY(!speed->mapRectToScene(speed->boundingRect()).intersects(
+                    placement->mapRectToScene(placement->boundingRect())));
+        auto *speedAccessible = QAccessible::queryAccessibleInterface(speed);
+        auto *placementAccessible = QAccessible::queryAccessibleInterface(placement);
+        QVERIFY(speedAccessible && placementAccessible);
+        QCOMPARE(speedAccessible->text(QAccessible::Name), QStringLiteral("Average speed settings"));
+        QCOMPARE(placementAccessible->text(QAccessible::Name), QStringLiteral("Panel for Average speed"));
+        QVERIFY(CheckedTouch::tapControl(window, touch, speed));
+        auto *speedDialog = window->findChild<QObject *>(QStringLiteral("averageSpeedSettingsDialog"));
+        QVERIFY(speedDialog);
+        QTRY_VERIFY(speedDialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!speedDialog->property("visible").toBool());
+        QVERIFY(CheckedTouch::tapControl(window, touch, placement));
+        auto *panelDialog = window->findChild<QObject *>(QStringLiteral("widgetPlacementDialog"));
+        QVERIFY(panelDialog);
+        QTRY_VERIFY(panelDialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!panelDialog->property("visible").toBool());
+    }
+}
+
 static void enableIntermediateWidgets(ApplicationProfiles &profiles)
 {
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("intermediate_distance"), true));
