@@ -1637,7 +1637,8 @@ if(BUILD_TESTING)
         tests/mapview/routing/presentation/RouteOverviewTest.cpp
         tests/mapview/routing/presentation/RouteOverviewTest.h
         tests/mapview/routing/planning/LiveRouteTargetTests.cpp
-        tests/mapview/search/SearchHeaderTests.cpp
+        tests/mapview/search/header/SearchHeaderTests.cpp
+        tests/mapview/search/header/SearchHeaderTest.h
         tests/mapview/search/SearchTests.cpp
         tests/mapview/search/SearchLinkTests.cpp
         tests/mapview/search/PoiQueryTests.cpp
@@ -1808,6 +1809,7 @@ if(BUILD_TESTING)
     add_map_gui_suite(map-action-gui settings MapActionTest)
     add_map_gui_suite(poi-filter-gui search PoiFilterTest)
     add_map_gui_suite(search-history-gui search SearchHistoryTest)
+    add_map_gui_suite(search-header-gui search SearchHeaderTest)
     add_map_gui_suite(search-link-gui search SearchLinkTest)
     add_map_gui_suite(search-replacement-gui search SearchReplacementTest)
     add_map_gui_suite(saved-place-selection-gui places SavedPlaceSelectionTest)

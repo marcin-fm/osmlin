@@ -42,14 +42,6 @@ private slots:
     void searchesPoiCategoriesWithTouch();
     void searchesLocalizedPoiCategoriesWithTouch();
     void reopensRealPoiHistoryWithLocale();
-    void clearsCompactSearchQueryWithTouch();
-    void opensHistoryFromWhitespaceSearchWithTouch();
-    void showsPopulatedHistoryOnFirstSearchOpen_data();
-    void showsPopulatedHistoryOnFirstSearchOpen();
-    void opensWideSearchHeaderWithinWindow();
-    void clearsWideSearchHeaderAfterReopen();
-    void preservesAddressQueryOnTouchReopen_data();
-    void preservesAddressQueryOnTouchReopen();
     void searchesLocalizedPoiFilters();
     void reopensSearchHistoryWithTouch();
     void activatesHistoryAcrossSynchronousReset();

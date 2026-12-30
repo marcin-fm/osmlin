@@ -48,6 +48,7 @@
 #include "mapview/settings/MapActionTest.h"
 #include "mapview/search/PoiFilterTest.h"
 #include "mapview/search/SearchHistoryDeletionTest.h"
+#include "mapview/search/header/SearchHeaderTest.h"
 #include "mapview/search/history/SearchHistoryTest.h"
 #include "mapview/tracks/TrackRecoveryTest.h"
 #include "mapview/tracks/library/TrackVisibilityFailureTest.h"

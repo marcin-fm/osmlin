@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "SearchHeaderTest.h"
 #include "mapview/FramePresentation.h"
 #include "mapview/TestSupport.h"
 #include "search/SearchHistory.h"
@@ -105,14 +105,14 @@ public:
 
 } // namespace
 
-void MapViewTest::preservesAddressQueryOnTouchReopen_data()
+void SearchHeaderTest::preservesAddressQueryOnTouchReopen_data()
 {
     QTest::addColumn<int>("width");
     QTest::newRow("compact") << 390;
     QTest::newRow("wide") << 1100;
 }
 
-void MapViewTest::preservesAddressQueryOnTouchReopen()
+void SearchHeaderTest::preservesAddressQueryOnTouchReopen()
 {
     QFETCH(int, width);
     const QTemporaryDir directory;
@@ -161,7 +161,7 @@ void MapViewTest::preservesAddressQueryOnTouchReopen()
     QCOMPARE(tabs->property("currentIndex").toInt(), 3);
 }
 
-void MapViewTest::clearsWideSearchHeaderAfterReopen()
+void SearchHeaderTest::clearsWideSearchHeaderAfterReopen()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -251,7 +251,7 @@ void MapViewTest::clearsWideSearchHeaderAfterReopen()
     QCOMPARE(tabs->property("currentIndex").toInt(), 3);
 }
 
-void MapViewTest::opensWideSearchHeaderWithinWindow()
+void SearchHeaderTest::opensWideSearchHeaderWithinWindow()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -325,14 +325,14 @@ void MapViewTest::opensWideSearchHeaderWithinWindow()
     QTRY_VERIFY(QRectF(0, 0, window->width(), window->height()).contains(bounds()));
 }
 
-void MapViewTest::showsPopulatedHistoryOnFirstSearchOpen_data()
+void SearchHeaderTest::showsPopulatedHistoryOnFirstSearchOpen_data()
 {
     QTest::addColumn<int>("width");
     QTest::newRow("compact") << 390;
     QTest::newRow("wide") << 1100;
 }
 
-void MapViewTest::showsPopulatedHistoryOnFirstSearchOpen()
+void SearchHeaderTest::showsPopulatedHistoryOnFirstSearchOpen()
 {
     QFETCH(int, width);
     const QTemporaryDir directory;
@@ -415,7 +415,7 @@ void MapViewTest::showsPopulatedHistoryOnFirstSearchOpen()
     checkHistory();
 }
 
-void MapViewTest::opensHistoryFromWhitespaceSearchWithTouch()
+void SearchHeaderTest::opensHistoryFromWhitespaceSearchWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -473,7 +473,7 @@ void MapViewTest::opensHistoryFromWhitespaceSearchWithTouch()
     QVERIFY(fixture.item("searchHistoryFilter")->isVisible());
 }
 
-void MapViewTest::clearsCompactSearchQueryWithTouch()
+void SearchHeaderTest::clearsCompactSearchQueryWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
