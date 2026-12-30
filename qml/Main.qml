@@ -152,6 +152,7 @@ Kirigami.ApplicationWindow {
         isMenu: root.globalDrawer.isMenu
         drawerIconSource: root.drawerIconSource
         onSearchRequested: root.pageStack.layers.push(mapSearchWorkflow.page)
+        onKeyboardSearchRequested: root.pageStack.layers.push(mapSearchWorkflow.page, { focusQueryOnOpen: true })
         onCloseRequested: root.pageStack.layers.pop()
         onSearchNavigationRequested: properties =>
             root.pageStack.layers.push(mapSearchWorkflow.page, properties)

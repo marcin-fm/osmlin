@@ -14,4 +14,5 @@ private slots:
     void showsPopulatedHistoryOnFirstSearchOpen();
     void opensHistoryFromWhitespaceSearchWithTouch();
     void clearsCompactSearchQueryWithTouch();
+    void keepsSearchKeyboardFocusOnOpenAndResize();
 };

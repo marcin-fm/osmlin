@@ -13,6 +13,7 @@ Kirigami.ScrollablePage {
 
     required property MapSearch search
     required property bool compactLayout
+    property bool focusQueryOnOpen: false
     property var nearbyOrigin: null
     property ApplicationProfiles profiles
     property SearchHistory history
@@ -61,6 +62,8 @@ Kirigami.ScrollablePage {
             : useMapCenter ? historyMapCenter
             : Qt.point(deviceCoordinate.longitude, deviceCoordinate.latitude), nearbyOrigin !== null || useMapCenter)
         historyState.updateSourceFromSettings()
+        if (focusQueryOnOpen)
+            Qt.callLater(() => query.forceActiveFocus(Qt.ShortcutFocusReason))
     }
 
     signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi, bool historical, string address, bool favorite, var historyPoi, bool coordinateResult, string navigationAddress, int zoom)
@@ -175,8 +178,13 @@ title: qsTr("Search offline maps")
             }
 
             QQC.ToolButton {
+                id: clearQuery
                 objectName: "clearPlaceQuery"
                 visible: page.compactLayout && page.search.query.length > 0
+                onVisibleChanged: {
+                    if (!visible && activeFocus && tabs.visible)
+                        tabs.currentItem?.forceActiveFocus(Qt.TabFocusReason)
+                }
                 Layout.minimumWidth: Kirigami.Units.gridUnit * 2
                 Layout.minimumHeight: query.height
                 text: qsTr("Clear search query")
@@ -218,6 +226,10 @@ title: qsTr("Search offline maps")
             id: tabs
             objectName: "searchTabs"
             visible: !page.compactLayout || !page.search.query.trim().length
+            onVisibleChanged: {
+                if (!visible && contentChildren.some(tab => tab.activeFocus))
+                    clearQuery.forceActiveFocus(Qt.TabFocusReason)
+            }
             Layout.fillWidth: true
             Layout.preferredWidth: 0
             spacing: 0

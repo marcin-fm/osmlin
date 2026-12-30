@@ -105,6 +105,51 @@ public:
 
 } // namespace
 
+void SearchHeaderTest::keepsSearchKeyboardFocusOnOpenAndResize()
+{
+    const auto originalDirection = QGuiApplication::layoutDirection();
+    const auto restoreDirection = qScopeGuard([&] { QGuiApplication::setLayoutDirection(originalDirection); });
+    for (const auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+        QGuiApplication::setLayoutDirection(direction);
+        const QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        SearchHeaderWindow fixture(directory, 1090, 710);
+        fixture.show();
+        if (QTest::currentTestFailed())
+            return;
+        auto *window = fixture.window;
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(fixture.item("placeQuery"));
+        waitForLayers(window);
+        auto *query = fixture.item("placeQuery");
+        auto *tabs = fixture.item("searchTabs");
+        auto *first = fixture.item("searchEverywhere");
+        auto *clear = fixture.item("clearPlaceQuery");
+        QVERIFY(query && tabs && first && clear);
+        QTest::qWait(500);
+        QTRY_VERIFY(query->hasActiveFocus());
+        for (const auto key : {Qt::Key_C, Qt::Key_A, Qt::Key_F, Qt::Key_E})
+            QTest::keyClick(window, key);
+        QTRY_COMPARE(query->property("text").toString(), QStringLiteral("cafe"));
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_VERIFY(first->hasActiveFocus());
+        window->resize(360, 620);
+        QTRY_VERIFY(!tabs->isVisible());
+        QTRY_VERIFY(clear->isVisible() && clear->hasActiveFocus());
+        QVERIFY(clear->property("visualFocus").toBool());
+        window->resize(640, 320);
+        window->resize(360, 620);
+        QTest::keyClick(window, direction == Qt::LeftToRight ? Qt::Key_Right : Qt::Key_Left);
+        QVERIFY(!first->hasActiveFocus());
+        QVERIFY(!fixture.item("searchAddress")->hasActiveFocus());
+        QVERIFY(clear->hasActiveFocus());
+        window->resize(1090, 710);
+        QTRY_VERIFY(tabs->isVisible() && !clear->isVisible());
+        auto *currentTab = tabs->property("currentItem").value<QQuickItem *>();
+        QTRY_VERIFY(currentTab && currentTab->isVisible() && currentTab->hasActiveFocus());
+    }
+}
+
 void SearchHeaderTest::preservesAddressQueryOnTouchReopen_data()
 {
     QTest::addColumn<int>("width");
