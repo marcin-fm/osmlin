@@ -277,3 +277,71 @@ void AstronomyTest::opensAstronomyWithTouch()
     QCOMPARE(page->property("visibleEclipses").toList().size(), 2);
     saveScreenshot(window, QStringLiteral("phone-astronomy-eclipses.png"));
 }
+
+void AstronomyTest::scrollsSkyObjectsWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    BundledPlugins plugins(settings);
+    Astronomy astronomy(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(
+        engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                 {QStringLiteral("astronomy"), QVariant::fromValue(&astronomy)}});
+    QVERIFY(window);
+    QPointingDevice *touch = nullptr;
+    QQuickItem *page = nullptr;
+    openSkyFromDrawer(window, plugins, touch, page);
+    if (QTest::currentTestFailed())
+        return;
+    auto *find = sceneItem(page, QStringLiteral("astronomyFindObject"));
+    QVERIFY(find);
+    auto *search = page->findChild<QObject *>(QStringLiteral("astronomyObjectSearch"));
+    QVERIFY(search);
+    const auto tap = [&](QQuickItem *item) {
+        const auto point = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tap(find);
+    QTRY_VERIFY(search->property("opened").toBool());
+    window->resize(640, 280);
+    auto *content = search->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    auto *list = sceneItem(content, QStringLiteral("astronomyObjectResults"));
+    QVERIFY(list);
+    QTRY_VERIFY(list->height() > 30 && list->property("contentHeight").toReal() > list->height());
+    const auto initialY = list->property("contentY").toReal();
+    for (int swipe = 0; swipe < 4; ++swipe) {
+        const auto start = list->mapToScene({list->width() * 0.5, list->height() - 10}).toPoint();
+        const auto end = list->mapToScene({list->width() * 0.5, 10}).toPoint();
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 10; ++step) {
+            QTest::qWait(20);
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 10, window);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTRY_VERIFY(!list->property("moving").toBool());
+    }
+    QVERIFY(list->property("contentY").toReal() > initialY);
+    QQuickItem *neptune = nullptr;
+    QTRY_VERIFY((neptune = sceneItem(content, QStringLiteral("astronomyObject-Neptune"))));
+    const auto top = neptune->mapToItem(list, {0, 0}).y();
+    const auto bottom = neptune->mapToItem(list, {0, neptune->height()}).y();
+    QVERIFY(top >= 0 && bottom <= list->height());
+    saveScreenshot(window, QStringLiteral("landscape-astronomy-objects.png"));
+    tap(neptune);
+    QTRY_VERIFY(!search->property("visible").toBool());
+    QCOMPARE(page->property("selectedName").toString(), QStringLiteral("Neptune"));
+    window->resize(390, 720);
+    QTRY_VERIFY(find->isVisible());
+    tap(find);
+    QTRY_VERIFY(search->property("opened").toBool());
+    QTRY_VERIFY((neptune = sceneItem(content, QStringLiteral("astronomyObject-Neptune"))));
+    QVERIFY(neptune->mapToItem(list, {0, neptune->height()}).y() <= list->height());
+    tap(neptune);
+    QTRY_VERIFY(!search->property("visible").toBool());
+    QCOMPARE(page->property("selectedName").toString(), QStringLiteral("Neptune"));
+}

@@ -359,7 +359,7 @@ Kirigami.ScrollablePage {
             objectQuery.forceActiveFocus()
         }
 
-        ColumnLayout {
+        contentItem: ColumnLayout {
             QQC.TextField {
                 id: objectQuery
                 objectName: "astronomyObjectQuery"
@@ -371,9 +371,11 @@ Kirigami.ScrollablePage {
             QQC.ScrollView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.minimumHeight: 0
 
                 ListView {
                     id: objectResults
+                    objectName: "astronomyObjectResults"
                     clip: true
                     model: {
                         const query = objectQuery.text.trim().toLocaleLowerCase()
