@@ -58,6 +58,7 @@ private slots:
     void preservesUnavailableMapsOnRestore();
     void opensDownloadDetailsOnPhone();
     void identifiesMapBeforeDownloadOnNarrowPhone();
+    void scrollsOfflineMapsInLandscapeWithTouch();
     void opensSelectedAndInstalledMapsFromPicker();
     void rejectsStaleCatalogLinkConsent();
     void navigatesDownloadRegionsOnPhone();

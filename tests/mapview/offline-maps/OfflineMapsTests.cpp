@@ -3,6 +3,7 @@
 
 #include "OfflineMapsTest.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/DrawerSwipe.h"
 #include "mapview/map/RasterTestSupport.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
@@ -37,6 +38,68 @@
 #include <QtTest>
 
 using namespace MapViewTestSupport;
+
+void OfflineMapsTest::scrollsOfflineMapsInLandscapeWithTouch()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(catalog, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"Monaco_europe_2.obf.zip\" "
+        "containerSize=\"100\" contentSize=\"200\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalog));
+    downloads.setFilter(QStringLiteral("Monaco"));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                           {QStringLiteral("width"), 640}, {QStringLiteral("height"), 360}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    auto *local = item("localMapsTab");
+    auto *updates = item("mapUpdatesTab");
+    auto *all = item("mapDownloadsTab");
+    QVERIFY(local && updates && all);
+    QVERIFY(CheckedTouch::tapControl(window, touch, local));
+    QTRY_COMPARE(downloads.view(), MapDownloads::LocalMaps);
+    QVERIFY(CheckedTouch::tapControl(window, touch, updates));
+    QTRY_COMPARE(downloads.view(), MapDownloads::Updates);
+    QVERIFY(CheckedTouch::tapControl(window, touch, all));
+    QTRY_COMPARE(downloads.view(), MapDownloads::AllMaps);
+    QTRY_VERIFY(item("offlineMapDetailsButton"));
+    auto *list = item("offlineMapsList");
+    QVERIFY(list);
+    const auto initialY = list->property("contentY").toReal();
+    const auto start = list->mapToScene({list->width() * 0.6, list->height() * 0.8}).toPoint();
+    const auto end = list->mapToScene({list->width() * 0.6, list->height() * 0.2}).toPoint();
+    QTest::touchEvent(window, touch).press(0, start, window);
+    for (int step = 1; step <= 6; ++step) {
+        QTest::qWait(16);
+        QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 6, window);
+    }
+    QTest::touchEvent(window, touch).release(0, end, window);
+    QTRY_VERIFY(list->property("contentY").toReal() > initialY);
+    QTRY_VERIFY(!list->property("moving").toBool());
+    QString failure;
+    QVERIFY2(swipeDrawerRowIntoView(window, touch, list, item("offlineMapDetailsButton"), &failure),
+             qPrintable(failure));
+    auto *title = item("offlineMapTitle");
+    auto *status = item("offlineMapStatus");
+    QPointF center;
+    QVERIFY(title && status);
+    QCOMPARE(title->property("text").toString(), QStringLiteral("Monaco"));
+    QVERIFY(status->property("text").toString().contains(QStringLiteral("Download")));
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(title, center));
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(status, center));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("offlineMapDetailsButton")));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("offlineMapDetailsDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+}
 
 void OfflineMapsTest::opensDrawerUpdateCountWithTouch()
 {

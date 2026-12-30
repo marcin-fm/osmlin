@@ -54,7 +54,10 @@ Kirigami.ScrollablePage {
         onTriggered: page.closeRequested()
     }
 
-    header: ColumnLayout {
+    Component {
+      id: catalogHeader
+      ColumnLayout {
+        width: list.width
         spacing: Kirigami.Units.smallSpacing
 
         Loader {
@@ -384,6 +387,7 @@ Kirigami.ScrollablePage {
                 onClicked: confirmCancelDownload.open()
             }
         }
+      }
     }
 
     readonly property string updatesTabLabel: downloads.updateCount > 0
@@ -503,6 +507,7 @@ Kirigami.ScrollablePage {
         model: page.downloads
         reuseItems: true
         clip: true
+        header: catalogHeader
         section.property: page.downloads.view === MapDownloads.LocalMaps ? "localGroup" : ""
         section.delegate: Kirigami.ListSectionHeader {
             required property string section
@@ -685,10 +690,10 @@ Kirigami.ScrollablePage {
             }
         }
 
-        Kirigami.PlaceholderMessage {
+        footer: Kirigami.PlaceholderMessage {
             objectName: "offlineMapsEmpty"
-            anchors.centerIn: parent
-            width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, implicitWidth)
+            x: (list.width - width) / 2
+            width: Math.min(list.width - Kirigami.Units.gridUnit * 2, implicitWidth)
             visible: list.count === 0 && !page.downloads.activity.length
             text: page.downloads.view === MapDownloads.Updates && !page.downloads.filter.length
                 ? (page.downloads.error.length ? qsTr("Could not check for updates") : qsTr("No updates available"))
