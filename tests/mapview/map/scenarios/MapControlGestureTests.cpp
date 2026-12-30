@@ -11,6 +11,58 @@
 
 using namespace MapViewTestSupport;
 
+void StartupSearchScenariosTest::slidingOffMapControls_data()
+{
+    QTest::addColumn<QString>("control");
+    QTest::addColumn<int>("direction");
+    QTest::newRow("3d") << QStringLiteral("mapTilt") << -1;
+    QTest::newRow("menu") << QStringLiteral("compactMapMenu") << -1;
+    QTest::newRow("directions") << QStringLiteral("compactAction-routeAction") << -1;
+    QTest::newRow("search") << QStringLiteral("compactAction-searchAction") << 1;
+    QTest::newRow("zoom") << QStringLiteral("mapZoomIn") << -1;
+}
+
+void StartupSearchScenariosTest::slidingOffMapControls()
+{
+    QFETCH(QString, control);
+    QFETCH(int, direction);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 360}, {QStringLiteral("height"), 580}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    auto *button = sceneItem(window->contentItem(), control);
+    QVERIFY(map && button);
+    map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
+    QTRY_VERIFY(map->mapAvailable() && button->isVisible());
+    QTRY_COMPARE(map->zoom(), 16);
+    QTest::qWait(500);
+    QSignalSpy clicks(button, SIGNAL(clicked()));
+    QVERIFY(clicks.isValid());
+    auto *touch = QTest::createTouchDevice();
+    const auto slide = [&](const QPoint &start) {
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 16; ++step) {
+            QTest::qWait(20);
+            QTest::touchEvent(window, touch).move(0, start + QPoint(0, direction * step * 7), window);
+        }
+        QTest::touchEvent(window, touch).release(0, start + QPoint(0, direction * 112), window);
+        QTest::qWait(500);
+    };
+    const auto before = map->center();
+    slide(sceneCenter(button));
+    QCOMPARE(clicks.size(), 0);
+    QCOMPARE(map->center(), before);
+    QCOMPARE(map->zoom(), 16);
+    slide(sceneCenter(map));
+    QTRY_VERIFY(map->center() != before);
+    QTest::qWait(500);
+    const auto location = sceneCenter(button);
+    QTest::touchEvent(window, touch).press(0, location, window);
+    QTest::touchEvent(window, touch).release(0, location, window);
+    QTRY_COMPARE(clicks.size(), 1);
+}
+
 void StartupSearchScenariosTest::zoomControlRejectsMapPinch()
 {
     QQmlApplicationEngine engine;

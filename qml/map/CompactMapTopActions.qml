@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
 RowLayout {
+    id: controls
     required property bool actionsVisible
     required property bool nightColors
     required property var configureMapIcon
@@ -13,6 +14,11 @@ RowLayout {
 
     signal configureMapRequested()
     signal searchRequested()
+
+    function containsControl(point: point): bool {
+        return (configure.visible && configure.contains(configure.mapFromItem(controls, point)))
+            || (search.visible && search.contains(search.mapFromItem(controls, point)))
+    }
 
     objectName: "compactMapTopActions"
     anchors.left: parent.left
@@ -23,6 +29,7 @@ RowLayout {
     z: 40
 
     MapHudButton {
+        id: configure
         nightColors: parent.nightColors
         objectName: "compactConfigureMap"
         Accessible.name: qsTranslate("Main", "Configure map")
@@ -34,6 +41,7 @@ RowLayout {
         }
     }
     MapHudButton {
+        id: search
         nightColors: parent.nightColors
         objectName: "compactAction-searchAction"
         Accessible.name: qsTranslate("Main", "Search")
