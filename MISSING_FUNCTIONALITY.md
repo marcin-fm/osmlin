@@ -417,6 +417,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 
 ## Favorites, markers, tracks and profiles
 
+- [ ] Complete the favorite appearance editor's Android icon catalog and color palette; the edit dialog offers a small visual selection and preview while retaining custom values.
+
 - [x] Offer a chooser for overlapping visible favorites, POIs and supported map objects while preserving their selection actions.
 - [ ] Match Android's overlap behavior for layers whose objects are not independently rendered or selectable yet, including culled AIS targets.
 - [x] Include eligible standalone map markers in overlapping place selection, suppressing markers on visible favorites or waypoints.

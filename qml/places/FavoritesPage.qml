@@ -122,10 +122,12 @@ Kirigami.ScrollablePage {
             initialIcon = favoriteIcon.text
             initialShape = shape
             showError = false
+            editScroll.contentItem.contentY = 0
             open()
         }
 
         contentItem: QQC.ScrollView {
+            id: editScroll
             objectName: "editFavoriteScroll"
             implicitHeight: Math.min(favoriteFields.implicitHeight, page.height * 0.65)
             contentWidth: availableWidth
@@ -134,6 +136,15 @@ Kirigami.ScrollablePage {
             ColumnLayout {
                 id: favoriteFields
                 width: parent.width
+                FavoriteAppearancePreview {
+                    favorites: page.favorites
+                    objectName: "editFavoritePreview"
+                    Layout.fillWidth: true
+                    colorValue: favoriteColor.text
+                    fallbackColor: page.favorites.groupColor(favoriteCategory.text)
+                    iconValue: favoriteIcon.text
+                    shapeValue: favoriteShape.currentValue || "circle"
+                }
                 QQC.TextField {
                     id: favoriteName
                     objectName: "editFavoriteName"
@@ -161,6 +172,13 @@ Kirigami.ScrollablePage {
                     Accessible.name: placeholderText
                 }
                 QQC.Label { text: qsTr("Color") }
+                FavoriteColorChoices {
+                    favorites: page.favorites
+                    Layout.fillWidth: true
+                    value: favoriteColor.text
+                    objectPrefix: "editFavorite"
+                    onSelected: color => favoriteColor.text = color
+                }
                 QQC.TextField {
                     id: favoriteColor
                     objectName: "editFavoriteColor"
@@ -168,6 +186,12 @@ Kirigami.ScrollablePage {
                     Accessible.name: qsTr("Color")
                 }
                 QQC.Label { text: qsTr("Icon") }
+                FavoriteIconChoices {
+                    Layout.fillWidth: true
+                    value: favoriteIcon.text
+                    objectPrefix: "editFavorite"
+                    onSelected: icon => favoriteIcon.text = icon
+                }
                 QQC.TextField {
                     id: favoriteIcon
                     objectName: "editFavoriteIcon"

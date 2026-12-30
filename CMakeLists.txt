@@ -650,6 +650,9 @@ set(osmlin_qml_files
     qml/offline-maps/OfflineCatalogTabs.qml
     qml/controls/CompactTabButton.qml
     qml/places/AddFavoriteDialog.qml
+    qml/places/FavoriteAppearancePreview.qml
+    qml/places/FavoriteColorChoices.qml
+    qml/places/FavoriteIconChoices.qml
     qml/places/FavoritesPage.qml
     qml/places/FavoriteGroupActions.qml
     qml/places/MapMarkersPage.qml

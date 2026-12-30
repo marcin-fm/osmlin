@@ -126,6 +126,12 @@ QString applyAppearance(Document::WptPt &point, const QVariantMap &appearance)
 }
 }
 
+QColor Favorites::appearanceColor(const QString &value, const QColor &fallback) const
+{
+    const QColor color = QColor::fromString(value.trimmed());
+    return color.isValid() ? color : fallback;
+}
+
 Favorites::Favorites(const QString &path, QObject *parent)
     : QAbstractListModel(parent), m_path(path), m_document(std::make_shared<Document>())
 {

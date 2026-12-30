@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as QQC
 import QtQuick.Layouts
-import QtQuick.Shapes
 import org.kde.kirigami as Kirigami
 import Osmlin
 
@@ -174,46 +173,16 @@ QQC.Dialog {
                 Accessible.role: Accessible.Heading
             }
 
-            Rectangle {
+            FavoriteAppearancePreview {
+                objectName: "addFavoritePreview"
+                favorites: dialog.favorites
                 Layout.row: 0
                 Layout.fillWidth: true
-                Layout.preferredHeight: 72
                 visible: dialog.compactLayout
-                color: "#eae7e4"
-                radius: 4
-
-                Shape {
-                    id: marker
-                    anchors.centerIn: parent
-                    width: 36
-                    height: 36
-                    readonly property string kind: favoriteShape.currentIndex > 0
-                        ? favoriteShape.currentText : dialog.groupShape
-                    readonly property color tint: favoriteColor.text.trim()
-                        ? (Qt.color(favoriteColor.text.trim()) ?? dialog.groupColor) : dialog.groupColor
-
-                    ShapePath {
-                        fillColor: marker.tint
-                        strokeWidth: -1
-                        PathSvg {
-                            path: {
-                                switch (marker.kind) {
-                                case "square": return "M4 0 H32 Q36 0 36 4 V32 Q36 36 32 36 H4 Q0 36 0 32 V4 Q0 0 4 0 Z"
-                                case "octagon": return "M11 0 H25 L36 11 V25 L25 36 H11 L0 25 V11 Z"
-                                case "comment": return "M4 0 H32 Q36 0 36 4 V27 Q36 31 32 31 H13 L3 36 V31 Q0 31 0 27 V4 Q0 0 4 0 Z"
-                                default: return "M18 0 A18 18 0 1 1 18 36 A18 18 0 1 1 18 0 Z"
-                                }
-                            }
-                        }
-                    }
-                    Image {
-                        anchors.centerIn: parent
-                        width: 24
-                        height: 24
-                        visible: (favoriteIcon.text.trim() || dialog.groupIcon) === "special_star"
-                        source: "favorite-star.svg"
-                    }
-                }
+                colorValue: favoriteColor.text
+                fallbackColor: dialog.groupColor
+                iconValue: favoriteIcon.text.trim() || dialog.groupIcon
+                shapeValue: favoriteShape.currentIndex > 0 ? favoriteShape.currentText : dialog.groupShape
             }
             ColumnLayout {
                 Layout.row: 1
@@ -271,21 +240,40 @@ QQC.Dialog {
                 Layout.row: 8
                 text: qsTr("Select icon")
             }
-            EditorField {
-                id: favoriteIcon
-                objectName: "favoriteIcon"
+            ColumnLayout {
                 Layout.row: dialog.compactLayout ? 9 : 6
-                placeholderText: qsTranslate("Main", "Icon (group default)")
+                Layout.fillWidth: true
+                FavoriteIconChoices {
+                    Layout.fillWidth: true
+                    value: favoriteIcon.text.trim() || dialog.groupIcon
+                    objectPrefix: "addFavorite"
+                    onSelected: icon => favoriteIcon.text = icon
+                }
+                EditorField {
+                    id: favoriteIcon
+                    objectName: "favoriteIcon"
+                    placeholderText: qsTranslate("Main", "Icon (group default)")
+                }
             }
             SectionLabel {
                 Layout.row: 10
                 text: qsTr("Select color")
             }
-            EditorField {
-                id: favoriteColor
-                objectName: "favoriteColor"
+            ColumnLayout {
                 Layout.row: dialog.compactLayout ? 11 : 5
-                placeholderText: qsTranslate("Main", "Color (group default)")
+                Layout.fillWidth: true
+                FavoriteColorChoices {
+                    favorites: dialog.favorites
+                    Layout.fillWidth: true
+                    value: favoriteColor.text.trim() || dialog.groupColor.toString()
+                    objectPrefix: "addFavorite"
+                    onSelected: color => favoriteColor.text = color
+                }
+                EditorField {
+                    id: favoriteColor
+                    objectName: "favoriteColor"
+                    placeholderText: qsTranslate("Main", "Color (group default)")
+                }
             }
             SectionLabel {
                 Layout.row: 12
