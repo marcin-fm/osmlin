@@ -17,4 +17,6 @@ private slots:
     void keepsSearchKeyboardFocusOnOpenAndResize();
     void opensCategorySuggestionFromHistory_data();
     void opensCategorySuggestionFromHistory();
+    void showsMissingOfflineMapForCategories();
+    void showsPopulatedOfflineCategory();
 };

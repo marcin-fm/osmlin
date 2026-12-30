@@ -23,6 +23,7 @@ Kirigami.ScrollablePage {
     property MapLocation historyLocation
     property point historyMapCenter
     property Tracks tracks
+    property var offlineMapsAction: null
     readonly property string incompleteLatitude: tabs.currentIndex === 0
         && !search.favoriteScope.length && !search.category.length && !search.addressScope.length
         && search.addressMode === MapSearch.Everywhere
@@ -636,6 +637,7 @@ title: qsTr("Search offline maps")
     }
 
     SearchResultsView {
+        offlineMapsAction: page.offlineMapsAction
         onCategorySuggestionChosen: {
             if (tabs.currentIndex === 2)
                 tabs.currentIndex = 1

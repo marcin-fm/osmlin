@@ -19,6 +19,7 @@ QtObject {
     required property var navigationHistory
     required property var location
     required property var favorites
+    property var offlineMapsAction: null
     required property bool simulationAvailable
     required property bool drawerIsMenu
     required property url drawerIcon
@@ -141,6 +142,7 @@ QtObject {
 
     property RoutePointWorkflow pointWorkflow: RoutePointWorkflow {
         id: pointWorkflow
+        offlineMapsAction: workflow.offlineMapsAction
         pageStack: workflow.pageStack
         planner: workflow.mapView.routePlanner
         search: workflow.mapView.search

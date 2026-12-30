@@ -13,6 +13,7 @@ QtObject {
     required property SearchHistory navigationHistory
     required property Tracks tracks
     required property bool compactLayout
+    property var offlineMapsAction: null
 
     property var action: Kirigami.Action {
         objectName: "searchAction"
@@ -74,6 +75,7 @@ QtObject {
     property Component page: Component {
         SearchPage {
             search: workflow.mapView.search
+            offlineMapsAction: workflow.offlineMapsAction
             compactLayout: workflow.compactLayout
             profiles: workflow.profiles
             history: workflow.history

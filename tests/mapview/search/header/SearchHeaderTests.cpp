@@ -1,9 +1,14 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "SearchHeaderTest.h"
+#include "map/MapView.h"
+#include "offline-maps/MapDownloads.h"
+#include "search/MapSearch.h"
 #include "mapview/FramePresentation.h"
 #include "mapview/TestSupport.h"
 #include "mapview/search/ClearActionGeometry.h"
+#include "mapview/search/SearchTestSupport.h"
+#include "mapview/search/SearchMapWindow.h"
 #include "search/SearchHistory.h"
 #include "settings/ApplicationProfiles.h"
 
@@ -31,7 +36,7 @@ class SearchHeaderWindow
 {
 public:
     SearchHeaderWindow(const QTemporaryDir &directory, int width, int height,
-                       ApplicationProfiles *profiles = nullptr)
+                       ApplicationProfiles *profiles = nullptr, MapDownloads *downloads = nullptr)
         : history(directory.filePath(QStringLiteral("history.json"))),
           width(width)
     {
@@ -42,6 +47,8 @@ public:
         };
         if (profiles)
             properties.insert(QStringLiteral("profiles"), QVariant::fromValue(profiles));
+        if (downloads)
+            properties.insert(QStringLiteral("downloads"), QVariant::fromValue(downloads));
         engine.setInitialProperties(properties);
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     }
@@ -106,6 +113,86 @@ public:
 };
 
 } // namespace
+
+void SearchHeaderTest::showsMissingOfflineMapForCategories()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.gz"))));
+    SearchHeaderWindow fixture(directory, 360, 580, nullptr, &downloads);
+    fixture.show();
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *map = window->findChild<MapView *>();
+    auto *action = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(map && action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(fixture.item("searchCategories"));
+    waitForLayers(window);
+    QVERIFY(fixture.tap(fixture.item("searchCategories")));
+    QTRY_COMPARE(fixture.item("searchTabs")->property("currentIndex").toInt(), 1);
+    for (const auto &category : {QStringLiteral("emergency"), QStringLiteral("accomodation")}) {
+        map->search()->selectCategory(category);
+        QTRY_COMPARE(map->search()->category(), category);
+        QTRY_VERIFY(!map->search()->busy());
+        QTRY_VERIFY(fixture.item("searchPlaceholder") && fixture.item("searchPlaceholder")->isVisible());
+        QTRY_COMPARE(fixture.item("searchPlaceholder")->property("text").toString(), QStringLiteral("No offline map open"));
+        QTRY_VERIFY(fixture.item("searchOfflineMaps") && fixture.item("searchOfflineMaps")->isVisible());
+    }
+    QSignalSpy clicked(fixture.item("searchOfflineMaps"), SIGNAL(clicked()));
+    QVERIFY(clicked.isValid());
+    QTest::qWait(500);
+    QVERIFY(waitForFramePresentation(window, FrameRequest::RequestUpdate));
+    QVERIFY(fixture.tap(fixture.item("searchOfflineMaps")));
+    QTRY_COMPARE(clicked.size(), 1);
+    QTRY_VERIFY(fixture.item("firstRunOfflineMapsPage") && fixture.item("firstRunOfflineMapsPage")->isVisible());
+    auto *back = fixture.item("firstRunOfflineMapsPage")->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction"));
+    QVERIFY(back);
+    QVERIFY(QMetaObject::invokeMethod(back, "trigger"));
+    QTRY_VERIFY(fixture.item("searchOfflineMaps") && fixture.item("searchOfflineMaps")->isVisible());
+    map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
+    QTRY_VERIFY(map->mapAvailable() && map->search()->hasOfflineMap());
+    map->search()->selectCategory(QStringLiteral("emergency"));
+    QTRY_VERIFY(!map->search()->busy());
+    QTRY_VERIFY(fixture.item("searchMoreEmptyMessage") && fixture.item("searchMoreEmptyMessage")->isVisible());
+    QCOMPARE(fixture.item("searchMoreEmptyMessage")->property("text").toString(),
+             QStringLiteral("No places found nearby. Search further or try a different name."));
+    QVERIFY(!fixture.item("searchOfflineMaps")->isVisible());
+}
+
+void SearchHeaderTest::showsPopulatedOfflineCategory()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto poiMap = searchMap(QStringLiteral("poi_biergarten"), directory);
+    QVERIFY(poiMap.isLocalFile());
+    SearchTestSupport::SearchMapWindow fixture;
+    fixture.open(poiMap, QPointF(13.73815, 51.04933));
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    auto *map = fixture.map;
+    QTRY_VERIFY(map->mapAvailable() && map->search()->hasOfflineMap());
+    QTRY_VERIFY(QLineF(map->center(), QPointF(13.73815, 51.04933)).length() < 0.00001);
+    auto *action = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategories")));
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    SearchTestSupport::tapSearchItem(window, touch, QStringLiteral("searchCategories"));
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchTabs"))->property("currentIndex").toInt(), 1);
+    map->search()->selectCategory(QStringLiteral("sustenance"));
+    QTRY_VERIFY(!map->search()->busy() && map->search()->rowCount() > 0);
+    const auto titleRole = map->search()->roleNames().key("placeTitle");
+    bool found = false;
+    for (int row = 0; row < map->search()->rowCount(); ++row)
+        found |= map->search()->data(map->search()->index(row), titleRole).toString().contains(QStringLiteral("Biergarten"));
+    QVERIFY(found);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult"))
+                && sceneItem(window->contentItem(), QStringLiteral("searchResult"))->isVisible());
+    QVERIFY(!sceneItem(window->contentItem(), QStringLiteral("searchPlaceholder"))->isVisible());
+    QVERIFY(!sceneItem(window->contentItem(), QStringLiteral("searchOfflineMaps"))->isVisible());
+}
 
 void SearchHeaderTest::opensCategorySuggestionFromHistory_data()
 {
