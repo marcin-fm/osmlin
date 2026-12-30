@@ -516,8 +516,23 @@ void HelpTest::browsesHelpWithTouch()
 
     QTRY_VERIFY(item("helpTopic0") && item("helpTopic0")->isVisible());
     QVERIFY(layersReady(window));
+    auto *helpPage = item("helpPage");
+    QVERIFY(helpPage);
+    auto *helpList = helpPage->property("flickable").value<QQuickItem *>();
+    QVERIFY(helpList);
+    auto *helpFooter = helpList->property("footerItem").value<QQuickItem *>();
+    QVERIFY(helpFooter);
+    QTRY_VERIFY(helpFooter->isVisible() && helpFooter->height() > 0);
     tap(sceneCenter(item("helpTopic0")));
     QTRY_COMPARE(item("helpTopic0")->property("text").toString(), QStringLiteral("Map display"));
+    QTRY_VERIFY(!helpFooter->isVisible());
+    QTRY_COMPARE(helpFooter->height(), 0.0);
+    auto *helpBack = helpPage->findChild<QObject *>(QStringLiteral("helpBack"));
+    QVERIFY(helpBack && QMetaObject::invokeMethod(helpBack, "trigger"));
+    QTRY_VERIFY(helpFooter->isVisible() && helpFooter->height() > 0);
+    tap(sceneCenter(item("helpTopic0")));
+    QTRY_COMPARE(item("helpTopic0")->property("text").toString(), QStringLiteral("Map display"));
+    QTRY_COMPARE(helpFooter->height(), 0.0);
     auto *query = item("helpSearch");
     QVERIFY(query && query->setProperty("text", QStringLiteral("track")));
     QTRY_COMPARE(item("helpTopic0")->property("text").toString(), QStringLiteral("Track guide"));
@@ -525,6 +540,7 @@ void HelpTest::browsesHelpWithTouch()
     QTRY_COMPARE(item("helpTopic0")->property("text").toString(), QStringLiteral("Map display"));
     tap(sceneCenter(item("helpTopic0")));
     QTRY_VERIFY(item("helpArticle") && item("helpArticle")->isVisible());
+    QTRY_COMPARE(helpFooter->height(), 0.0);
     QTRY_VERIFY(item("helpError")->isVisible());
     QVERIFY(item("helpPage")->property("articleCached").toBool());
 
@@ -548,6 +564,7 @@ void HelpTest::browsesHelpWithTouch()
     };
     QVERIFY(tapLink(QStringLiteral("Track guide")));
     QTRY_VERIFY(item("helpArticle")->property("text").toString().contains(QStringLiteral("Saved track instructions.")));
+    QTRY_COMPARE(helpFooter->height(), 0.0);
     QTRY_VERIFY(item("helpError")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-help-cached-topic.png"));
 
