@@ -24,6 +24,7 @@ Kirigami.ScrollablePage {
     property MapLocation mapLocation
     property point mapCenter
     property alias folder: browsing.folder
+    property var folderPositions: ({})
     property alias filtering: browsing.filtering
     property alias trackCriteria: browsing.criteria
     property alias smartFolder: browsing.smartFolder
@@ -101,9 +102,19 @@ Kirigami.ScrollablePage {
                     selectionWorkflow.finishSelection()
                 else if (page.filtering)
                     browsing.closeResults()
-                else if (page.folder.length > 0)
+                else if (page.folder.length > 0) {
                     browsing.upFolder()
-                else
+                    const parent = page.folder
+                    const saved = page.folderPositions[parent]
+                    if (saved !== undefined) {
+                        Qt.callLater(() => {
+                            if (page.folder === parent)
+                                files.contentY = Math.max(files.originY - files.topMargin,
+                                    Math.min(saved, Math.max(files.originY - files.topMargin,
+                                        files.originY + files.contentHeight - files.height + files.bottomMargin)))
+                        })
+                    }
+                } else
                     page.closeRequested()
             }
         },
@@ -577,6 +588,7 @@ readonly property var groups: trackList.groups
                         if (page.selecting) {
                             selectionWorkflow.modifySelection("folders", modelData, false)
                         } else {
+                            page.folderPositions[page.folder] = files.contentY
                             browsing.openFolder(modelData)
                         }
                     }
