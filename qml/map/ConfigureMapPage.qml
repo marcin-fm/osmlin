@@ -452,10 +452,12 @@ Kirigami.ScrollablePage {
             Component {
                 id: onlineRasterEntry
                 ContrastRadioDelegate {
+                    id: onlineSource
                     objectName: "onlineRasterSource"
                     text: page.mapView.onlineBaseTitle || qsTr("Online map sources…")
                     checked: page.mapView.mapSource === MapView.OnlineRaster
                     onClicked: {
+                        onlineSource.checked = Qt.binding(() => page.mapView.mapSource === MapView.OnlineRaster)
                         if (page.mapView.onlineBaseTitle.length > 0 && page.mapView.mapSource !== MapView.OnlineRaster)
                             page.mapView.mapSource = MapView.OnlineRaster
                         else
@@ -467,10 +469,12 @@ Kirigami.ScrollablePage {
             Component {
                 id: localRasterEntry
                 ContrastRadioDelegate {
+                    id: localSource
                     objectName: "localRasterSource"
                     text: page.mapView.localBaseTitle || qsTr("Local raster map…")
                     checked: page.mapView.mapSource === MapView.LocalRaster
                     onClicked: {
+                        localSource.checked = Qt.binding(() => page.mapView.mapSource === MapView.LocalRaster)
                         if (page.mapView.localBaseTitle.length > 0 && page.mapView.mapSource !== MapView.LocalRaster)
                             page.mapView.mapSource = MapView.LocalRaster
                         else
