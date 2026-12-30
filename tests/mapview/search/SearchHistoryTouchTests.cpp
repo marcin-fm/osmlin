@@ -293,10 +293,32 @@ void StartupSearchScenariosTest::reopensSearchHistoryWithTouch()
     if (QTest::currentTestFailed())
         return;
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
+    history.setEnabled(false);
+    QTRY_VERIFY(!sourceFilter->isEnabled());
+    history.setEnabled(true);
+    QTRY_VERIFY(sourceFilter->isEnabled());
+    QTRY_COMPARE(sourceFilter->property("currentIndex").toInt(), 2);
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
     chooseHistorySource(window, touch, sourceFilter, 1);
     if (QTest::currentTestFailed())
         return;
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
+    navigation.setEnabled(false);
+    QTRY_VERIFY(!sourceFilter->isEnabled());
+    navigation.setEnabled(true);
+    QTRY_VERIFY(sourceFilter->isEnabled());
+    QTRY_COMPARE(sourceFilter->property("currentIndex").toInt(), 1);
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
+    auto *closeSearch = window->findChild<QObject *>(QStringLiteral("closeSearchAction"));
+    QVERIFY(closeSearch && QMetaObject::invokeMethod(closeSearch, "trigger"));
+    waitForLayers(window);
+    openSearch();
+    selectHistory();
+    historyList = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
+    sourceFilter = sceneItem(window->contentItem(), QStringLiteral("searchHistorySourceFilter"));
+    QVERIFY(historyList && sourceFilter);
+    QTRY_COMPARE(sourceFilter->property("currentIndex").toInt(), 0);
+    QTRY_COMPARE(historyList->property("count").toInt(), 2);
     chooseHistorySource(window, touch, sourceFilter, 0);
     if (QTest::currentTestFailed())
         return;
