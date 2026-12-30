@@ -34,6 +34,40 @@ void PreferencesTest::displayLanguageFocusAndResize()
     QTRY_VERIFY(options->height() < options->property("contentHeight").toReal());
     QTRY_VERIFY(fullyVisible(arabic));
     QCOMPARE(dialog->property("selectedLocale").toString(), QStringLiteral("ar"));
+    const auto isFooter = [](QQuickItem *item) {
+        return item && (item->property("text").toString().contains(QStringLiteral("Cancel"))
+                        || item->property("text").toString().contains(QStringLiteral("Apply")));
+    };
+    for (int i = 0; i < 10 && !isFooter(window->activeFocusItem()); ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY(isFooter(window->activeFocusItem()));
+    const auto traverse = [&](Qt::Key key, Qt::KeyboardModifiers modifiers) {
+        QSet<QString> seen;
+        bool footerSeen = false;
+        for (int i = 0; i < 10; ++i) {
+            QTest::keyClick(window, key, modifiers);
+            QCoreApplication::processEvents();
+            auto *focused = window->activeFocusItem();
+            QVERIFY(focused);
+            const auto name = focused->objectName();
+            if (name.startsWith(QStringLiteral("displayLanguageRadio-"))) {
+                QTRY_VERIFY(fullyVisible(focused));
+                seen.insert(name);
+            } else if (isFooter(focused)) {
+                footerSeen = true;
+            }
+            QCOMPARE(dialog->property("selectedLocale").toString(), QStringLiteral("ar"));
+        }
+        QCOMPARE(seen.size(), 5);
+        QVERIFY(footerSeen);
+    };
+    traverse(Qt::Key_Tab, Qt::NoModifier);
+    QVERIFY(!QTest::currentTestFailed());
+    for (int i = 0; i < 10 && !isFooter(window->activeFocusItem()); ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY(isFooter(window->activeFocusItem()));
+    traverse(Qt::Key_Backtab, Qt::ShiftModifier);
+    QVERIFY(!QTest::currentTestFailed());
     auto *english = sceneItem(window->contentItem(), QStringLiteral("displayLanguageRadio-en"));
     QVERIFY(english);
     english->forceActiveFocus(Qt::TabFocusReason);
