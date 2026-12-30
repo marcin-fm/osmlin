@@ -21,6 +21,8 @@ Kirigami.ScrollablePage {
     signal detailsRequested(var plugin)
 
     onVisibleChanged: {
+        if (!visible)
+            closePluginMenus()
         if (visible && returningFromDetails) {
             returningFromDetails = false
             Qt.callLater(() => {
@@ -30,6 +32,16 @@ Kirigami.ScrollablePage {
                 }
             })
         }
+    }
+
+    function closePluginMenus() {
+        for (let index = 0; index < pluginRows.count; ++index)
+            pluginRows.itemAt(index)?.closeActions()
+    }
+
+    Connections {
+        target: page.flickable
+        function onContentYChanged() { page.closePluginMenus() }
     }
 
     title: qsTr("Plugins")
@@ -87,12 +99,14 @@ Kirigami.ScrollablePage {
         spacing: page.compactLayout ? 0 : Kirigami.Units.largeSpacing
 
         Repeater {
+            id: pluginRows
             model: page.plugins.catalog
 
             delegate: ColumnLayout {
                 id: row
                 required property var modelData
                 readonly property bool active: page.plugins.activeIds.includes(modelData.id)
+                function closeActions() { actions.close() }
                 Layout.fillWidth: true
                 spacing: 0
 
@@ -226,6 +240,8 @@ Kirigami.ScrollablePage {
 
                         QQC.Menu {
                             id: actions
+                            focus: true
+                            closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
                             x: mirrored ? 0 : overflow.width - width + 4
                             y: overflow.height / 2
                             width: Math.min(page.width, Math.max(196, contentItem.implicitWidth + leftPadding + rightPadding))
