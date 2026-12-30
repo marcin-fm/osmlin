@@ -329,27 +329,38 @@ Kirigami.ScrollablePage {
         objectName: "sortMarkersDialog"
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        height: Math.min(implicitHeight, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing)
         modal: true
         title: qsTr("Sort active markers")
         standardButtons: QQC.Dialog.Cancel
+        onOpened: standardButton(QQC.Dialog.Cancel).objectName = "cancelMarkerSort"
 
-        contentItem: ColumnLayout {
-            Repeater {
-                model: [
-                    { label: qsTr("Name"), order: MapMarkers.ByName },
-                    { label: qsTr("Nearest first"), order: MapMarkers.NearestFirst },
-                    { label: qsTr("Farthest first"), order: MapMarkers.FarthestFirst },
-                    { label: qsTr("Newest first"), order: MapMarkers.NewestFirst },
-                    { label: qsTr("Oldest first"), order: MapMarkers.OldestFirst }
-                ]
-                QQC.ItemDelegate {
-                    required property var modelData
-                    objectName: "markerSortOption" + modelData.order
-                    Layout.fillWidth: true
-                    text: modelData.label
-                    onClicked: {
-                        page.savedPlaces.sortMarkers(modelData.order)
-                        sortDialog.close()
+        contentItem: QQC.ScrollView {
+            id: sortScroll
+            objectName: "markerSortScroll"
+            clip: true
+            contentWidth: availableWidth
+            implicitHeight: sortOptions.implicitHeight
+            ColumnLayout {
+                id: sortOptions
+                width: sortScroll.availableWidth
+                Repeater {
+                    model: [
+                        { label: qsTr("Name"), order: MapMarkers.ByName },
+                        { label: qsTr("Nearest first"), order: MapMarkers.NearestFirst },
+                        { label: qsTr("Farthest first"), order: MapMarkers.FarthestFirst },
+                        { label: qsTr("Newest first"), order: MapMarkers.NewestFirst },
+                        { label: qsTr("Oldest first"), order: MapMarkers.OldestFirst }
+                    ]
+                    QQC.ItemDelegate {
+                        required property var modelData
+                        objectName: "markerSortOption" + modelData.order
+                        Layout.fillWidth: true
+                        text: modelData.label
+                        onClicked: {
+                            page.savedPlaces.sortMarkers(modelData.order)
+                            sortDialog.close()
+                        }
                     }
                 }
             }
