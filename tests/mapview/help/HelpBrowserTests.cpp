@@ -37,6 +37,13 @@ public:
             auto *socket = server.nextPendingConnection();
             QObject::connect(socket, &QTcpSocket::readyRead, socket, [this, socket] {
                 const auto request = socket->readAll();
+                if (holdNext) {
+                    holdNext = false;
+                    held = socket;
+                    QObject::connect(socket, &QTcpSocket::disconnected, &server,
+                                     [this] { heldDisconnected = true; });
+                    return;
+                }
                 const bool serveIndex = indexAvailable && request.startsWith("GET ");
                 const QByteArray body = serveIndex
                     ? R"({"articles":[{"level":2,"label":"Maps","url":"/docs/user/maps/"},{"level":3,"label":"Map display","url":"/docs/user/map/"},{"level":2,"label":"Track guide","url":"/docs/user/tracks/"}]})"
@@ -51,6 +58,17 @@ public:
 
     bool listen() { return server.listen(QHostAddress::LocalHost); }
     void failRefresh() { indexAvailable = false; }
+    void restoreIndex() { indexAvailable = true; }
+    void holdNextReply() { holdNext = true; }
+    bool hasHeldReply() const { return held && held->isOpen(); }
+    bool heldWasDisconnected() const { return heldDisconnected; }
+    void releaseHeldFailure()
+    {
+        if (held) {
+            held->write("HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            held->disconnectFromHost();
+        }
+    }
     QUrl url() const
     {
         return QUrl(QStringLiteral("http://127.0.0.1:%1/index").arg(server.serverPort()));
@@ -65,6 +83,9 @@ public:
 
 private:
     bool indexAvailable = true;
+    bool holdNext = false;
+    bool heldDisconnected = false;
+    QPointer<QTcpSocket> held;
     QTcpServer server;
 };
 
@@ -125,6 +146,75 @@ void checkTranslatedHelp(const QTemporaryDir &directory, const HelpIndexServer &
         }
     }
 }
+}
+
+void HelpTest::preservesOfflineIndexError()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    HelpIndexServer server;
+    QVERIFY(server.listen());
+    server.failRefresh();
+    HelpContent help(directory.path(), nullptr, server.url());
+    server.proxyRequests(help);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 320},
+                                          {QStringLiteral("height"), 530},
+                                          {QStringLiteral("helpContent"), QVariant::fromValue(&help)}});
+    QVERIFY(window);
+    auto *action = window->findChild<QObject *>(QStringLiteral("helpAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("helpPage"));
+    auto *page = item("helpPage");
+    QTRY_VERIFY(!page->property("loading").toBool());
+    QTRY_VERIFY(item("helpError")->isVisible() && item("helpRetry")->isVisible());
+    const QString indexError = item("helpError")->property("text").toString();
+    QVERIFY(!indexError.isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(page, "readArticle",
+                                     Q_ARG(QVariant, QStringLiteral("https://osmand.net/docs/user/map/")),
+                                     Q_ARG(QVariant, QStringLiteral("Map")), Q_ARG(QVariant, false)));
+    QTRY_VERIFY(!page->property("loading").toBool());
+    QTRY_VERIFY(item("helpError")->isVisible());
+    auto *back = page->findChild<QObject *>(QStringLiteral("helpBack"));
+    QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
+    QTRY_VERIFY(item("helpError")->isVisible() && item("helpRetry")->isVisible());
+    QCOMPARE(item("helpError")->property("text").toString(), indexError);
+    auto *query = item("helpSearch");
+    QVERIFY(query && query->setProperty("text", QStringLiteral("map")));
+    QVERIFY(item("helpError")->isVisible() && item("helpRetry")->isVisible());
+    auto *reload = page->findChild<QObject *>(QStringLiteral("helpRefresh"));
+    QVERIFY(reload && QMetaObject::invokeMethod(reload, "trigger"));
+    QTRY_VERIFY(!page->property("loading").toBool());
+    QVERIFY(item("helpError")->isVisible() && item("helpRetry")->isVisible());
+    QCOMPARE(query->property("text").toString(), QStringLiteral("map"));
+    server.restoreIndex();
+    // Keep an old request pending until after the replacement succeeds.
+    server.holdNextReply();
+    QVERIFY(QMetaObject::invokeMethod(page, "load"));
+    QTRY_VERIFY(server.hasHeldReply());
+    QVERIFY(QMetaObject::invokeMethod(page, "load"));
+    QTRY_VERIFY(!page->property("loading").toBool());
+    QTRY_VERIFY(server.heldWasDisconnected());
+    server.releaseHeldFailure();
+    QTest::qWait(300);
+    QVERIFY(!item("helpError")->isVisible());
+    QCOMPARE(query->property("text").toString(), QStringLiteral("map"));
+    QTRY_VERIFY(item("helpTopic0") && item("helpTopic0")->isVisible());
+    // Cached topics remain searchable after a later refresh fails.
+    server.failRefresh();
+    QVERIFY(QMetaObject::invokeMethod(reload, "trigger"));
+    QTRY_VERIFY(!page->property("loading").toBool());
+    QTRY_VERIFY(item("helpError")->isVisible());
+    QCOMPARE(query->property("text").toString(), QStringLiteral("map"));
+    QTRY_VERIFY(item("helpTopic0") && item("helpTopic0")->isVisible());
+    server.restoreIndex();
+    QVERIFY(QMetaObject::invokeMethod(reload, "trigger"));
+    QTRY_VERIFY(!page->property("loading").toBool());
+    QTRY_VERIFY(!item("helpError")->isVisible());
+    QCOMPARE(query->property("text").toString(), QStringLiteral("map"));
 }
 
 void HelpTest::browsesHelpWithTouch()
