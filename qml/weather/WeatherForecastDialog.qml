@@ -76,7 +76,6 @@ Kirigami.Dialog {
             contentHeight: choices.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            pressDelay: 120
             QQC.ScrollBar.vertical: QQC.ScrollBar {}
 
             ColumnLayout {
@@ -93,6 +92,7 @@ Kirigami.Dialog {
                         id: sourceRow
                         required property var modelData
                         objectName: "selectWeatherSource-" + modelData.name
+                        activeFocusOnTab: true
                         Layout.fillWidth: true
                         Layout.minimumHeight: 64
                         leftPadding: 16
@@ -104,6 +104,38 @@ Kirigami.Dialog {
                         checked: !!dialog.forecast && dialog.forecast.ecmwfSelected === modelData.ecmwf
                         enabled: !!dialog.forecast && !dialog.forecast.busy
                         Accessible.description: modelData.description
+                        property bool verticalTouchSwipe: false
+                        PointHandler {
+                            acceptedDevices: PointerDevice.TouchScreen
+                            property point origin
+                            onActiveChanged: {
+                                if (active) {
+                                    origin = point.scenePosition
+                                    sourceRow.verticalTouchSwipe = false
+                                } else {
+                                    Qt.callLater(() => sourceRow.verticalTouchSwipe = false)
+                                }
+                            }
+                            onPointChanged: {
+                                if (active && Math.abs(point.scenePosition.y - origin.y) > Kirigami.Units.gridUnit
+                                        && Math.abs(point.scenePosition.y - origin.y) > Math.abs(point.scenePosition.x - origin.x))
+                                    sourceRow.verticalTouchSwipe = true
+                            }
+                        }
+                        onActiveFocusChanged: {
+                            if (activeFocus) {
+                                const top = sourceRow.mapToItem(choices, 0, 0).y
+                                sourceScroll.contentY = Math.max(0, Math.min(
+                                    sourceScroll.contentHeight - sourceScroll.height,
+                                    Math.max(top + sourceRow.height - sourceScroll.height,
+                                             Math.min(sourceScroll.contentY, top))))
+                            }
+                        }
+                        background: Rectangle {
+                            color: sourceRow.visualFocus ? Qt.alpha(sourceRow.palette.highlight, 0.18) : "transparent"
+                            border.color: sourceRow.visualFocus ? sourceRow.palette.highlight : "transparent"
+                            border.width: sourceRow.visualFocus ? 1 : 0
+                        }
                         indicator: Rectangle {
                             x: sourceRow.mirrored ? sourceRow.width - width - sourceRow.rightPadding
                                                   : sourceRow.leftPadding
@@ -142,6 +174,11 @@ Kirigami.Dialog {
                             }
                         }
                         onClicked: {
+                            if (verticalTouchSwipe) {
+                                checked = Qt.binding(() => !!dialog.forecast
+                                                     && dialog.forecast.ecmwfSelected === modelData.ecmwf)
+                                return
+                            }
                             dialog.forecast.ecmwfSelected = modelData.ecmwf
                             sourceSheet.close()
                         }
