@@ -102,6 +102,7 @@ Kirigami.Page {
         pageHeight: page.height
         placePanelY: placePanel.y
         routePanelY: routePanel.y
+        measurementPanelY: measurementPanel.y
         zoomPanelHeight: mapZoomPanel.height
         edgeSpacing: Kirigami.Units.largeSpacing
     }
@@ -142,73 +143,80 @@ Kirigami.Page {
         onPictureAboutToOpen: placePanel.dismiss()
     }
 
-    InteractiveMapView {
-        id: map
+    // Preserve the map's stacking position when the mode preview reparents it.
+    Item {
+        id: mapContainer
+        objectName: "mapContainer"
         anchors.fill: parent
-        focus: true
-        enabled: !page.blocksMapInput
-        // A passive map drag can steal swipes from panels over the map.
-        // Leave the exposed part of the map interactive while panels are open.
-        containmentMask: QtObject {
-            function contains(position: point): bool {
-                return position.x >= 0 && position.x < map.width
-                    && position.y >= 0 && position.y < map.height
-                    && (!placePanel.visible || !placePanel.contains(placePanel.mapFromItem(map, position)))
-                    && (!routePanel.visible || !routePanel.contains(routePanel.mapFromItem(map, position)))
-                    && (!measurementPanel.visible || !measurementPanel.contains(measurementPanel.mapFromItem(map, position)))
+        InteractiveMapView {
+            id: map
+            anchors.fill: parent
+            focus: true
+            enabled: !page.blocksMapInput
+            // A passive map drag can steal swipes from panels over the map.
+            // Leave the exposed part of the map interactive while panels are open.
+            containmentMask: QtObject {
+                function contains(position: point): bool {
+                    return position.x >= 0 && position.x < map.width
+                        && position.y >= 0 && position.y < map.height
+                        && (!placePanel.visible || !placePanel.contains(placePanel.mapFromItem(map, position)))
+                        && (!routePanel.visible || !routePanel.contains(routePanel.mapFromItem(map, position)))
+                        && (!measurementPanel.visible || !measurementPanel.contains(measurementPanel.mapFromItem(map, position)))
+                }
+            }
+            placeActionsPanel: placePanel
+            keyboardProfiles: page.profiles
+            navigationInfo: page.navigationInfo
+            measuring: measurementPanel.active
+            drawerOpened: page.drawerOpened
+            editPointsOpen: measurementPanel.editPointsOpen
+            onKeyboardActionRequested: action => page.keyboardActionRequested(action)
+            favorites: page.favorites
+            showParking: page.parkingActive
+            showFavorites: page.profiles?.showFavorites ?? true
+            rasterLayersEnabled: !page.plugins || page.plugins.activeIds.includes("osmand.rastermaps")
+            topographyEnabled: !page.plugins || page.plugins.activeIds.includes("osmand.srtm.paid")
+            wikipediaEnabled: !page.plugins || page.plugins.activeIds.includes("osmand.wikipedia")
+            markers: page.markers
+            osmNotes: page.osmNotes
+            mediaNotes: page.mediaNotes
+            aisReceiver: page.devices?.aisActive ? page.devices.aisReceiver : null
+            panoramax: page.panoramaxActive ? page.panoramax : null
+            mapillary: page.mapillaryActive ? page.mapillary : null
+            tracks: page.tracks
+            location: page.location
+            weather: page.weather
+            recorder: page.recordingAvailable ? page.recorder : null
+            routePlanner.applicationProfiles: page.profiles
+            relativeBearingEnabled: mapWidgetHud.relativeBearingEnabled
+            maximumSpeedWidgetEnabled: mapWidgetHud.maximumSpeedWidgetEnabled
+            measureFrameRate: mapWidgetHud.measureFrameRate
+            measureCameraDistances: mapWidgetHud.measureCameraDistances
+            onMediaNoteSelected: id => page.mediaNoteSelected(id)
+            onOsmNoteSelected: id => page.osmNoteSelected(id)
+            onTransitStopSelected: (location, name, id) => {
+                placePanel.dismiss()
+                page.transitStopSelected(location, name, id)
+            }
+            onMapsLoadingChanged: page.mapLoadingChanged()
+            onMeasurementPointPicked: coordinates => measurementPanel.pickPoint(coordinates)
+
+            Connections {
+                target: map.routePlanner
+                function onRoadAvoidanceFailed(message) { page.notificationRequested(message) }
+            }
+
+            Component.onCompleted: {
+                page.profileRequested()
+                if (page.startupMaps.length)
+                    openMaps(page.startupMaps)
             }
         }
-        placeActionsPanel: placePanel
-        keyboardProfiles: page.profiles
-        navigationInfo: page.navigationInfo
-        measuring: measurementPanel.active
-        drawerOpened: page.drawerOpened
-        editPointsOpen: measurementPanel.editPointsOpen
-        onKeyboardActionRequested: action => page.keyboardActionRequested(action)
-        favorites: page.favorites
-        showParking: page.parkingActive
-        showFavorites: page.profiles?.showFavorites ?? true
-        rasterLayersEnabled: !page.plugins || page.plugins.activeIds.includes("osmand.rastermaps")
-        topographyEnabled: !page.plugins || page.plugins.activeIds.includes("osmand.srtm.paid")
-        wikipediaEnabled: !page.plugins || page.plugins.activeIds.includes("osmand.wikipedia")
-        markers: page.markers
-        osmNotes: page.osmNotes
-        mediaNotes: page.mediaNotes
-        aisReceiver: page.devices?.aisActive ? page.devices.aisReceiver : null
-        panoramax: page.panoramaxActive ? page.panoramax : null
-        mapillary: page.mapillaryActive ? page.mapillary : null
-        tracks: page.tracks
-        location: page.location
-        weather: page.weather
-        recorder: page.recordingAvailable ? page.recorder : null
-        routePlanner.applicationProfiles: page.profiles
-        relativeBearingEnabled: mapWidgetHud.relativeBearingEnabled
-        maximumSpeedWidgetEnabled: mapWidgetHud.maximumSpeedWidgetEnabled
-        measureFrameRate: mapWidgetHud.measureFrameRate
-        measureCameraDistances: mapWidgetHud.measureCameraDistances
-        onMediaNoteSelected: id => page.mediaNoteSelected(id)
-        onOsmNoteSelected: id => page.osmNoteSelected(id)
-        onTransitStopSelected: (location, name, id) => {
-            placePanel.dismiss()
-            page.transitStopSelected(location, name, id)
-        }
-        onMapsLoadingChanged: page.mapLoadingChanged()
-        onMeasurementPointPicked: coordinates => measurementPanel.pickPoint(coordinates)
 
-        Connections {
-            target: map.routePlanner
-            function onRoadAvoidanceFailed(message) { page.notificationRequested(message) }
-        }
-
-        Component.onCompleted: {
-            page.profileRequested()
-            if (page.startupMaps.length)
-                openMaps(page.startupMaps)
-        }
     }
 
     TapDistanceRuler {
-        anchors.fill: map
+        anchors.fill: mapContainer
         visible: map.rulerDistance > 0 && !measurementPanel.active && !map.pickingRoutePoint
         start: map.rulerStart
         end: map.rulerEnd

@@ -11,6 +11,7 @@
 #include "map/MapStyles.h"
 #include "map/appearance/MapAppearance.h"
 #include "settings/ApplicationProfiles.h"
+#include "settings/UnitFormatter.h"
 #include "search/ProjectedCoordinates.h"
 #include "map/MapSession.h"
 #include "plugins/BundledPlugins.h"
@@ -360,6 +361,8 @@ void configureContourAndDetails(QQuickWindow *window, MapView *map, QPointingDev
 }
 }
 
+#include "MapModeCycleTest.h"
+
 void MapViewTest::switchesMapModeWithTouch()
 {
     const QTemporaryDir directory;
@@ -407,6 +410,9 @@ void MapViewTest::switchesMapModeWithTouch()
         QCOMPARE(map->zoom(), 16);
         QVERIFY(QLineF(map->center(), location).length() < 0.00001);
         saveScreenshot(window, QStringLiteral("phone-night.png"));
+        verifyMapModeCycles(window, map, profiles, touch);
+        if (QTest::currentTestFailed())
+            return;
     }
     MapView restored;
     MapSession session(restored, settings);

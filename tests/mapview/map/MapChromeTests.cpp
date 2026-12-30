@@ -34,7 +34,8 @@ void MapChromeTest::layout_data()
     const std::array scenarios{
         Scenario{"compact-clear-map", true, 1, false, false, false, false, 500, 400, 720, 120, true, true, true, 720, 592},
         Scenario{"layered-page", true, 2, false, false, false, false, 500, 400, 720, 120, false, false, false, 720, 592},
-        Scenario{"measuring", true, 1, true, false, false, false, 500, 400, 720, 120, false, true, true, 720, 592},
+        Scenario{"measuring", true, 1, true, false, false, false, 500, 400, 720, 120, false, true, true, 450, 322},
+        Scenario{"wide-measuring", false, 1, true, false, false, false, 500, 400, 720, 120, false, false, true, 720, 592},
         Scenario{"place-panel", true, 1, false, true, false, false, 520, 400, 720, 120, false, true, true, 520, 392},
         Scenario{"expanded-place-details", true, 1, false, true, true, false, 520, 400, 720, 120, false, false, false, 520, 392},
         Scenario{"route-panel", true, 1, false, false, false, true, 520, 360, 720, 120, false, true, true, 360, 232},
@@ -68,6 +69,7 @@ void MapChromeTest::layout()
         {QStringLiteral("panelMaxWidth"), 400.0},
         {QStringLiteral("placePanelY"), scenario.placePanelY},
         {QStringLiteral("routePanelY"), scenario.routePanelY},
+        {QStringLiteral("measurementPanelY"), 450.0},
         {QStringLiteral("pageHeight"), scenario.pageHeight},
         {QStringLiteral("zoomPanelHeight"), scenario.zoomPanelHeight},
         {QStringLiteral("edgeSpacing"), 8.0}
