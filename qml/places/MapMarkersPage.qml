@@ -594,33 +594,40 @@ Kirigami.ScrollablePage {
             }
         }
 
-        ColumnLayout {
-            objectName: "markersEmptyState"
-            anchors.centerIn: parent
-            width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 20)
+        header: Item {
+            width: list.width
+            height: list.count === 0 ? Math.max(list.height, emptyState.implicitHeight + 2 * Kirigami.Units.largeSpacing) : 0
             visible: list.count === 0
-            spacing: Kirigami.Units.largeSpacing
-            Image {
-                objectName: "markersEmptyImage"
-                Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: 172
-                Layout.preferredHeight: 172
-                source: Kirigami.Theme.backgroundColor.hslLightness < 0.5
-                        ? "markers-empty-night.svg" : "markers-empty-day.svg"
-                fillMode: Image.PreserveAspectFit
-            }
-            QQC.Label {
-                Layout.fillWidth: true
-                text: qsTr("Create map markers!")
-                font.bold: true
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-            }
-            QQC.Label {
-                Layout.fillWidth: true
-                text: qsTr("Tap or press and hold a location on the map, then tap the marker flag button.")
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
+
+            ColumnLayout {
+                id: emptyState
+                objectName: "markersEmptyState"
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 20)
+                spacing: Kirigami.Units.largeSpacing
+                Image {
+                    objectName: "markersEmptyImage"
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: 172
+                    Layout.preferredHeight: 172
+                    source: Kirigami.Theme.backgroundColor.hslLightness < 0.5
+                            ? "markers-empty-night.svg" : "markers-empty-day.svg"
+                    fillMode: Image.PreserveAspectFit
+                }
+                QQC.Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Create map markers!")
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                }
+                QQC.Label {
+                    objectName: "markersEmptyInstructions"
+                    Layout.fillWidth: true
+                    text: qsTr("Tap or press and hold a location on the map, then tap the marker flag button.")
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                }
             }
         }
     }
