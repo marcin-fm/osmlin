@@ -13,6 +13,77 @@
 
 using namespace MapViewTestSupport;
 
+void PreferencesTest::displayLanguageFocusAndResize()
+{
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 320}, {QStringLiteral("height"), 530}});
+    QVERIFY(window);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("displayLanguageDialog"));
+    QVERIFY(dialog);
+    QVERIFY(dialog->setProperty("preferredLocale", QStringLiteral("ar")));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    window->resize(580, 258);
+    auto *options = sceneItem(window->contentItem(), QStringLiteral("displayLanguageOptions"));
+    auto *arabic = sceneItem(window->contentItem(), QStringLiteral("displayLanguageRadio-ar"));
+    QVERIFY(options && arabic);
+    const auto fullyVisible = [options](QQuickItem *row) {
+        const auto bounds = row->mapRectToItem(options, row->boundingRect());
+        return bounds.top() >= -0.5 && bounds.bottom() <= options->height() + 0.5;
+    };
+    QTRY_VERIFY(options->height() < options->property("contentHeight").toReal());
+    QTRY_VERIFY(fullyVisible(arabic));
+    QCOMPARE(dialog->property("selectedLocale").toString(), QStringLiteral("ar"));
+    const auto isFooter = [](QQuickItem *item) {
+        return item && (item->property("text").toString().contains(QStringLiteral("Cancel"))
+                        || item->property("text").toString().contains(QStringLiteral("Apply")));
+    };
+    for (int i = 0; i < 10 && !isFooter(window->activeFocusItem()); ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY(isFooter(window->activeFocusItem()));
+    const auto traverse = [&](Qt::Key key, Qt::KeyboardModifiers modifiers) {
+        QSet<QString> seen;
+        bool footerSeen = false;
+        for (int i = 0; i < 10; ++i) {
+            QTest::keyClick(window, key, modifiers);
+            QCoreApplication::processEvents();
+            auto *focused = window->activeFocusItem();
+            QVERIFY(focused);
+            const auto name = focused->objectName();
+            if (name.startsWith(QStringLiteral("displayLanguageRadio-"))) {
+                QTRY_VERIFY(fullyVisible(focused));
+                seen.insert(name);
+            } else if (isFooter(focused)) {
+                footerSeen = true;
+            }
+            QCOMPARE(dialog->property("selectedLocale").toString(), QStringLiteral("ar"));
+        }
+        QCOMPARE(seen.size(), 5);
+        QVERIFY(footerSeen);
+    };
+    traverse(Qt::Key_Tab, Qt::NoModifier);
+    QVERIFY(!QTest::currentTestFailed());
+    for (int i = 0; i < 10 && !isFooter(window->activeFocusItem()); ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY(isFooter(window->activeFocusItem()));
+    traverse(Qt::Key_Backtab, Qt::ShiftModifier);
+    QVERIFY(!QTest::currentTestFailed());
+    auto *english = sceneItem(window->contentItem(), QStringLiteral("displayLanguageRadio-en"));
+    QVERIFY(english);
+    english->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(english->hasActiveFocus());
+    QTRY_VERIFY(fullyVisible(english));
+    QCOMPARE(dialog->property("selectedLocale").toString(), QStringLiteral("ar"));
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(dialog->property("selectedLocale").toString(), QStringLiteral("en"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_COMPARE(dialog->property("selectedLocale").toString(), QStringLiteral("ar"));
+    QTRY_VERIFY(fullyVisible(arabic));
+}
+
 void PreferencesTest::displayLanguageSwipeLeavesMapStill()
 {
     QQmlApplicationEngine engine;
