@@ -10,8 +10,8 @@
 #include "search/MapSearch.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
-#include "PositionedOptionTouch.h"
-#include "places/RoutePlacesTestSupport.h"
+#include "mapview/routing/PositionedOptionTouch.h"
+#include "RoutePlacesTestSupport.h"
 
 #include <QAccessible>
 #include <QGeoCoordinate>
