@@ -241,88 +241,38 @@ Kirigami.ScrollablePage {
         }
     }
 
-    QQC.Dialog {
+    TrackSelectionMenu {
         id: selectionMenu
-        objectName: "selectedTracksMenu"
-        title: qsTr("Selected tracks")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
-        modal: true
-        standardButtons: QQC.Dialog.Cancel
-        contentItem: ColumnLayout {
-            QQC.ItemDelegate {
-                objectName: "exportSelectedTracks"
-                Layout.fillWidth: true
-                text: qsTr("Export…")
-                enabled: page.placeBackup !== null
-                onClicked: {
-                    selectionMenu.close()
-                    selectionWorkflow.exportFiles(selectionWorkflow.selectedFiles(), true, exportSelection)
-                }
-            }
-            QQC.ItemDelegate {
-                objectName: "uploadSelectedTracksToOsm"
-                Layout.fillWidth: true
-                text: qsTr("Upload to OpenStreetMap…")
-                visible: page.osmGpxUpload?.account.available ?? false
-                onClicked: {
-                    selectionMenu.close()
-                    const selected = selectionWorkflow.selectedFiles()
-                    if (selected.length > 0)
-                        uploadSelection.choose(selected)
-                    else
-                        selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
-                }
-            }
-            QQC.ItemDelegate {
-                objectName: "moveSelectedTracks"
-                Layout.fillWidth: true
-                text: qsTr("Move…")
-                visible: (page.selection?.groups.length ?? 0) === 0
-                onClicked: {
-                    selectionMenu.close()
-                    folderPicker.pick("", true)
-                }
-            }
-            QQC.ItemDelegate {
-                objectName: "setSelectedTrackAppearance"
-                Layout.fillWidth: true
-                text: qsTr("Change appearance…")
-                onClicked: {
-                    selectionMenu.close()
-                    const selected = selectionWorkflow.selectedFiles()
-                    if (selected.length > 0) {
-                        batchAppearance.start(selected)
-                    } else {
-                        selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
-                    }
-                }
-            }
-            QQC.ItemDelegate {
-                objectName: "setSelectedTrackActivity"
-                Layout.fillWidth: true
-                text: qsTr("Set activity…")
-                onClicked: {
-                    selectionMenu.close()
-                    const selected = selectionWorkflow.selectedFiles()
-                    if (selected.length > 0) {
-                        selectionActivity.pendingFiles = selected
-                        selectionActivity.open()
-                    } else {
-                        selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
-                    }
-                }
-            }
-            QQC.ItemDelegate {
-                objectName: "deleteSelectedTracks"
-                Layout.fillWidth: true
-                text: qsTr("Delete…")
-                onClicked: {
-                    selectionMenu.close()
-                    deleteSelectionDialog.open()
-                }
+        pageWidth: page.width
+        canExport: page.placeBackup !== null
+        canUpload: page.osmGpxUpload?.account.available ?? false
+        canMove: (page.selection?.groups.length ?? 0) === 0
+        onExportRequested: selectionWorkflow.exportFiles(selectionWorkflow.selectedFiles(), true, exportSelection)
+        onUploadRequested: {
+            const selected = selectionWorkflow.selectedFiles()
+            if (selected.length > 0)
+                uploadSelection.choose(selected)
+            else
+                selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
+        }
+        onMoveRequested: folderPicker.pick("", true)
+        onAppearanceRequested: {
+            const selected = selectionWorkflow.selectedFiles()
+            if (selected.length > 0)
+                batchAppearance.start(selected)
+            else
+                selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
+        }
+        onActivityRequested: {
+            const selected = selectionWorkflow.selectedFiles()
+            if (selected.length > 0) {
+                selectionActivity.pendingFiles = selected
+                selectionActivity.open()
+            } else {
+                selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
             }
         }
+        onDeleteRequested: deleteSelectionDialog.open()
     }
 
     BatchTrackAppearanceDialog {
