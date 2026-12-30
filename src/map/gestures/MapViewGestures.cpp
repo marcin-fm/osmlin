@@ -45,6 +45,28 @@ private:
             for (const auto &point : touch->points())
                 if (point.state() != QEventPoint::State::Released)
                     active.append(point);
+            if (active.size() == 2) {
+                const auto a = active[0];
+                const auto b = active[1];
+                const auto generation = m_touchGeneration;
+                const auto first = m_map->mapFromScene(a.position());
+                const auto second = m_map->mapFromScene(b.position());
+                if (m_pairGeneration != generation) {
+                    m_pairGeneration = generation;
+                    m_firstId = a.id();
+                    m_secondId = b.id();
+                    m_firstStart = first;
+                    m_secondStart = second;
+                }
+                if (a.id() != m_firstId || b.id() != m_secondId)
+                    return false;
+                const auto firstStart = m_firstStart;
+                const auto secondStart = m_secondStart;
+                QMetaObject::invokeMethod(this, [this, generation, a, b, firstStart, secondStart, first, second] {
+                    if (generation == m_touchGeneration)
+                        emit m_map->windowTwoTouchSample(a.id(), b.id(), firstStart, secondStart, first, second);
+                }, Qt::QueuedConnection);
+            }
             if (active.size() == 1) {
                 const auto point = active.first();
                 const auto position = m_map->mapFromScene(point.position());
@@ -60,6 +82,11 @@ private:
     MapView *m_map;
     QPointer<QQuickWindow> m_window;
     quint64 m_touchGeneration = 0;
+    quint64 m_pairGeneration = 0;
+    int m_firstId = -1;
+    int m_secondId = -1;
+    QPointF m_firstStart;
+    QPointF m_secondStart;
 };
 }
 

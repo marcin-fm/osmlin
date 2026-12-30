@@ -19,6 +19,11 @@ QtObject {
     property int pinchFirstId: -1
     property int pinchSecondId: -1
     property bool pinchContactsOwned: false
+    property bool fallbackActivated: false
+    property int fallbackA: -1
+    property int fallbackB: -1
+    property point fallbackFirst
+    property point fallbackSecond
     property point rulerFirst
     property point rulerSecond
 
@@ -123,10 +128,59 @@ QtObject {
             handoffAnchored = false
             mapGestureBegun = false
         }
+        fallbackActivated = false
+        fallbackA = -1
+        fallbackB = -1
         pinchContactsOwned = false
         pinchFirstId = -1
         pinchSecondId = -1
         twoFingerTapCanceled = true
+    }
+
+    function rawPairSample(a, b, firstStart, secondStart, first, second) {
+        if (!pinchHandler.active || placeGestureBlocked || !mapView.enabled || !mapView.visible
+                || mapView.drawerOpened || mapView.editPointsOpen || a === b
+                || (firstTouchHandler.active && secondTouchHandler.active))
+            return
+        if (!mapView.contains(firstStart) || !mapView.contains(secondStart))
+            return
+        if (Math.abs((first.x + second.x) / 2 - pinchHandler.centroid.position.x) > 0.01
+                || Math.abs((first.y + second.y) / 2 - pinchHandler.centroid.position.y) > 0.01)
+            return
+        if (fallbackA !== a || fallbackB !== b) {
+            fallbackA = a
+            fallbackB = b
+            fallbackActivated = false
+        }
+        pinchContactsOwned = true
+        pinchFirstId = a
+        pinchSecondId = b
+        if (!fallbackActivated) {
+            // Approximation: fresh pair movement relative to platform drag distance.
+            // Unlike Qt's private recognizer this does not use point velocity.
+            const threshold = Qt.styleHints.startDragDistance
+            const firstDx = first.x - firstStart.x
+            const firstDy = first.y - firstStart.y
+            const secondDx = second.x - secondStart.x
+            const secondDy = second.y - secondStart.y
+            if (Math.max(Math.abs(firstDx), Math.abs(firstDy), Math.abs(secondDx), Math.abs(secondDy)) <= threshold)
+                return
+            fallbackFirst = first
+            fallbackSecond = second
+            fallbackActivated = true
+            mapView.endGesture()
+            mapView.beginGesture(Qt.point((first.x + second.x) / 2, (first.y + second.y) / 2), false)
+        }
+        const initialX = fallbackSecond.x - fallbackFirst.x
+        const initialY = fallbackSecond.y - fallbackFirst.y
+        const currentX = second.x - first.x
+        const currentY = second.y - first.y
+        const length = Math.hypot(initialX, initialY)
+        if (length <= 0)
+            return
+        const scale = Math.hypot(currentX, currentY) / length
+        const rotation = (Math.atan2(currentY, currentX) - Math.atan2(initialY, initialX)) * 180 / Math.PI
+        mapView.moveTwoFingerGesture(fallbackFirst, fallbackSecond, first, second, scale, rotation)
     }
 
     function updateTouchGesture() {
@@ -161,6 +215,9 @@ QtObject {
                 mapGestureBegun = true
             }
         } else if (mapGestureBegun) {
+            fallbackActivated = false
+            fallbackA = -1
+            fallbackB = -1
             mapView.endGesture()
             mapGestureBegun = false
             if (pinchContactsOwned && !placeGestureBlocked && (firstTouchHandler.active || secondTouchHandler.active)) {
