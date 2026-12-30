@@ -8,6 +8,8 @@
 #include "mapview/CheckedTouch.h"
 #include "mapview/FramePresentation.h"
 #include "mapview/TestSupport.h"
+#include "mapview/location/TestPositionSource.h"
+#include "location/MapLocation.h"
 #include "routing/RoutePlanner.h"
 #include "routing/RouteProvider.h"
 #include "search/MapSearch.h"
@@ -105,6 +107,94 @@ void chooseHistorySource(QQuickWindow *window, QPointingDevice *touch, QPointer<
 }
 }
 
+void StartupSearchScenariosTest::historySortLocationAvailability()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SearchHistory history(directory.filePath(QStringLiteral("history.json")));
+    SearchHistory navigation(directory.filePath(QStringLiteral("navigation.json")), nullptr, nullptr,
+                             SearchHistory::Source::Navigation);
+    QVERIFY(history.record(QStringLiteral("NearFix"), {}, {13, 51}));
+    QVERIFY(history.record(QStringLiteral("NearMap"), {}, {24.159547, 56.92607}));
+    QVERIFY(history.record(QStringLiteral("Recent"), {}, {-40, 0}));
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    SearchMapWindow fixture;
+    fixture.initialize({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                        {QStringLiteral("searchHistory"), QVariant::fromValue(&history)},
+                        {QStringLiteral("navigationHistory"), QVariant::fromValue(&navigation)},
+                        {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    fixture.map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
+    QTRY_COMPARE(fixture.map->openedMaps(), QList<QUrl>{testMap()});
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchHistoryTab")));
+    auto *touch = QTest::createTouchDevice();
+    QVERIFY(CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), QStringLiteral("searchHistoryTab"))));
+    waitForLayers(window);
+    auto *sort = sceneItem(window->contentItem(), QStringLiteral("searchHistorySort"));
+    auto *list = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
+    auto *fallback = sceneItem(window->contentItem(), QStringLiteral("searchHistoryLocationSortFallback"));
+    QVERIFY(sort && list && fallback);
+    QTRY_COMPARE(list->property("count").toInt(), 3);
+    const auto titleAt = [list](int index) {
+        QQuickItem *row = nullptr;
+        if (!QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, index))
+            || !row || !row->isVisible())
+            return QString();
+        return row->property("placeTitle").toString();
+    };
+    const auto choose = [window, touch, sort](int index) {
+        const auto position = sceneCenter(sort);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+        auto *popup = sort->property("popup").value<QObject *>();
+        QTRY_VERIFY(popup && popup->property("opened").toBool());
+        auto *choices = popup->property("contentItem").value<QQuickItem *>();
+        auto *choice = sceneItem(choices, QStringLiteral("searchHistorySortChoice-%1").arg(index));
+        QTRY_VERIFY(choice && choice->isVisible());
+        QVERIFY(CheckedTouch::tapControl(window, touch, choice));
+        QTRY_COMPARE(sort->property("currentIndex").toInt(), index);
+    };
+    QTRY_COMPARE(titleAt(0), QStringLiteral("Recent"));
+    choose(1);
+    QTRY_VERIFY(fallback->isVisible());
+    QTRY_COMPARE(titleAt(0), QStringLiteral("Recent"));
+    location.beginSimulation();
+    location.setSimulatedFix(QGeoPositionInfo(QGeoCoordinate(51, 13), QDateTime::currentDateTimeUtc()));
+    QTRY_VERIFY(location.coordinate().isValid());
+    QVERIFY(!location.deviceCoordinate().isValid());
+    QVERIFY(fallback->isVisible());
+    QTRY_COMPARE(titleAt(0), QStringLiteral("Recent"));
+    location.endSimulation();
+    source->epoch = QDateTime::currentDateTimeUtc();
+    source->report(QPointF(13, 51), 1, 10, 0);
+    QTRY_VERIFY(location.deviceCoordinate().isValid());
+    QTRY_VERIFY(!fallback->isVisible());
+    QTRY_COMPARE(titleAt(0), QStringLiteral("NearFix"));
+    fixture.map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
+    QTRY_VERIFY(QLineF(fixture.map->center(), QPointF(24.159547, 56.92607)).length() < 0.00001);
+    choose(2);
+    QTRY_VERIFY(!fallback->isVisible());
+    QTRY_COMPARE(titleAt(0), QStringLiteral("NearMap"));
+    choose(0);
+    QTRY_COMPARE(titleAt(0), QStringLiteral("Recent"));
+    choose(1);
+    QTRY_COMPARE(titleAt(0), QStringLiteral("NearFix"));
+    location.clearLostFix();
+    QTRY_VERIFY(!location.coordinate().isValid());
+    QVERIFY(location.deviceCoordinate().isValid());
+    QVERIFY(!fallback->isVisible());
+    QTRY_COMPARE(titleAt(0), QStringLiteral("NearFix"));
+    source->epoch = QDateTime::currentDateTimeUtc();
+    source->report(QPointF(24.159547, 56.92607), 2, 10, 0);
+    QTRY_VERIFY(location.coordinate().isValid());
+    QTRY_VERIFY(!fallback->isVisible());
+    QTRY_COMPARE(titleAt(0), QStringLiteral("NearMap"));
+}
+
 void StartupSearchScenariosTest::reopensSearchHistoryWithTouch()
 {
     const QTemporaryDir directory;
@@ -117,11 +207,14 @@ void StartupSearchScenariosTest::reopensSearchHistoryWithTouch()
         return;
     Tracks tracks(directory.path());
     QCOMPARE(tracks.count(), 1);
+    auto *positionSource = new TestPositionSource;
+    MapLocation location(positionSource);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
                                  {QStringLiteral("searchHistory"), QVariant::fromValue(&history)},
                                  {QStringLiteral("navigationHistory"), QVariant::fromValue(&navigation)},
                                  {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
                                  {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -381,6 +474,20 @@ void StartupSearchScenariosTest::reopensSearchHistoryWithTouch()
     QTRY_VERIFY(sortPopup->property("opened").toBool());
     auto *sortChoices = sortPopup->property("contentItem").value<QQuickItem *>();
     QVERIFY(sortChoices);
+    auto *locationChoice = sceneItem(sortChoices, QStringLiteral("searchHistorySortChoice-1"));
+    QTRY_VERIFY(locationChoice && locationChoice->isVisible());
+    const auto locationPosition = sceneCenter(locationChoice);
+    QTest::touchEvent(window, touch).press(0, locationPosition, window);
+    QTest::touchEvent(window, touch).release(0, locationPosition, window);
+    QTRY_COMPARE(sort->property("currentIndex").toInt(), 1);
+    auto *fallback = sceneItem(window->contentItem(), QStringLiteral("searchHistoryLocationSortFallback"));
+    QTRY_VERIFY(fallback && fallback->isVisible());
+    QCOMPARE(fallback->property("text").toString(), QStringLiteral("Location unavailable. Showing recent history."));
+    positionSource->report(QPointF(13, 51), 1, 10, 0);
+    QTRY_VERIFY(location.deviceCoordinate().isValid());
+    QTRY_VERIFY(!fallback->isVisible());
+    tap(QStringLiteral("searchHistorySort"));
+    QTRY_VERIFY(sortPopup->property("opened").toBool());
     auto *mapCenterChoice = sceneItem(sortChoices, QStringLiteral("searchHistorySortChoice-2"));
     QTRY_VERIFY(mapCenterChoice && mapCenterChoice->isVisible());
     const auto sortPosition = sceneCenter(mapCenterChoice);

@@ -22,6 +22,8 @@ QtObject {
     property var selectedCategories: []
     property int sourceFilter: 0
     property int sortMode: 0
+    readonly property bool locationSortUnavailable: sortMode === 1 && !(deviceCoordinate?.isValid ?? false)
+    readonly property bool sortingByRecent: sortMode === 0 || locationSortUnavailable
     property bool selecting: false
     property var selectedRows: []
 
@@ -66,7 +68,7 @@ QtObject {
 
     readonly property var categoryHistory: {
         const currentRevision = revision
-        const rows = !history ? [] : sortMode === 0
+        const rows = !history ? [] : sortingByRecent
             ? history.filteredHistory(navigationHistory, filter)
             : history.historyByDistance(navigationHistory, filter,
                 sortMode === 1 ? deviceCoordinate ?? QtPositioning.coordinate() : mapCoordinate, tracks)

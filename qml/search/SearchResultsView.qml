@@ -44,7 +44,7 @@ ListView {
         objectName: "searchResults"
 
         model: list.choosingCategory ? categoryRows : placeRows
-        section.property: list.showingHistory && list.historyState.sortMode === 0 ? "historySection" : ""
+        section.property: list.showingHistory && list.historyState.sortingByRecent ? "historySection" : ""
         section.delegate: QQC.Label {
             required property string section
             width: list.width

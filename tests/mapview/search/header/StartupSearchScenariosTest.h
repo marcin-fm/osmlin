@@ -43,6 +43,7 @@ private slots:
     void reopensRealPoiHistoryWithLocale();
     void searchesLocalizedPoiFilters();
     void reopensSearchHistoryWithTouch();
+    void historySortLocationAvailability();
     void activatesHistoryAcrossSynchronousReset();
     void cancelsAndDeletesMixedHistorySelection();
     void browsesOfflineAddressesWithTouch();
