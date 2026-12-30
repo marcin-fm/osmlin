@@ -321,6 +321,16 @@ void HelpTest::preservesHelpPassageAcrossRotation()
     QTRY_VERIFY(QMetaObject::invokeMethod(helpPage, "capturePassage", Q_RETURN_ARG(QVariant, rotated))
                 && rotated.value<QJSValue>().property(QStringLiteral("position")).toInt() == rotationPosition
                 && qAbs(rotated.value<QJSValue>().property(QStringLiteral("offset")).toNumber() - rotationOffset) <= 1);
+    QTimer::singleShot(0, window, [window] { window->resize(420, 420); });
+    QTimer::singleShot(0, window, [window] { window->resize(480, 350); });
+    QTimer::singleShot(0, window, [window] { window->resize(580, 258); });
+    QTRY_VERIFY(qAbs(helpList->width() - 580) < 2);
+    QTRY_VERIFY(helpPage->property("pendingPosition").isNull());
+    QTest::qWait(500);
+    QVERIFY(QMetaObject::invokeMethod(helpPage, "capturePassage", Q_RETURN_ARG(QVariant, rotated)));
+    QCOMPARE(rotated.value<QJSValue>().property(QStringLiteral("position")).toInt(), rotationPosition);
+    QVERIFY(qAbs(rotated.value<QJSValue>().property(QStringLiteral("offset")).toNumber() - rotationOffset) <= 1);
+    QVERIFY(helpPage->property("pendingPosition").isNull());
 }
 
 void HelpTest::browsesHelpWithTouch()
