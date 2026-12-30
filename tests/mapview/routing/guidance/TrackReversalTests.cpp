@@ -83,7 +83,8 @@ void MapViewTest::reversalYieldsToTargetObserver()
     planner->m_state = RoutePlanner::Ready;
     planner->m_planning.targets.m_destinationSet = true;
     planner->m_planning.targets.m_end = {0.01, 0};
-    auto signal = &RoutePlanner::nextTargetChanged;
+    using Signal = void (RoutePlanner::*)();
+    Signal signal = &RoutePlanner::nextTargetChanged;
     if (boundary.startsWith("track")) {
         using Document = OsmAnd::GpxDocument;
         auto document = std::make_shared<Document>();

@@ -1,56 +1,10 @@
 #pragma once
-#include <QObject>
-class MapViewTest : public QObject {
+#include "mapview/search/header/StartupSearchScenariosTest.h"
+class MapViewTest : public StartupSearchScenariosTest {
     Q_OBJECT
     friend class SpokenManeuverTest; struct SpeechExamples;
 private slots:
     void cleanup();
-    void effectiveAppTheme();
-    void previewAppTheme();
-    void portalAppTheme();
-    void missingBreezeScheme();
-    void nativePaletteFallback();
-    void screenWakeProfilesAndRelease();
-    void opensMapAndKeepsItAfterInvalidInput();
-    void preservesAppearancePreviewAfterRejectedStyle();
-    void rendersAndRespondsToInput();
-void tiltsMapWithTouchAndRestoresProfile();
-void zoomControlRejectsMapPinch();
-    void restoresMapAndCamera();
-    void searchesOfflineMapsOnPhone();
-    void selectsInitialSearchOriginWithDeviceFix();
-    void searchesNearbyPlaceWithTouch();
-    void searchesPlusCodeLocalitiesInObf();
-    void discardsSearchResultsFromReplacedCollection();
-    void keepsReplacementSearchBusyWhenCollectionChangesDuringReset();
-    void defersSearchOwnerDestructionAfterNotification_data();
-    void defersSearchOwnerDestructionAfterNotification();
-    void abortsSearchWorkerWhenOwnerIsDestroyed();
-    void cancelsSearchDebounceWhenOwnerIsDestroyed();
-    void searchesNamedPointsOfInterest();
-    void showsPoiNamesWithTouch();
-    void opensCoordinateResultWithTouch();
-    void completesPartialCoordinateWithTouch();
-    void completesSouthernPartialCoordinateWithTouch();
-    void opensGeoLinksOnPhone();
-    void waitsForLinkedRouteStart();
-    void linkedRoutePublishesReentrantOptionChangesInOrder();
-    void linkedRouteContinuesAfterSettingsReload();
-    void linkedRouteUsesProfileChangedDuringOptionNotification();
-    void opensNavigationLinkOnPhone();
-    void searchesFavoritesWithTouch();
-    void searchesPoiCategoriesWithTouch();
-    void searchesLocalizedPoiCategoriesWithTouch();
-    void reopensRealPoiHistoryWithLocale();
-    void searchesLocalizedPoiFilters();
-    void reopensSearchHistoryWithTouch();
-    void activatesHistoryAcrossSynchronousReset();
-    void cancelsAndDeletesMixedHistorySelection();
-    void browsesOfflineAddressesWithTouch();
-    void searchesFullOfflineAddressWithTouch();
-    void recordsTypedRouteAddressWithTouch();
-    void searchesOfflinePostcodes();
-    void selectsMapPoiWithTouch();
     void selectsCrowdedMapPoisWithTouch();
     void routesOffline();
     void resumesLoopRouteWithOrderedTrackTargets();

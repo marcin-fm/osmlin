@@ -11,7 +11,7 @@
 #include "announcements/RouteAlarmGuidance.h"
 #include "announcements/RouteDeviationAnnouncements.h"
 #include "progress/RouteProgressSession.h"
-#include "provider/TrackFollowingState.h"
+#include "provider/TrackFollowingView.h"
 #include "stop-edit/RoutePlanningSession.h"
 #include "recovery/NavigationRecovery.h"
 #include "calculation/CalculationLifecycle.h"
@@ -28,7 +28,7 @@ class NavigationDisplayPreferences;
 class RecalculationPreferences;
 struct NavigationLink;
 
-class RoutePlanner : public QObject
+class RoutePlanner : public TrackFollowingView
 {
     Q_OBJECT
     QML_ELEMENT
@@ -92,18 +92,6 @@ class RoutePlanner : public QObject
     Q_PROPERTY(AutoZoomScale autoZoomScale READ autoZoomScale WRITE setAutoZoomScale NOTIFY autoZoomScaleChanged FINAL)
     Q_PROPERTY(int autoFollowDelay READ autoFollowDelay WRITE setAutoFollowDelay NOTIFY autoFollowDelayChanged FINAL)
     Q_PROPERTY(QString autoFollowProfile READ autoFollowProfile WRITE setAutoFollowProfile NOTIFY autoFollowDelayChanged FINAL)
-    Q_PROPERTY(bool voiceMuted READ voiceMuted WRITE setVoiceMuted NOTIFY voiceMutedChanged FINAL)
-    Q_PROPERTY(QString voiceProvider READ voiceProvider WRITE setVoiceProvider NOTIFY voiceProviderChanged FINAL)
-    Q_PROPERTY(QVariantList voiceProviders READ voiceProviders NOTIFY voiceProvidersChanged FINAL)
-    Q_PROPERTY(bool speakStreetNames READ speakStreetNames WRITE setSpeakStreetNames NOTIFY speakStreetNamesChanged FINAL)
-    Q_PROPERTY(bool speakExitNumbers READ speakExitNumbers WRITE setSpeakExitNumbers NOTIFY speakExitNumbersChanged FINAL)
-    Q_PROPERTY(bool turnByTurnDirections READ turnByTurnDirections WRITE setTurnByTurnDirections NOTIFY turnByTurnDirectionsChanged FINAL)
-    Q_PROPERTY(int keepInforming READ keepInforming WRITE setKeepInforming NOTIFY keepInformingChanged FINAL)
-    Q_PROPERTY(bool speakGpsStatus READ speakGpsStatus WRITE setSpeakGpsStatus NOTIFY speakGpsStatusChanged FINAL)
-    Q_PROPERTY(int spokenWarnings READ spokenWarnings NOTIFY spokenWarningsChanged FINAL)
-    Q_PROPERTY(double speedLimitTolerance READ speedLimitTolerance WRITE setSpeedLimitTolerance NOTIFY speedLimitToleranceChanged FINAL)
-    Q_PROPERTY(double minimumSpeedLimitTolerance READ minimumSpeedLimitTolerance NOTIFY speedLimitToleranceChanged FINAL)
-    Q_PROPERTY(double maximumSpeedLimitTolerance READ maximumSpeedLimitTolerance NOTIFY speedLimitToleranceChanged FINAL)
     Q_PROPERTY(QList<QPointF> stops READ stops NOTIFY stopsChanged FINAL)
     Q_PROPERTY(bool hasDestination READ hasDestination NOTIFY nextTargetChanged FINAL)
     Q_PROPERTY(QGeoCoordinate routeStart READ routeStart NOTIFY nextTargetChanged FINAL)
@@ -113,18 +101,6 @@ class RoutePlanner : public QObject
     Q_PROPERTY(QGeoCoordinate draftDestination READ draftDestination NOTIFY draftEndpointsChanged FINAL)
     Q_PROPERTY(QGeoCoordinate nextTarget READ nextTarget NOTIFY nextTargetChanged FINAL)
     Q_PROPERTY(QGeoCoordinate bearingTarget READ bearingTarget NOTIFY nextTargetChanged FINAL)
-    Q_PROPERTY(bool followingTrack READ followingTrack NOTIFY trackChanged FINAL)
-    Q_PROPERTY(bool trackFromBeginning READ trackFromBeginning WRITE setTrackFromBeginning NOTIFY trackFromBeginningChanged FINAL)
-    Q_PROPERTY(bool trackRouteConnections READ trackRouteConnections WRITE setTrackRouteConnections
-               NOTIFY trackRouteConnectionsChanged FINAL)
-    Q_PROPERTY(bool trackUsesRoutePoints READ trackUsesRoutePoints NOTIFY trackChanged FINAL)
-    Q_PROPERTY(bool trackConnectRoutePointsStraight READ trackConnectRoutePointsStraight
-               WRITE setTrackConnectRoutePointsStraight NOTIFY trackConnectRoutePointsStraightChanged FINAL)
-    Q_PROPERTY(bool trackReverse READ trackReverse NOTIFY trackChanged FINAL)
-    Q_PROPERTY(bool trackRecalculateReverse READ trackRecalculateReverse WRITE setTrackRecalculateReverse
-               NOTIFY trackReverseStrategyChanged FINAL)
-    Q_PROPERTY(bool trackHasSavedRoute READ trackHasSavedRoute NOTIFY trackChanged FINAL)
-    Q_PROPERTY(bool canSaveTrack READ canSaveTrack NOTIFY routeChanged FINAL)
 
 public:
     enum State { Idle, PickStart, PickDestination, Calculating, Ready, Failed };
@@ -249,28 +225,28 @@ public:
     void setAutoFollowProfile(const QString &profile);
     int manualZoomPauseMs() const;
     std::optional<NavigationZoom::Maneuver> autoZoomManeuver() const;
-    bool voiceMuted() const;
-    void setVoiceMuted(bool muted);
-    QString voiceProvider() const;
-    void setVoiceProvider(const QString &provider);
-    QVariantList voiceProviders() const;
-    void setAvailableVoiceEngines(const QStringList &engines);
-    bool speakStreetNames() const;
-    void setSpeakStreetNames(bool enabled);
-    bool speakExitNumbers() const;
-    void setSpeakExitNumbers(bool enabled);
-    bool turnByTurnDirections() const;
-    void setTurnByTurnDirections(bool enabled);
-    int keepInforming() const;
-    void setKeepInforming(int minutes);
-    bool speakGpsStatus() const;
-    void setSpeakGpsStatus(bool enabled);
-    int spokenWarnings() const;
+    bool voiceMuted() const override;
+    void setVoiceMuted(bool muted) override;
+    QString voiceProvider() const override;
+    void setVoiceProvider(const QString &provider) override;
+    QVariantList voiceProviders() const override;
+    void setAvailableVoiceEngines(const QStringList &engines) override;
+    bool speakStreetNames() const override;
+    void setSpeakStreetNames(bool enabled) override;
+    bool speakExitNumbers() const override;
+    void setSpeakExitNumbers(bool enabled) override;
+    bool turnByTurnDirections() const override;
+    void setTurnByTurnDirections(bool enabled) override;
+    int keepInforming() const override;
+    void setKeepInforming(int minutes) override;
+    bool speakGpsStatus() const override;
+    void setSpeakGpsStatus(bool enabled) override;
+    int spokenWarnings() const override;
     Q_INVOKABLE void setSpokenWarning(SpokenWarning warning, bool enabled);
-    double speedLimitTolerance() const;
-    double minimumSpeedLimitTolerance() const;
-    double maximumSpeedLimitTolerance() const;
-    void setSpeedLimitTolerance(double value);
+    double speedLimitTolerance() const override;
+    double minimumSpeedLimitTolerance() const override;
+    double maximumSpeedLimitTolerance() const override;
+    void setSpeedLimitTolerance(double value) override;
     void setSettings(QSettings &settings);
     QJsonArray avoidedRoadsForBackup() const;
     bool restoreAvoidedRoads(const QJsonArray &items, QStringList &unsupported, QString &error);
@@ -287,22 +263,11 @@ public:
     QGeoCoordinate accessibilityDestination() const;
     QGeoCoordinate accessibilityDirectionTarget() const;
     const RouteProgress::Update *progressForFix(const QGeoPositionInfo &fix) const;
-    bool followingTrack() const { return m_trackFollowing.active(); }
-    bool trackFromBeginning() const { return m_trackFollowing.fromBeginning(); }
-    const RouteProvider::TrackSelection &trackSelection() const { return m_trackFollowing.selection(); }
-    TrackFollowingState &trackFollowingState() { return m_trackFollowing; }
-    const TrackFollowingState &trackFollowingState() const { return m_trackFollowing; }
-    void setTrackFromBeginning(bool enabled);
-    bool trackRouteConnections() const { return m_trackFollowing.routeConnections(); }
-    bool trackUsesRoutePoints() const { return m_trackFollowing.usesRoutePoints(); }
-    bool trackConnectRoutePointsStraight() const { return m_trackFollowing.connectRoutePointsStraight(); }
-    void setTrackConnectRoutePointsStraight(bool enabled);
-    bool trackReverse() const { return m_trackFollowing.reverse(); }
-    bool trackRecalculateReverse() const { return m_trackFollowing.recalculateReverse(); }
-    void setTrackRecalculateReverse(bool enabled);
-    bool trackHasSavedRoute() const { return m_trackFollowing.hasSavedRoute(); }
-    void setTrackRouteConnections(bool enabled);
-    bool canSaveTrack() const;
+    void setTrackFromBeginning(bool enabled) override;
+    void setTrackConnectRoutePointsStraight(bool enabled) override;
+    void setTrackRecalculateReverse(bool enabled) override;
+    void setTrackRouteConnections(bool enabled) override;
+    bool canSaveTrack() const override;
 
     void setMaps(const QList<QUrl> &maps);
     void restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix);
@@ -375,7 +340,6 @@ signals:
     void avoidedRoadsChanged();
     void canAvoidRoadChanged();
     void roadAvoidanceFailed(const QString &message);
-    void routeChanged();
     void routeCalculationSucceeded();
     void rerouteFailed(const QString &message);
     void routeEdgeChanged();
@@ -394,16 +358,6 @@ signals:
     void alwaysShowSpeedLimitChanged();
     void autoZoomScaleChanged();
     void autoFollowDelayChanged();
-    void voiceMutedChanged();
-    void voiceProviderChanged();
-    void voiceProvidersChanged();
-    void speakStreetNamesChanged();
-    void speakExitNumbersChanged();
-    void turnByTurnDirectionsChanged();
-    void keepInformingChanged();
-    void speakGpsStatusChanged();
-    void spokenWarningsChanged();
-    void speedLimitToleranceChanged();
     void speak(const QString &text);
     void playPointCue();
     void speakCommands(const QString &text, const QVariantList &commands);
@@ -412,12 +366,6 @@ signals:
     void draftStopsChanged();
     void draftEndpointsChanged();
     void nextTargetChanged();
-    void trackChanged();
-    void trackSelectionChanged();
-    void trackConnectRoutePointsStraightChanged();
-    void trackFromBeginningChanged();
-    void trackRouteConnectionsChanged();
-    void trackReverseStrategyChanged();
 
 private:
     RoutingProfileTransaction m_profileTransaction;
@@ -436,6 +384,7 @@ private:
     bool canEditRouteTargets() const;
     friend class RouteQuickActionTransaction;
     friend class MapViewTest;
+    friend class StartupSearchScenariosTest;
     friend class SpokenManeuverTest;
     friend class AvoidedRoadRestoreTest;
     friend class OnlineEngineTest;
@@ -478,7 +427,6 @@ private:
     quint64 m_destinationChoicePublication = 0;
     RouteResult m_result;
     RouteAlarmGuidance m_alarmGuidance;
-    TrackFollowingState m_trackFollowing;
     NavigationRecovery::Session m_recovery;
     RouteProgressSession m_progressSession;
     RouteAnnouncements m_announcements;

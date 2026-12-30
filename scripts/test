@@ -21,7 +21,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
-SOURCE_CASE = re.compile(r"^void MapViewTest::(\w+)\(", re.MULTILINE)
+SOURCE_CASE = re.compile(r"^void (?:MapViewTest|MapScenariosTest|StartupSearchScenariosTest)::(\w+)\(", re.MULTILINE)
 RESTART_CASE = "firstRunNearbyProcessRestart"
 PREVIEW_CASE = "previewAppTheme"
 PORTAL_CASE = "portalAppTheme"

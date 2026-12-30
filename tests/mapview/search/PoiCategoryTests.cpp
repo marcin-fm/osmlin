@@ -52,7 +52,7 @@ int firstPoiSuggestionRow(const MapSearch &search, const QString &expectedTitle)
 }
 }
 
-void MapViewTest::showsPoiNamesWithTouch()
+void StartupSearchScenariosTest::showsPoiNamesWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -211,7 +211,7 @@ static void openScheduledResult(QQuickWindow *window, QPointingDevice *touch, in
     QTest::touchEvent(window, touch).release(0, position, window);
 }
 
-void MapViewTest::searchesPoiCategoriesWithTouch()
+void StartupSearchScenariosTest::searchesPoiCategoriesWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -309,7 +309,7 @@ void MapViewTest::searchesPoiCategoriesWithTouch()
     QVERIFY(!copyHours->isVisible());
 }
 
-void MapViewTest::reopensRealPoiHistoryWithLocale()
+void StartupSearchScenariosTest::reopensRealPoiHistoryWithLocale()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -387,7 +387,7 @@ void PoiFilterTest::decodesLegacyRecentFilters()
     verifyLegacyRecentFilters(settings, custom);
 }
 
-void MapViewTest::searchesLocalizedPoiCategoriesWithTouch()
+void StartupSearchScenariosTest::searchesLocalizedPoiCategoriesWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -535,7 +535,7 @@ void MapViewTest::searchesLocalizedPoiCategoriesWithTouch()
     verifyLegacyRecentFilters(settings, custom);
 }
 
-void MapViewTest::searchesLocalizedPoiFilters()
+void StartupSearchScenariosTest::searchesLocalizedPoiFilters()
 {
     const auto previousLocale = QLocale();
     const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });

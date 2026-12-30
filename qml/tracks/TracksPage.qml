@@ -241,88 +241,38 @@ Kirigami.ScrollablePage {
         }
     }
 
-    QQC.Dialog {
+    TrackSelectionMenu {
         id: selectionMenu
-        objectName: "selectedTracksMenu"
-        title: qsTr("Selected tracks")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
-        modal: true
-        standardButtons: QQC.Dialog.Cancel
-        contentItem: ColumnLayout {
-            QQC.ItemDelegate {
-                objectName: "exportSelectedTracks"
-                Layout.fillWidth: true
-                text: qsTr("Export…")
-                enabled: page.placeBackup !== null
-                onClicked: {
-                    selectionMenu.close()
-                    selectionWorkflow.exportFiles(selectionWorkflow.selectedFiles(), true, exportSelection)
-                }
-            }
-            QQC.ItemDelegate {
-                objectName: "uploadSelectedTracksToOsm"
-                Layout.fillWidth: true
-                text: qsTr("Upload to OpenStreetMap…")
-                visible: page.osmGpxUpload?.account.available ?? false
-                onClicked: {
-                    selectionMenu.close()
-                    const selected = selectionWorkflow.selectedFiles()
-                    if (selected.length > 0)
-                        uploadSelection.choose(selected)
-                    else
-                        selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
-                }
-            }
-            QQC.ItemDelegate {
-                objectName: "moveSelectedTracks"
-                Layout.fillWidth: true
-                text: qsTr("Move…")
-                visible: (page.selection?.groups.length ?? 0) === 0
-                onClicked: {
-                    selectionMenu.close()
-                    folderPicker.pick("", true)
-                }
-            }
-            QQC.ItemDelegate {
-                objectName: "setSelectedTrackAppearance"
-                Layout.fillWidth: true
-                text: qsTr("Change appearance…")
-                onClicked: {
-                    selectionMenu.close()
-                    const selected = selectionWorkflow.selectedFiles()
-                    if (selected.length > 0) {
-                        batchAppearance.start(selected)
-                    } else {
-                        selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
-                    }
-                }
-            }
-            QQC.ItemDelegate {
-                objectName: "setSelectedTrackActivity"
-                Layout.fillWidth: true
-                text: qsTr("Set activity…")
-                onClicked: {
-                    selectionMenu.close()
-                    const selected = selectionWorkflow.selectedFiles()
-                    if (selected.length > 0) {
-                        selectionActivity.pendingFiles = selected
-                        selectionActivity.open()
-                    } else {
-                        selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
-                    }
-                }
-            }
-            QQC.ItemDelegate {
-                objectName: "deleteSelectedTracks"
-                Layout.fillWidth: true
-                text: qsTr("Delete…")
-                onClicked: {
-                    selectionMenu.close()
-                    deleteSelectionDialog.open()
-                }
+        pageWidth: page.width
+        canExport: page.placeBackup !== null
+        canUpload: page.osmGpxUpload?.account.available ?? false
+        canMove: (page.selection?.groups.length ?? 0) === 0
+        onExportRequested: selectionWorkflow.exportFiles(selectionWorkflow.selectedFiles(), true, exportSelection)
+        onUploadRequested: {
+            const selected = selectionWorkflow.selectedFiles()
+            if (selected.length > 0)
+                uploadSelection.choose(selected)
+            else
+                selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
+        }
+        onMoveRequested: folderPicker.pick("", true)
+        onAppearanceRequested: {
+            const selected = selectionWorkflow.selectedFiles()
+            if (selected.length > 0)
+                batchAppearance.start(selected)
+            else
+                selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
+        }
+        onActivityRequested: {
+            const selected = selectionWorkflow.selectedFiles()
+            if (selected.length > 0) {
+                selectionActivity.pendingFiles = selected
+                selectionActivity.open()
+            } else {
+                selectionWorkflow.reportSelectionError(qsTr("There are no tracks in the selection."))
             }
         }
+        onDeleteRequested: deleteSelectionDialog.open()
     }
 
     BatchTrackAppearanceDialog {
@@ -698,82 +648,17 @@ Kirigami.ScrollablePage {
             }
         }
 
-        delegate: QQC.ItemDelegate {
-            id: entry
-            required property string name
-            required property string fileName
-            required property bool shown
-            objectName: "trackEntry"
-
-            width: ListView.view.width
-            text: name
-            rightPadding: (page.selecting ? trackCheck.width
-                : visibilitySwitch.width + exportButton.width + moveButton.width) + Kirigami.Units.largeSpacing
-            onPressAndHold: {
-                if (!page.selecting)
-                    selectionWorkflow.modifySelection("tracks", fileName, true)
+        delegate: TrackListEntry {
+            tracks: page.tracks
+            selecting: page.selecting
+            selection: page.selection
+            onSelectionRequested: (fileName, initial) => selectionWorkflow.modifySelection("tracks", fileName, initial)
+            onTrackRequested: (row, name) => page.trackChosen(row, name)
+            onExportRequested: fileName => {
+                exportPicker.selectSource(fileName)
+                exportPicker.open()
             }
-            onClicked: {
-                if (page.selecting) {
-                    selectionWorkflow.modifySelection("tracks", fileName, false)
-                    return
-                }
-                const row = page.tracks.rowForFile(fileName)
-                if (row >= 0)
-                    page.trackChosen(row, name)
-            }
-
-            QQC.CheckBox {
-                id: trackCheck
-                objectName: "selectTrack-" + entry.fileName
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                visible: page.selecting
-                Accessible.name: qsTr("Track: %1").arg(entry.name)
-                checked: page.selection?.tracks.includes(entry.fileName) ?? false
-                nextCheckState: () => checkState
-                onClicked: selectionWorkflow.modifySelection("tracks", entry.fileName, false)
-            }
-
-            QQC.Switch {
-                id: visibilitySwitch
-                objectName: "trackShown"
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                visible: !page.selecting
-                Accessible.name: qsTr("Show %1 on map").arg(entry.name)
-                checked: entry.shown
-                onToggled: {
-                    if (!page.tracks.setShown(page.tracks.rowForFile(entry.fileName), checked))
-                        checked = Qt.binding(() => entry.shown)
-                }
-            }
-
-            QQC.ToolButton {
-                id: exportButton
-                objectName: "exportTrack"
-                anchors.right: visibilitySwitch.left
-                anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("Export…")
-                visible: !page.selecting
-                Accessible.name: qsTr("Export %1").arg(entry.name)
-                onClicked: {
-                    exportPicker.selectSource(entry.fileName)
-                    exportPicker.open()
-                }
-            }
-            QQC.ToolButton {
-                id: moveButton
-                objectName: "moveTrackToFolder"
-                visible: !page.selecting && (page.tracks?.folders.length ?? 0) > 0
-                width: visible ? implicitWidth : 0
-                anchors.right: exportButton.left
-                anchors.verticalCenter: parent.verticalCenter
-                icon.name: "folder-move"
-                text: qsTr("Move")
-                Accessible.name: qsTr("Move %1").arg(entry.name)
-                onClicked: folderPicker.pick(entry.fileName)
-            }
+            onMoveRequested: fileName => folderPicker.pick(fileName)
         }
 
         Kirigami.PlaceholderMessage {

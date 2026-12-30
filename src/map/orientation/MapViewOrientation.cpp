@@ -23,15 +23,15 @@ void MapView::setOrientation(Orientation orientation)
 
 void MapView::applyOrientation(Orientation orientation, std::optional<float> restoredAzimuth)
 {
-    ++m_orientationRevision;
+    ++m_orientationState.orientationRevision;
     const bool changed = m_orientation != orientation;
     m_orientation = orientation;
-    m_northReset.invalidate();
-    m_compass.setActive(orientation == CompassDirection || m_relativeBearingEnabled);
+    m_orientationState.northReset.invalidate();
+    m_orientationState.compass.setActive(orientation == CompassDirection || m_orientationState.relativeBearingEnabled);
     if (orientation == NorthUp)
         rotateTo(0);
     else if (orientation == ManualRotation)
-        rotateTo(m_manualAzimuth);
+        rotateTo(m_orientationState.manualAzimuth);
     else if (orientation == MovementDirection) {
         if (restoredAzimuth)
             rotateTo(*restoredAzimuth);
@@ -44,11 +44,11 @@ void MapView::applyOrientation(Orientation orientation, std::optional<float> res
 
 void MapView::setRelativeBearingEnabled(bool enabled)
 {
-    if (m_relativeBearingEnabled == enabled)
+    if (m_orientationState.relativeBearingEnabled == enabled)
         return;
-    m_relativeBearingEnabled = enabled;
-    m_compass.setActive(m_orientation == CompassDirection || enabled);
-    if (!m_compass.isActive())
+    m_orientationState.relativeBearingEnabled = enabled;
+    m_orientationState.compass.setActive(m_orientation == CompassDirection || enabled);
+    if (!m_orientationState.compass.isActive())
         updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
     emit relativeBearingEnabledChanged();
 }
@@ -57,25 +57,25 @@ void MapView::updateCompassHeading(double heading)
 {
     if (!std::isfinite(heading))
         heading = std::numeric_limits<double>::quiet_NaN();
-    if ((std::isnan(heading) && std::isnan(m_compassHeading)) || heading == m_compassHeading)
+    if ((std::isnan(heading) && std::isnan(m_orientationState.compassHeading)) || heading == m_orientationState.compassHeading)
         return;
-    m_compassHeading = heading;
+    m_orientationState.compassHeading = heading;
     emit compassHeadingChanged();
 }
 
 float MapView::azimuth() const
 {
-    return m_azimuth;
+    return m_orientationState.azimuth;
 }
 
 float MapView::manualAzimuth() const
 {
-    return m_manualAzimuth;
+    return m_orientationState.manualAzimuth;
 }
 
 void MapView::restoreOrientation(Orientation orientation, float azimuth, float manualAzimuth)
 {
-    m_manualAzimuth = std::isfinite(manualAzimuth) ? manualAzimuth : 0;
+    m_orientationState.manualAzimuth = std::isfinite(manualAzimuth) ? manualAzimuth : 0;
     if (orientation < NorthUp || orientation > ManualRotation)
         orientation = NorthUp;
     applyOrientation(orientation, std::isfinite(azimuth) ? azimuth : 0);
@@ -85,10 +85,10 @@ void MapView::resetRotation()
 {
     if (m_orientation == NorthUp)
         return;
-    m_northReset.start();
+    m_orientationState.northReset.start();
     rotateTo(0);
     if (m_orientation == ManualRotation) {
-        m_manualAzimuth = 0;
+        m_orientationState.manualAzimuth = 0;
         emit orientationChanged();
     }
 }
@@ -105,7 +105,7 @@ void MapView::cycleOrientation()
 
 bool MapView::automaticRotationAllowed() const
 {
-    return !m_gestureActive && (!m_northReset.isValid() || m_northReset.hasExpired(1000));
+    return !m_orientationState.gestureActive && (!m_orientationState.northReset.isValid() || m_orientationState.northReset.hasExpired(1000));
 }
 
 void MapView::followBearing()
@@ -114,6 +114,6 @@ void MapView::followBearing()
         || !automaticRotationAllowed())
         return;
     const auto bearing = m_location->fix().attribute(QGeoPositionInfo::Direction);
-    if (AutomaticBearingPolicy::shouldRotate(bearing, m_requestedAzimuth, false))
+    if (AutomaticBearingPolicy::shouldRotate(bearing, m_orientationState.requestedAzimuth, false))
         rotateTo(bearing);
 }

@@ -61,86 +61,12 @@ Kirigami.ScrollablePage {
         onTriggered: page.closeRequested()
     }
 
-    component PoiOverlayDialog: QQC.Dialog {
-        id: overlayDialog
-        required property string listName
-        required property string choicePrefix
-        required property var choices
-        required property var selection
-        signal choiceToggled(string key, bool checked)
-
-        modal: true
-        anchors.centerIn: QQC.Overlay.overlay
-        width: page.compactLayout ? Math.round(page.width * 0.85)
-            : Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
-        height: Math.min(implicitHeight, page.height - 2 * Kirigami.Units.largeSpacing)
-        padding: page.compactLayout ? 0 : Kirigami.Units.smallSpacing
-
-        background: Rectangle {
-            radius: 4
-            color: Kirigami.Theme.backgroundColor
-            border.color: Qt.alpha(Kirigami.Theme.textColor, 0.18)
-        }
-
-        header: QQC.Label {
-            text: overlayDialog.title
-            leftPadding: page.compactLayout ? 24 : Kirigami.Units.largeSpacing
-            rightPadding: leftPadding
-            topPadding: page.compactLayout ? 20 : Kirigami.Units.largeSpacing
-            bottomPadding: page.compactLayout ? 10 : Kirigami.Units.smallSpacing
-            font.pixelSize: page.compactLayout ? Math.round(Kirigami.Units.gridUnit * 1.12)
-                                                : Kirigami.Units.gridUnit
-            font.weight: Font.DemiBold
-            wrapMode: Text.Wrap
-            Accessible.role: Accessible.Heading
-        }
-
-        footer: QQC.DialogButtonBox {
-            alignment: Qt.AlignRight
-            background: Rectangle {
-                color: "transparent"
-                Rectangle {
-                    width: parent.width
-                    height: 1
-                    color: Qt.alpha(Kirigami.Theme.textColor, 0.18)
-                }
-            }
-            QQC.Button {
-                objectName: overlayDialog.objectName + "Close"
-                text: page.compactLayout ? qsTr("Dismiss") : qsTr("Close")
-                flat: page.compactLayout
-                onClicked: overlayDialog.close()
-            }
-        }
-
-        contentItem: ListView {
-            objectName: overlayDialog.listName
-            implicitHeight: contentHeight
-            clip: true
-            model: overlayDialog.choices
-            QQC.ScrollBar.vertical: QQC.ScrollBar {}
-            delegate: ContrastCheckDelegate {
-                id: choice
-                required property var modelData
-                width: ListView.view.width
-                height: page.compactLayout ? Math.max(46, implicitHeight) : implicitHeight
-                leftPadding: page.compactLayout ? 24 : rightPadding
-                rightPadding: page.compactLayout ? 18 : Kirigami.Units.smallSpacing
-                spacing: 12
-                font.pixelSize: page.compactLayout ? 16 : Kirigami.Units.gridUnit * 0.8
-                objectName: overlayDialog.choicePrefix + modelData.key
-                text: modelData.title
-                icon.source: page.compactLayout ? modelData.overlayIcon : ""
-                icon.width: 24
-                icon.height: 24
-                icon.color: "transparent"
-                checked: overlayDialog.selection.includes(modelData.key)
-                onToggled: overlayDialog.choiceToggled(modelData.key, checked)
-            }
-        }
-    }
-
     PoiOverlayDialog {
+        compactLayout: page.compactLayout
+        pageWidth: page.width
+        pageHeight: page.height
+        contrastText: page.Kirigami.Theme.textColor
+        contrastBackground: page.Kirigami.Theme.backgroundColor
         id: poiFiltersDialog
         objectName: "poiFiltersDialog"
         title: page.compactLayout ? qsTr("Show POI overlay") : qsTr("POI filters")
@@ -152,6 +78,11 @@ Kirigami.ScrollablePage {
     }
 
     PoiOverlayDialog {
+        compactLayout: page.compactLayout
+        pageWidth: page.width
+        pageHeight: page.height
+        contrastText: page.Kirigami.Theme.textColor
+        contrastBackground: page.Kirigami.Theme.backgroundColor
         id: poiCategoriesDialog
         objectName: "poiCategoriesDialog"
         title: qsTr("POI categories")

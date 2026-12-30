@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Integration tests for check-size.py using disposable Git repositories."""
 
-import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -22,7 +21,6 @@ class SizeCheckTest(unittest.TestCase):
         self.git("config", "user.name", "Test")
         (self.root / "scripts").mkdir()
         shutil.copy(SCRIPT, self.root / "scripts/check-size.py")
-        self.write("scripts/size-exceptions.json", "[]")
         self.write("src/large.cpp", "line\n" * 1001)
         self.write("src/move.cpp", "line\n" * 1001)
         self.write("qml/short.qml", "line\n")
@@ -49,6 +47,9 @@ class SizeCheckTest(unittest.TestCase):
     def test_existing_shrink_rename_and_exclusions(self):
         self.write("src/large.cpp", "line\n" * 1000)
         self.git("mv", "src/move.cpp", "src/renamed.cpp")
+        self.write("src/renamed.cpp", "line\n" * 1000)
+        for number in range(1, 21):
+            (self.root / f"tests/crowded/{number}.cpp").unlink()
         self.write("tests/fixtures/generated.cpp", "line\n" * 1500)
         result = self.check_size()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -66,19 +67,19 @@ class SizeCheckTest(unittest.TestCase):
             self.assertIn(path, result.stdout)
         self.assertEqual(before, self.git("diff", "--cached", "--binary").stdout)
 
-    def test_exception_is_exact_capped_and_documented(self):
-        self.write("src/large.cpp", "line\n" * 1002)
-        entry = {"kind": "file", "path": "src/large.cpp", "max": 1002,
-                 "reason": "Keeps one responsibility together"}
-        self.write("scripts/size-exceptions.json", json.dumps([entry]))
+    def test_existing_oversized_items_fail_without_growth(self):
         result = self.check_size()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("EXCEPTION file src/large.cpp", result.stdout)
-        self.write("src/large.cpp", "line\n" * 1003)
-        self.assertEqual(self.check_size().returncode, 1)
-        entry["reason"] = ""
-        self.write("scripts/size-exceptions.json", json.dumps([entry]))
-        self.assertEqual(self.check_size().returncode, 2)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("src/large.cpp: 1001 -> 1001", result.stdout)
+        self.assertIn("tests/crowded: 21 -> 21", result.stdout)
+        self.write("src/large.cpp", "line\n" * 1002)
+        self.git("add", "src/large.cpp")
+        self.git("commit", "-qm", "oversized baseline")
+        baseline = self.git("rev-parse", "HEAD").stdout.strip()
+        self.write("src/large.cpp", "line\n" * 1001)
+        result = self.check_size(baseline)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("src/large.cpp: 1002 -> 1001", result.stdout)
 
     def test_renamed_oversize_file_cannot_grow(self):
         self.git("mv", "src/move.cpp", "src/renamed.cpp")
@@ -97,9 +98,12 @@ class SizeCheckTest(unittest.TestCase):
         self.assertEqual(self.check_size("not-a-real-commit").returncode, 2)
 
     def test_explicit_base_is_used_for_merged_pull_request(self):
-        self.write("src/large.cpp", "line\n" * 1002)
-        self.git("add", "src/large.cpp")
-        self.git("commit", "-qm", "target branch growth")
+        self.write("src/large.cpp", "line\n" * 1000)
+        self.write("src/move.cpp", "line\n" * 1000)
+        for number in range(1, 21):
+            (self.root / f"tests/crowded/{number}.cpp").unlink()
+        self.git("add", "-A")
+        self.git("commit", "-qm", "target branch cleanup")
         target = self.git("rev-parse", "HEAD").stdout.strip()
         self.git("checkout", "-qb", "pull-request", self.base)
         self.write("qml/short.qml", "different\n")
@@ -109,12 +113,11 @@ class SizeCheckTest(unittest.TestCase):
         result = self.check_size(target)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         result = self.check_size(self.base)
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("src/large.cpp: 1001 -> 1002", result.stdout)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.write("src/large.cpp", "line\n" * 1003)
         result = self.check_size(target)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("src/large.cpp: 1002 -> 1003", result.stdout)
+        self.assertIn("src/large.cpp: 1000 -> 1003", result.stdout)
 
     def test_feature_local_tests_and_javascript(self):
         for path in ("features/help/tests/HelpTest.cpp", "features/help/view.js",
@@ -136,36 +139,6 @@ class SizeCheckTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("odd\nname.js: 0 -> 801", result.stdout)
 
-    def test_malformed_exception_shapes_do_not_traceback(self):
-        invalid = [{}, None, [None], [1], [{"kind": []}],
-                   [{"kind": [], "path": "src/a.cpp", "max": 10, "reason": "x"}],
-                   [{"kind": "file", "path": [], "max": 10, "reason": "x"}],
-                   [{"kind": "file", "path": "src/a.cpp", "max": True, "reason": "x"}],
-                   [{"kind": "file", "path": "src/a.cpp", "max": 10, "reason": []}]]
-        for value in invalid:
-            with self.subTest(value=value):
-                self.write("scripts/size-exceptions.json", json.dumps(value))
-                result = self.check_size()
-                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-                self.assertNotIn("Traceback", result.stderr)
-
-    def test_exception_status_for_existing_stale_and_over_cap(self):
-        entries = [
-            {"kind": "file", "path": "src/large.cpp", "max": 1001, "reason": "Existing"},
-            {"kind": "file", "path": "src/missing.cpp", "max": 1200, "reason": "Removed"},
-            {"kind": "directory", "path": "tests/crowded", "max": 21, "reason": "Existing"},
-        ]
-        self.write("scripts/size-exceptions.json", json.dumps(entries))
-        result = self.check_size()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("RETAINED file src/large.cpp", result.stdout)
-        self.assertIn("RETAINED directory tests/crowded", result.stdout)
-        self.assertIn("STALE file src/missing.cpp", result.stdout)
-        entries[0]["max"] = 1000
-        self.write("scripts/size-exceptions.json", json.dumps(entries))
-        result = self.check_size()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("OVER CAP file src/large.cpp", result.stdout)
 
 
 if __name__ == "__main__":

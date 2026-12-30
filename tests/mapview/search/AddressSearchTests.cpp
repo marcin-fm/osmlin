@@ -112,7 +112,7 @@ void checkCityResultNavigation(QQuickWindow *window)
 }
 }
 
-void MapViewTest::browsesOfflineAddressesWithTouch()
+void StartupSearchScenariosTest::browsesOfflineAddressesWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -234,7 +234,7 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
 }
 
 
-void MapViewTest::searchesFullOfflineAddressWithTouch()
+void StartupSearchScenariosTest::searchesFullOfflineAddressWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -335,7 +335,7 @@ void MapViewTest::searchesFullOfflineAddressWithTouch()
 }
 
 
-void MapViewTest::searchesOfflinePostcodes()
+void StartupSearchScenariosTest::searchesOfflinePostcodes()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

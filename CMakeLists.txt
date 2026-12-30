@@ -40,6 +40,7 @@ set(osmlin_shared_sources
     src/storage/StorageCopy.cpp src/storage/StorageCopy.h
     src/astronomy/Astronomy.cpp src/astronomy/Astronomy.h
     src/settings/ApplicationProfiles.cpp
+    src/settings/quick-actions/ApplicationProfileQuickActions.cpp
     src/settings/ProfileWidgets.cpp
     src/settings/ProfileQuickActions.cpp
     src/settings/MapQuickActionSettings.cpp
@@ -58,9 +59,12 @@ set(osmlin_shared_sources
     src/settings/UnitFormatter.h
     src/desktop/GeoLink.cpp
     src/desktop/GeoLink.h
-    src/map/MapView.cpp src/map/render-support/MapViewRenderer.cpp
+    src/map/MapView.cpp src/map/routing/MapViewPlaceActions.cpp src/map/render-support/MapViewRenderer.cpp src/map/camera/AutoZoom.cpp
     src/map/render-support/FrameRateMonitor.cpp src/map/render-support/FrameRateMonitor.h
+    src/map/viewport/MapViewportTelemetry.cpp src/map/viewport/MapViewportTelemetry.h
+src/map/poi/MapSelectionSignals.h
     src/map/render-support/MapViewRendererFactory.h
+src/map/render-support/RevealPlace.cpp src/map/render-support/RevealPlace.h
     src/map/render-support/PinLayerOwner.cpp src/map/render-support/PinLayerOwner.h
     src/map/render-support/SelectedPlacePin.cpp src/map/render-support/SelectedPlacePin.h
     src/map/render-support/MapPickController.cpp src/map/render-support/MapPickController.h
@@ -103,6 +107,7 @@ set(osmlin_shared_sources
     src/map/MapLabelPreferences.h
     src/map/appearance/MapAppearance.cpp
     src/map/appearance/MapAppearanceView.h
+    src/map/orientation/MapOrientationState.h
     src/map/appearance/MapViewAppearance.cpp
     src/map/appearance/MapAppearance.h
     src/routing/rendering/RouteLayers.cpp
@@ -144,6 +149,7 @@ set(osmlin_shared_sources
     src/backup/cloud/CloudRestore.cpp
     src/backup/cloud/CloudRestore.h
     src/backup/CloudBackup.cpp
+    src/backup/cloud/CloudBackupSynchronization.cpp
     src/backup/CloudBackup.h
     src/backup/CloudSyncBaseline.cpp
     src/backup/CloudSyncBaseline.h
@@ -226,7 +232,7 @@ set(osmlin_shared_sources
     src/offline-maps/LocalResourceOperation.h
     src/offline-maps/local-operations/LocalMapOperations.cpp
     src/offline-maps/local-operations/LocalMapOperations.h
-    src/offline-maps/MapDownloads.cpp
+    src/offline-maps/MapDownloads.cpp src/offline-maps/local-operations/MapDownloadsLocalOperations.cpp
     src/offline-maps/presentation/MapRowPresentation.cpp
     src/offline-maps/update-batch/MapUpdateBatchPreflight.cpp
     src/offline-maps/update-batch/MapUpdateBatchPreflight.h
@@ -313,6 +319,7 @@ set(osmlin_shared_sources
     src/search/SearchHistory.cpp
     src/search/SearchHistory.h
     src/routing/RouteProvider.cpp
+    src/routing/road/RouteRoadGeometry.cpp
     src/routing/native/NativeProcess.cpp
     src/routing/native/NativeRouter.cpp
     src/routing/native/NativeRouteData.cpp
@@ -342,7 +349,7 @@ set(osmlin_shared_sources
     src/routing/rendering/MeasurementRenderer.h
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
-    src/routing/RoutePlanner.cpp
+    src/routing/RoutePlanner.cpp src/routing/options/RoutePlannerDisplayPreferences.cpp
     src/routing/calculation/RoutePlannerAdmission.cpp
     src/routing/calculation/RoutePlannerResults.cpp
     src/routing/guidance/RoutePlannerGuidance.cpp
@@ -372,6 +379,7 @@ set(osmlin_shared_sources
     src/routing/provider/TrackApproachState.h
     src/routing/provider/TrackFollowingState.cpp
     src/routing/provider/TrackFollowingState.h
+    src/routing/provider/TrackFollowingView.h
     src/routing/options/SettingsProfileFlags.h
     src/routing/options/RecalculationPreferences.cpp
     src/routing/options/RouteRecalculationPreferences.cpp
@@ -397,6 +405,7 @@ set(osmlin_shared_sources
     src/routing/options/OnlineRoutingSettings.cpp
     src/routing/options/OnlineRoutingConfiguration.cpp
     src/routing/RoutePlanner.h
+    src/routing/announcements/NavigationVoiceView.h
     src/routing/calculation/RouteCalculationScheduler.h
     src/routing/calculation/ArrivalRecalculation.h
     src/routing/calculation/RouteAlternatives.cpp
@@ -436,6 +445,7 @@ set(osmlin_shared_sources
     src/routing/announcements/RouteAnnouncements.cpp
     src/routing/announcements/RouteAnnouncements.h
     src/places/Favorites.cpp
+    src/places/media/FavoriteMedia.cpp
     src/places/ParkingReminderIcs.cpp
     src/places/ParkingReminderIcs.h
     src/places/Favorites.h
@@ -462,6 +472,7 @@ set(osmlin_shared_sources
     src/tracks/route-info/RouteInfoSegments.cpp src/tracks/route-info/RouteInfoSegments.h
     src/tracks/rendering/TrackRenderer.cpp
     src/tracks/Tracks.cpp
+    src/tracks/filter/TrackFilterWorkflow.cpp
     src/tracks/library/TrackLibraryLoad.cpp
     src/tracks/library/TrackRows.cpp
     src/tracks/route-publication/TrackRoutePublication.cpp
@@ -549,6 +560,11 @@ set(osmlin_qml_files
     qml/offline-maps/InstalledDownloadReactions.qml
     qml/MapAvailability.qml
     qml/Main.qml
+    qml/widgets/navigation/DashboardConnections.qml
+    qml/map/navigation/PlaceSelectionConnections.qml
+    qml/articles/ArticleNavigationConnections.qml
+    qml/astronomy/navigation/AstronomyNavigation.qml
+    qml/help/navigation/HelpNavigation.qml
     qml/MainMapPage.qml
     qml/MapChromeLayout.qml
     qml/window/BackgroundCloseDialog.qml
@@ -589,6 +605,7 @@ set(osmlin_qml_files
     qml/map/CoordinateGridDialog.qml
     qml/map/configuration/RasterSourceChooser.qml
     qml/map/configuration/MapAppearanceDialog.qml
+    qml/map/configuration/PoiOverlayDialog.qml
     qml/map/quickactions/MapAppearanceQuickActions.qml
     qml/map/quickactions/MapControlQuickActions.qml
     qml/quickactions/QuickActionCatalog.qml
@@ -630,6 +647,7 @@ set(osmlin_qml_files
     qml/offline-maps/CatalogDetailsDialog.qml
     qml/offline-maps/RegionDataPrompt.qml
     qml/offline-maps/OfflineMapsPage.qml
+    qml/offline-maps/OfflineCatalogTabs.qml
     qml/controls/CompactTabButton.qml
     qml/places/AddFavoriteDialog.qml
     qml/places/FavoritesPage.qml
@@ -712,6 +730,8 @@ set(osmlin_qml_files
     qml/tracks/TrackActivityDialog.qml
     qml/tracks/TrackBrowsingState.qml
     qml/tracks/TrackSelectionWorkflow.qml
+    qml/tracks/folders/TrackSelectionMenu.qml
+    qml/tracks/folders/TrackListEntry.qml
     qml/tracks/TrackAnalysisPage.qml
     qml/tracks/charts/TrackChartPlot.qml
     qml/tracks/charts/TrackChartOptionsSheet.qml
@@ -1257,6 +1277,7 @@ if(BUILD_TESTING)
     add_test(NAME storage-copy COMMAND osmlin-storage-copy-test)
 
     add_executable(osmlin-storage-location-test tests/storage/StorageLocationTest.cpp
+        tests/storage/StorageLocationTest.h tests/storage/StorageReconnectTests.cpp
         src/storage/StorageLocation.cpp src/storage/StorageLocation.h
         $<TARGET_OBJECTS:osmlin-storage-copy-test-object>)
     target_include_directories(osmlin-storage-location-test PRIVATE src)
@@ -1390,6 +1411,8 @@ if(BUILD_TESTING)
         src/desktop/PhonePalette.h
         tests/MapViewTest.cpp
         tests/MapViewTest.h
+        tests/mapview/map/scenarios/MapScenariosTest.h
+        tests/mapview/search/header/StartupSearchScenariosTest.h
         tests/mapview/TestSupport.cpp
         tests/mapview/TestSupport.h
         tests/mapview/location/TestPositionSource.cpp
@@ -1440,11 +1463,14 @@ if(BUILD_TESTING)
         tests/mapview/routing/simulation/PausedRetargetTests.cpp
         tests/mapview/routing/simulation/SimulationTests.cpp
         tests/mapview/routing/calculation/CalculationSchedulingTests.cpp
+        tests/mapview/routing/calculation/ArrivalSchedulingTests.cpp
         tests/mapview/routing/calculation/RouteShutdownTests.cpp
         tests/mapview/routing/guidance/ArrivalTouchTests.cpp
         tests/mapview/routing/speech/SpeedWarningTests.cpp
         tests/mapview/routing/speech/AnnouncementTimingTests.cpp
         tests/mapview/routing/speech/SpokenManeuverTests.cpp
+        tests/mapview/routing/speech/SpeechArrivalExamples.cpp
+        tests/mapview/routing/speech/SpeechTurnExamples.cpp
         tests/mapview/routing/speech/SpokenManeuverTest.h
         tests/mapview/routing/TurnLaneTests.cpp
         tests/mapview/routing/RoadSpeedTests.cpp
@@ -1453,6 +1479,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/recovery/TrackNavigationRestoreTests.cpp
         tests/mapview/routing/recovery/NavigationResetTests.cpp
         tests/mapview/routing/recovery/RecoveryInterruptionTests.cpp
+        tests/mapview/routing/recovery/RecoveryReplanTests.cpp
         tests/mapview/routing/recovery/RecoverySessionTests.cpp
         tests/mapview/routing/GpsWarningTests.cpp
         tests/mapview/routing/TrackTargetTest.h
@@ -1468,6 +1495,7 @@ if(BUILD_TESTING)
         tests/mapview/help/WideMenuTouchTests.cpp
         tests/mapview/help/HelpTest.h
         tests/mapview/routing/RoutePlacesTests.cpp
+        tests/mapview/routing/places/FollowedTrackWaypointsTests.cpp
         tests/mapview/routing/places/RoutePlaceMatchingTests.cpp
         tests/mapview/routing/places/WaypointDismissalTests.cpp
         tests/mapview/routing/places/RoutePlacesTestSupport.h
@@ -1483,6 +1511,7 @@ if(BUILD_TESTING)
         tests/mapview/location/LocationWidgetTests.cpp
         tests/mapview/location/LocationTest.h
         tests/mapview/map/MapAppearanceTests.cpp
+        tests/mapview/map/terrain/MapTerrainAppearanceTests.cpp
         tests/mapview/map/CoordinateGridTests.cpp
         tests/mapview/map/ExternalMapStyleTests.cpp
         tests/mapview/map/TerrainGeoTiffTests.cpp
@@ -1493,7 +1522,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/RouteLayerTests.cpp
         tests/mapview/map/MapRenderAttributeTests.cpp
         tests/mapview/map/MapBasicsTests.cpp
-        tests/mapview/map/MapControlGestureTests.cpp
+        tests/mapview/map/scenarios/MapControlGestureTests.cpp
         tests/mapview/map/MapChromeTest.h
         tests/mapview/map/MapChromeTests.cpp
         tests/mapview/places/MapMarkerHistoryTests.cpp
@@ -1513,6 +1542,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/measurement/MeasurementRoutingGeometryTests.cpp
         tests/mapview/routing/measurement/EmbeddedRouteChecks.cpp
         tests/mapview/routing/measurement/MeasureRouteTests.cpp
+        tests/mapview/routing/measurement/MeasurementRouteChecks.cpp
         tests/mapview/routing/measurement/MeasurementUntimedEditingTests.cpp
         tests/mapview/routing/measurement/MeasurementSaveTests.cpp
         tests/mapview/routing/measurement/MeasurementSegmentTest.h
@@ -1531,6 +1561,7 @@ if(BUILD_TESTING)
         tests/mapview/media/PlaceActionsTouchTests.cpp
         tests/mapview/imagery/StreetImageryTest.h
         tests/mapview/imagery/PanoramaxTests.cpp
+        tests/mapview/imagery/PanoramaxDateFilterTests.cpp
         tests/mapview/imagery/MapillaryTests.cpp
         tests/mapview/imagery/SharedImageryTests.cpp
         tests/imagery/StreetImageryTileFixtures.cpp
@@ -1580,10 +1611,12 @@ if(BUILD_TESTING)
         tests/mapview/backup/BackupResourceTests.cpp
         tests/mapview/backup/SmartFolderBackupTests.cpp
         tests/mapview/plugins/PluginTests.cpp
+        tests/mapview/plugins/PluginCatalogOwnershipTests.cpp
         tests/mapview/marine/AisIntegrationTest.h
         tests/mapview/marine/AisTargetSelectionTests.cpp
         tests/mapview/plugins/PluginPackageUiTests.cpp
         tests/mapview/plugins/PluginProfileTests.cpp
+        tests/mapview/plugins/PluginWinterPackageTests.cpp
         tests/mapview/plugins/PluginFeedTests.cpp
         tests/mapview/plugins/PluginPackageTests.cpp
         tests/mapview/plugins/PluginRasterPackageTests.cpp
@@ -1622,17 +1655,21 @@ if(BUILD_TESTING)
         tests/mapview/backup/profiles/CustomProfileTests.cpp
         tests/mapview/backup/ProfileArchiveTests.cpp
         tests/mapview/transport/PublicTransportTests.cpp
+        tests/mapview/transport/TransitRoutingTests.cpp
         tests/mapview/transport/PublicTransportTest.h
         tests/mapview/map/RasterMapTests.cpp
+        tests/mapview/map/RasterPrimarySourceTests.cpp
         tests/mapview/map/RasterTest.h
         tests/mapview/routing/online/EngineSettingsTests.cpp
         tests/mapview/routing/OnlineRoutingProviderTests.cpp
         tests/mapview/routing/RoutingOptionsTests.cpp
+        tests/mapview/routing/options/AvoidedRoadTests.cpp
         tests/mapview/routing/RoutingProfileSelectionTests.cpp
         tests/mapview/routing/VoicePreferencesTests.cpp
         tests/mapview/routing/OnlineRoutingControlsTests.cpp
         tests/mapview/routing/planning/RouteStopsPageTests.cpp
         tests/mapview/routing/planning/RoutePlanningTouchTests.cpp
+        tests/mapview/routing/planning/RouteEndpointTouchTests.cpp
         tests/mapview/routing/planning/RouteSelectionProfileTests.cpp
         tests/mapview/routing/planning/RouteStopEditingTests.cpp
         tests/mapview/routing/planning/RouteArrivalGuidanceTests.cpp
@@ -1716,6 +1753,7 @@ if(BUILD_TESTING)
         tests/mapview/tracks/TrackRecoveryReadTests.cpp
         tests/mapview/tracks/TrackRecoveryTransactionTests.cpp
         tests/mapview/tracks/TrackWaypointTests.cpp
+        tests/mapview/tracks/waypoints/TrackWaypointPinTests.cpp
         tests/mapview/tracks/TrackSegmentTests.cpp
         tests/mapview/tracks/LiveMonitoringTests.cpp
         tests/mapview/widgets/DeviceWidgetTests.cpp
@@ -1888,10 +1926,12 @@ if(BUILD_TESTING)
         tests/offline-maps/update-batch/MapDownloadsBatchTests.cpp
         tests/offline-maps/MapDownloadsUpdateTests.cpp
         tests/offline-maps/MapDownloadsTransferReentryTests.cpp
+        tests/offline-maps/transfer/MapDownloadsConsentReentryTests.cpp
         tests/offline-maps/MapDownloadsLiveScheduleTests.cpp
+        tests/offline-maps/live-updates/MapDownloadsScheduleRetryTests.cpp
         tests/offline-maps/live-updates/MapDownloadsDueScheduleTests.cpp
         tests/offline-maps/LiveMapInventoryTests.cpp
-         src/offline-maps/MapCatalog.cpp src/offline-maps/file-discovery/MapFileDiscovery.cpp src/offline-maps/inventory/LiveMapInventory.cpp src/offline-maps/inventory/InstalledMapInventory.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/presentation/MapRowPresentation.cpp src/offline-maps/presentation/MapRowPresentation.h src/offline-maps/presentation/LocalMapOrder.h src/offline-maps/presentation/LocalMapSorting.h src/offline-maps/update-batch/MapUpdateBatchPreflight.cpp src/offline-maps/update-batch/MapUpdateBatchPreflight.h src/offline-maps/transfer/MapTransfer.cpp src/offline-maps/transfer/MapTransfer.h src/offline-maps/transfer/MapDownloadStorage.cpp src/offline-maps/transfer/MapDownloadStorage.h src/offline-maps/MapDownloadConsent.cpp src/offline-maps/consent/DownloadConsentTransaction.cpp src/offline-maps/consent/DownloadConsentTransaction.h src/offline-maps/LocalResourceOperation.cpp src/offline-maps/local-operations/LocalMapOperations.cpp src/offline-maps/catalog/InstalledSource.cpp src/offline-maps/live-updates/LiveUpdateController.cpp
+         src/offline-maps/MapCatalog.cpp src/offline-maps/file-discovery/MapFileDiscovery.cpp src/offline-maps/inventory/LiveMapInventory.cpp src/offline-maps/inventory/InstalledMapInventory.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/local-operations/MapDownloadsLocalOperations.cpp src/offline-maps/presentation/MapRowPresentation.cpp src/offline-maps/presentation/MapRowPresentation.h src/offline-maps/presentation/LocalMapOrder.h src/offline-maps/presentation/LocalMapSorting.h src/offline-maps/update-batch/MapUpdateBatchPreflight.cpp src/offline-maps/update-batch/MapUpdateBatchPreflight.h src/offline-maps/transfer/MapTransfer.cpp src/offline-maps/transfer/MapTransfer.h src/offline-maps/transfer/MapDownloadStorage.cpp src/offline-maps/transfer/MapDownloadStorage.h src/offline-maps/MapDownloadConsent.cpp src/offline-maps/consent/DownloadConsentTransaction.cpp src/offline-maps/consent/DownloadConsentTransaction.h src/offline-maps/LocalResourceOperation.cpp src/offline-maps/local-operations/LocalMapOperations.cpp src/offline-maps/catalog/InstalledSource.cpp src/offline-maps/live-updates/LiveUpdateController.cpp
         src/offline-maps/DownloadRecovery.cpp src/offline-maps/catalog/DownloadCatalog.cpp
         src/offline-maps/MapRegionBrowser.cpp src/offline-maps/RegionGeometry.cpp src/offline-maps/RegionBoundaryDownload.cpp src/offline-maps/region-coverage/RegionCoverage.cpp
         src/offline-maps/LiveUpdateSchedule.cpp)

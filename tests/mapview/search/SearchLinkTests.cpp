@@ -85,7 +85,7 @@ void SearchLinkTest::drainsExternalEntriesInOrder()
              QStringLiteral("shortcut;clear;dismiss;map:8;place:replacement;"));
 }
 
-void MapViewTest::opensGeoLinksOnPhone()
+void StartupSearchScenariosTest::opensGeoLinksOnPhone()
 {
     SearchMapWindow phone;
     phone.initialize({});
@@ -133,7 +133,7 @@ static void verifyBicycleOverrides(RoutePlanner &planner, const QSettings &setti
     QVERIFY(!settings.contains(QStringLiteral("routing/switches/bicycle/driving_style_safety")));
 }
 
-void MapViewTest::waitsForLinkedRouteStart()
+void StartupSearchScenariosTest::waitsForLinkedRouteStart()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -194,7 +194,7 @@ void SearchLinkTest::keepsBicycleLinkOverridesTemporary()
     verifyBicycleOverrides(planner, settings);
 }
 
-void MapViewTest::linkedRoutePublishesReentrantOptionChangesInOrder()
+void StartupSearchScenariosTest::linkedRoutePublishesReentrantOptionChangesInOrder()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -238,7 +238,7 @@ void MapViewTest::linkedRoutePublishesReentrantOptionChangesInOrder()
     QCOMPARE(settings.value(switchKey), QVariant(true));
 }
 
-void MapViewTest::linkedRouteContinuesAfterSettingsReload()
+void StartupSearchScenariosTest::linkedRouteContinuesAfterSettingsReload()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -299,7 +299,7 @@ void MapViewTest::linkedRouteContinuesAfterSettingsReload()
     }
 }
 
-void MapViewTest::linkedRouteUsesProfileChangedDuringOptionNotification()
+void StartupSearchScenariosTest::linkedRouteUsesProfileChangedDuringOptionNotification()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -356,7 +356,7 @@ void MapViewTest::linkedRouteUsesProfileChangedDuringOptionNotification()
     QVERIFY(!settings.contains(QStringLiteral("routing/switches/bicycle/height_obstacles")));
 }
 
-void MapViewTest::opensNavigationLinkOnPhone()
+void StartupSearchScenariosTest::opensNavigationLinkOnPhone()
 {
     SearchMapWindow phone;
     phone.initialize({});

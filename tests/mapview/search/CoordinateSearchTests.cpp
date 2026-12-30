@@ -103,7 +103,7 @@ void SearchLinkTest::parsesSharedCoordinate()
         QCOMPARE(result.toPointF(), expected);
 }
 
-void MapViewTest::opensCoordinateResultWithTouch()
+void StartupSearchScenariosTest::opensCoordinateResultWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -383,7 +383,7 @@ static void verifyCoordinateOfferBoundaries(QQuickWindow *window, MapSearch *sea
              QStringLiteral("Complete coordinates: -12.5"));
 }
 
-void MapViewTest::completesPartialCoordinateWithTouch()
+void StartupSearchScenariosTest::completesPartialCoordinateWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -546,7 +546,7 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
 }
 
-void MapViewTest::completesSouthernPartialCoordinateWithTouch()
+void StartupSearchScenariosTest::completesSouthernPartialCoordinateWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

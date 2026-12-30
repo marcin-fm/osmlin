@@ -39,7 +39,7 @@
 using namespace MapViewTestSupport;
 using SearchTestSupport::SearchMapWindow;
 
-void MapViewTest::searchesPlusCodeLocalitiesInObf()
+void StartupSearchScenariosTest::searchesPlusCodeLocalitiesInObf()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -129,7 +129,7 @@ void SearchLinkTest::discardsClosedOuterSearchOrigin()
     QVERIFY(controlled.resultUsesMapCenter());
 }
 
-void MapViewTest::selectsInitialSearchOriginWithDeviceFix()
+void StartupSearchScenariosTest::selectsInitialSearchOriginWithDeviceFix()
 {
     auto *source = new TestPositionSource;
     MapLocation locationSource(source);
@@ -173,7 +173,7 @@ void MapViewTest::selectsInitialSearchOriginWithDeviceFix()
     }
 }
 
-void MapViewTest::searchesOfflineMapsOnPhone()
+void StartupSearchScenariosTest::searchesOfflineMapsOnPhone()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -287,7 +287,7 @@ void MapViewTest::searchesOfflineMapsOnPhone()
     saveScreenshot(window, QStringLiteral("phone-search-place.png"));
 }
 
-void MapViewTest::searchesNearbyPlaceWithTouch()
+void StartupSearchScenariosTest::searchesNearbyPlaceWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -495,7 +495,7 @@ static void browseFavoriteGroups(QQuickWindow *window, MapSearch *search, const 
     QTRY_VERIFY(riverRow() >= 0);
 }
 
-void MapViewTest::searchesFavoritesWithTouch()
+void StartupSearchScenariosTest::searchesFavoritesWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

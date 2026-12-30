@@ -10,10 +10,10 @@ Item {
     required property var favorites
     required property bool active
     required property var layers
+    required property var mapView
     required property point sortReference
     readonly property alias notesAction: mediaNotesAction
     signal dismissRequested()
-    signal mapRequested(point location)
 
     function openNote(id) {
         if (!active || notes.details(id).id === undefined)
@@ -38,7 +38,10 @@ Item {
             favorites: media.favorites
             sortReference: media.sortReference
             onCloseRequested: media.layers.pop()
-            onMapRequested: location => media.mapRequested(location)
+            onMapRequested: location => {
+                media.layers.clear()
+                media.mapView.showPlace(location)
+            }
         }
     }
 

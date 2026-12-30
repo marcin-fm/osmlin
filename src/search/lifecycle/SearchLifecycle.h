@@ -20,6 +20,7 @@ public:
 private:
     friend class MapViewTest;
     friend class SearchReplacementTest;
+    friend class StartupSearchScenariosTest;
     void start();
     void finish();
     void setBusy(bool busy);

@@ -260,7 +260,7 @@ Kirigami.ApplicationWindow {
         bundledIconForAction: function(action) {
             if (action === mapFilePicker.action)
                 return Qt.resolvedUrl("drawer-open-maps.svg")
-            if (action === astronomyAction)
+            if (action === astronomyNavigation.action)
                 return Qt.resolvedUrl("plugin-ic_action_telescope.svg")
             if (action === osmEditing.notesAction || action === osmEditing.poiEditsAction)
                 return Qt.resolvedUrl("drawer-edit.svg")
@@ -277,11 +277,11 @@ Kirigami.ApplicationWindow {
         onProfilesRequested: settingsNavigation.profilesAction.trigger()
         onConfigureProfileRequested: settingsNavigation.openProfiles(true)
         onDisplayLanguageRequested: displayLanguageWorkflow.openDialog()
-        readonly property var sharedActions: [astronomyAction, media.notesAction, osmEditing.notesAction, osmEditing.poiEditsAction, osmEditing.bulkUploadAction,
+        readonly property var sharedActions: [astronomyNavigation.action, media.notesAction, osmEditing.notesAction, osmEditing.poiEditsAction, osmEditing.bulkUploadAction,
                   backupNavigation.placeBackupAction, backupNavigation.cloudBackupAction, navigationAccessibility.navigationInfoAction, deviceIntegrations.heartRateSensorAction,
                   deviceIntegrations.obd2AdapterAction, deviceIntegrations.aisReceiverAction,
                   settingsNavigation.settingsAction, settingsNavigation.profilesAction,
-                   pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpAction]
+                   pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpNavigation.action]
         compactActions: [savedPlaces.markersAction, savedPlaces.myPlacesAction, searchAction, directionsWorkflow.action, configureMapWorkflow.action,
                        offlineNavigation.drawerAction, articleReturn.guideAction, measurementPanel.action, weatherWorkflow.action,
                        dashboardAction, savedPlaces.parkingAction, recordingWorkflow.action, mapFilePicker.action]
@@ -314,21 +314,12 @@ Kirigami.ApplicationWindow {
             : Qt.resolvedUrl("drawer-" + stem + (root.globalDrawer.header.darkTheme ? "-dark.svg" : "-light.svg"))
     }
 
-    Kirigami.Action {
-        id: helpAction
-        objectName: "helpAction"
-        text: qsTr("Help")
-        icon.name: root.globalDrawer.isMenu ? "help-contents" : ""
-        icon.source: root.drawerIconSource("help")
-        onTriggered: root.pageStack.layers.push(helpPage)
-    }
-
-    Component {
-        id: helpPage
-        HelpPage {
-            help: root.helpContent
-            onCloseRequested: root.pageStack.layers.pop()
-        }
+    HelpNavigation {
+        id: helpNavigation
+        layers: root.pageStack.layers
+        help: root.helpContent
+        isMenu: root.globalDrawer.isMenu
+        iconSource: root.drawerIconSource("help")
     }
 
     DeviceIntegrations {
@@ -371,22 +362,12 @@ Kirigami.ApplicationWindow {
         articleReturn.openGuide()
     }
 
-    Kirigami.Action {
-        id: astronomyAction
-        objectName: "astronomyAction"
-        text: qsTr("Sky map")
-        icon.name: "weather-clear-night"
-        visible: root.astronomy !== null
-            && (root.plugins?.activeIds.includes("osmand.astronomy") ?? false)
-        onTriggered: root.pageStack.layers.push(astronomyPage, {location: map.center})
-    }
-
-    Component {
-        id: astronomyPage
-        AstronomyPage {
-            astronomy: root.astronomy
-            onCloseRequested: root.pageStack.layers.pop()
-        }
+    AstronomyNavigation {
+        id: astronomyNavigation
+        layers: root.pageStack.layers
+        astronomy: root.astronomy
+        plugins: root.plugins
+        mapCenter: map.center
     }
 
     WeatherWorkflow {
@@ -420,21 +401,19 @@ Kirigami.ApplicationWindow {
     MediaNotesUi {
         id: media
         notes: root.mediaNotes
+        mapView: map
         favorites: root.favorites
         active: root.mediaNotesActive
         layers: root.pageStack.layers
         sortReference: root.location?.coordinate.isValid
             ? Qt.point(root.location.coordinate.longitude, root.location.coordinate.latitude) : map.center
         onDismissRequested: placePanel.dismiss()
-        onMapRequested: location => {
-            root.pageStack.layers.clear()
-            map.showPlace(location)
-        }
     }
 
     OsmEditingUi {
         id: osmEditing
         notes: root.osmNotes
+        mapView: map
         edits: root.osmPoiEdits
         upload: root.osmBulkUpload
         active: root.editingActive
@@ -443,10 +422,6 @@ Kirigami.ApplicationWindow {
         overlay: QQC.Overlay.overlay
         onDismissRequested: placePanel.dismiss()
         onNotificationRequested: message => root.showPassiveNotification(message)
-        onMapRequested: location => {
-            root.pageStack.layers.clear()
-            map.showPlace(location)
-        }
     }
 
     function launchShortcut(id) {
@@ -511,10 +486,6 @@ Kirigami.ApplicationWindow {
         downloads: root.downloads
     }
 
-    function openWikipediaDownloads(location, title) {
-        offlineNavigation.openWikipedia(location, title)
-    }
-
     OfflineMapNavigation {
         id: offlineNavigation
         windowWidth: root.width
@@ -562,26 +533,15 @@ Kirigami.ApplicationWindow {
         isMenu: root.globalDrawer.isMenu
         drawerIconSource: root.drawerIconSource
 
-        onDismissRunNotice: root.previousRunStarted = undefined
-        onDashboardRequested: root.pageStack.layers.push(dashboardWorkflow.page)
-        onPagePushRequested: page => root.pageStack.layers.push(page)
-        onPageReplaceRequested: page => root.pageStack.layers.replace(page)
-        onCloseRequested: root.pageStack.layers.pop()
-        onFavoritesRequested: {
-            root.pageStack.layers.pop()
-            savedPlaces.openMyPlaces(0)
-        }
-        onPluginsRequested: {
-            root.pageStack.layers.pop()
-            pluginsNavigation.pluginsAction.trigger()
-        }
-        onDirectionsRequested: location => {
-            root.pageStack.layers.clear()
-            placePanel.dismiss()
-            directionsWorkflow.routeToDestination(location)
-        }
-        onSavedPlaceRequested: (location, title, detail, favorite) =>
-            savedPlaces.showSavedPlace(location, title, detail, favorite)
+    }
+
+    DashboardConnections {
+        workflow: dashboardWorkflow
+        window: root
+        places: savedPlaces
+        pluginWorkflow: pluginsNavigation
+        directions: directionsWorkflow
+        selection: placePanel
     }
 
     Component {
@@ -648,52 +608,19 @@ Kirigami.ApplicationWindow {
     pageStack.globalToolBar.style: root.pageStack.layers.depth === 1
         ? page.globalToolBarStyle : Kirigami.ApplicationHeaderStyle.Auto
 
-    Connections {
-        target: articleReturn
-        function onSavedPlaceRequested(location, title, detail) {
-            savedPlaces.showSavedPlace(location, title, detail, false)
-        }
-        function onGeoLinkRequested(target) {
-            root.openGeoLink(target)
-        }
-        function onWikipediaDownloadsRequested(location, title) {
-            root.openWikipediaDownloads(location, title)
-        }
-        function onMapDownloadsRequested() {
-            offlineNavigation.openFromArticle()
-        }
-        function onTrackOverviewRequested(row, title, travelContext) {
-            savedPlaces.openTrackOverview(row, title, travelContext)
-        }
-        function onNotificationRequested(message) {
-            root.showPassiveNotification(message)
-        }
-        function onArticleRemoved(message, action, undo) {
-            root.showPassiveNotification(message, "long", action, undo)
-        }
+    ArticleNavigationConnections {
+        workflow: articleReturn
+        savedPlacesWorkflow: savedPlaces
+        offlineWorkflow: offlineNavigation
+        window: root
     }
 
-    Connections {
-        target: placePanel
-        function onSearchNearbyRequested(coordinates) {
-            mapSearchWorkflow.openNearbySearch(coordinates)
-        }
-        function onFavoriteRequested() {
-            addFavorite.showFor(placePanel.location, placePanel.placeName, "", "")
-        }
-        function onTrackWaypointRequested() {
-            waypointDialog.showFor(placePanel.location, placePanel.placeName, placePanel.detail,
-                                   placePanel.waypointFile, placePanel.trackWaypoint)
-        }
-        function onOsmNoteRequested() {
-            osmEditing.newNote(placePanel.location)
-        }
-        function onOsmPoiRequested() {
-            osmEditing.editPoi(placePanel.location, placePanel.osmPoi)
-        }
-        function onOsmPoiDeletionRequested() {
-            osmEditing.deletePoi(placePanel.location, placePanel.osmPoi)
-        }
+    PlaceSelectionConnections {
+        selection: placePanel
+        searchWorkflow: mapSearchWorkflow
+        favoriteDialog: addFavorite
+        waypointEditor: waypointDialog
+        editingWorkflow: osmEditing
     }
 
     readonly property alias map: page.mapView

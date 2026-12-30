@@ -340,7 +340,7 @@ void panMapAndVerifyRendered(QQuickWindow *window, MapView *map)
 
 }
 
-void MapViewTest::opensMapAndKeepsItAfterInvalidInput()
+void StartupSearchScenariosTest::opensMapAndKeepsItAfterInvalidInput()
 {
     QQmlApplicationEngine engine(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -380,7 +380,7 @@ void MapViewTest::opensMapAndKeepsItAfterInvalidInput()
     panMapAndVerifyRendered(window, map);
 }
 
-void MapViewTest::rendersAndRespondsToInput()
+void StartupSearchScenariosTest::rendersAndRespondsToInput()
 {
     checkDoubleTapZoomsWithoutSelecting();
     QVERIFY(!QTest::currentTestFailed());
@@ -499,7 +499,7 @@ static void loadFlatMap(QQuickWindow *window, MapView *map, const QUrl &fixture,
     QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(flatMap = mapImage(window)), 15000);
 }
 
-void MapViewTest::tiltsMapWithTouchAndRestoresProfile()
+void StartupSearchScenariosTest::tiltsMapWithTouchAndRestoresProfile()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -568,7 +568,7 @@ void MapViewTest::tiltsMapWithTouchAndRestoresProfile()
     QCOMPARE(reopened.preferredTilt(), 90);
 }
 
-void MapViewTest::restoresMapAndCamera()
+void StartupSearchScenariosTest::restoresMapAndCamera()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

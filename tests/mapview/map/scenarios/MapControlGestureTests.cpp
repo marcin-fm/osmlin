@@ -11,7 +11,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::zoomControlRejectsMapPinch()
+void StartupSearchScenariosTest::zoomControlRejectsMapPinch()
 {
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}},

@@ -92,7 +92,6 @@
 
 namespace {
 
-constexpr int baseTileSize = 256;
 
 }
 
@@ -110,9 +109,8 @@ MapView::MapView(QQuickItem *parent)
         invalidatePoiFilters();
         update();
     });
-    connect(&m_frameRateMonitor, &FrameRateMonitor::rateChanged, this, &MapView::framesPerSecondChanged);
     setMirrorVertically(true);
-    m_navigationCamera = std::make_unique<NavigationCamera>(m_routePlanner, m_location, m_gestureActive, this);
+    m_navigationCamera = std::make_unique<NavigationCamera>(m_routePlanner, m_location, m_orientationState.gestureActive, this);
     m_locationSimulation = std::make_unique<LocationSimulation>(m_routePlanner, m_location, this);
     connect(m_locationSimulation.get(), &LocationSimulation::simulateNavigationChanged,
             this, &MapView::simulateNavigationChanged);
@@ -180,21 +178,21 @@ MapView::MapView(QQuickItem *parent)
         m_locationSimulation->guidanceRouteChanged();
     });
     initializePalette();
-    connect(&m_compass, &QCompass::readingChanged, this, [this] {
-        if (!m_compass.reading())
+    connect(&m_orientationState.compass, &QCompass::readingChanged, this, [this] {
+        if (!m_orientationState.compass.reading())
             return;
-        const auto angle = m_compass.reading()->azimuth();
+        const auto angle = m_orientationState.compass.reading()->azimuth();
         updateCompassHeading(angle);
         if (m_orientation != CompassDirection || !automaticRotationAllowed())
             return;
-        if (AutomaticBearingPolicy::shouldRotate(angle, m_requestedAzimuth, true))
+        if (AutomaticBearingPolicy::shouldRotate(angle, m_orientationState.requestedAzimuth, true))
             rotateTo(angle);
     });
-    connect(&m_compass, &QCompass::sensorError, this, [this](int) {
+    connect(&m_orientationState.compass, &QCompass::sensorError, this, [this](int) {
         updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
     });
-    connect(&m_compass, &QCompass::activeChanged, this, [this] {
-        if (!m_compass.isActive())
+    connect(&m_orientationState.compass, &QCompass::activeChanged, this, [this] {
+        if (!m_orientationState.compass.isActive())
             updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
     });
 }
@@ -265,36 +263,6 @@ QPointF MapView::markerSortReference() const
             return {coordinate.longitude(), coordinate.latitude()};
     }
     return center();
-}
-
-void MapView::setMeasureFrameRate(bool enabled)
-{
-    if (measureFrameRate() == enabled)
-        return;
-    m_frameRateMonitor.setEnabled(enabled);
-    update();
-    emit measureFrameRateChanged();
-}
-
-void MapView::setMeasureCameraDistances(bool enabled)
-{
-    if (m_measureCameraDistances == enabled)
-        return;
-    m_measureCameraDistances = enabled;
-    ++m_cameraDistanceRevision;
-    if (!enabled)
-        reportCameraDistances(0, 0);
-    update();
-    emit measureCameraDistancesChanged();
-}
-
-void MapView::reportCameraDistances(double cameraDistance, double targetDistance)
-{
-    if (m_cameraDistance == cameraDistance && m_targetDistance == targetDistance)
-        return;
-    m_cameraDistance = cameraDistance;
-    m_targetDistance = targetDistance;
-    emit cameraDistancesChanged();
 }
 
 float MapView::zoom() const
@@ -529,8 +497,8 @@ void MapView::resetAutoZoom()
 
 void MapView::rotateTo(float azimuth)
 {
-    ++m_orientationRevision;
-    m_requestedAzimuth = azimuth;
+    ++m_orientationState.orientationRevision;
+    m_orientationState.requestedAzimuth = azimuth;
     if (!m_inputs.isEmpty() && m_inputs.constLast().type == Input::Rotate)
         m_inputs.removeLast();
     m_inputs.append(Input{Input::Rotate, {}, 0, azimuth});
@@ -624,7 +592,7 @@ void MapView::setLocation(MapLocation *location)
         connect(m_location, &MapLocation::followingChanged, this, [this] { m_linkedRoadSpeed->refresh(); });
         connect(m_location, &MapLocation::centerRequested, this,
                 [this](const QGeoCoordinate &coordinate, float minimumZoom) {
-            if (m_gestureActive)
+            if (m_orientationState.gestureActive)
                 return;
             if (!m_inputs.isEmpty() && m_inputs.constLast().type == Input::CenterOnLocation)
                 minimumZoom = std::max(minimumZoom, float(m_inputs.takeLast().zoomDelta));
@@ -653,129 +621,10 @@ void MapView::setLocation(MapLocation *location)
     emit locationChanged();
 }
 
-void MapView::avoidRoadAtPlace(const QPointF &location)
-{
-    const double tileY = std::ldexp(double(OsmAnd::Utilities::get31TileNumberY(location.y())), -31);
-    const double zoomScale = std::exp2(m_zoom);
-    const double metersPerPixel = OsmAnd::Utilities::getMetersPerTileUnit(
-        m_zoom, tileY * zoomScale, baseTileSize);
-    m_routePlanner.avoidRoad(location, 32 * metersPerPixel);
-}
-
-void MapView::chooseRoutePoint(const QPointF &pixel)
-{
-    m_inputs.append(Input{Input::PickRoutePoint, pixel});
-    update();
-}
-
-void MapView::selectMapPoint(const QPointF &pixel)
-{
-    m_inputs.append(Input{Input::PickMapPoint, pixel});
-    update();
-}
-
 void MapView::showSelectionPin(const QPointF &location)
 {
     m_inputs.append(Input{Input::ShowSelectionPin, location});
     update();
-}
-
-void MapView::showPlace(const QPointF &location)
-{
-    showLinkedPlace(location, 0);
-}
-
-void MapView::showLinkedPlace(const QPointF &location, int zoom)
-{
-    m_navigationCamera->stopFollowingTimer();
-    if (m_location)
-        m_location->unlink();
-    m_inputs.append(Input{Input::ShowPlace,
-        {location.x(), std::clamp(location.y(), -85.05112878, 85.05112878)}, qreal(qBound(0, zoom, 31))});
-    update();
-}
-
-void MapView::revealPlace(const QPointF &location, const QRectF &safeRect)
-{
-    Input input{Input::RevealPlace, location};
-    input.safeRect = safeRect;
-    m_inputs.append(input);
-    update();
-}
-
-void MapView::showRouteManeuver(const QPointF &location, const QString &caption)
-{
-    m_navigationCamera->stopFollowingTimer();
-    if (m_location)
-        m_location->unlink();
-    Input input{Input::ShowManeuver,
-        {location.x(), std::clamp(location.y(), -85.05112878, 85.05112878)}};
-    input.caption = caption;
-    m_inputs.append(input);
-    update();
-}
-
-void MapView::clearSelectedPlace()
-{
-    m_inputs.append(Input{Input::HidePlace, {}});
-    update();
-}
-
-void MapView::copyCoordinates(const QPointF &location, const QString &formatted)
-{
-    QGuiApplication::clipboard()->setText(!formatted.isEmpty() ? formatted : QStringLiteral("%1, %2")
-        .arg(location.y(), 0, 'f', 6).arg(location.x(), 0, 'f', 6));
-}
-
-void MapView::routeToPlace(const QPointF &location, const QString &name, bool address)
-{
-    m_routePlanner.beginTo(location, m_location ? m_location->fix() : QGeoPositionInfo(), name, address);
-}
-
-bool MapView::openNavigationLink(const QUrl &url)
-{
-    const auto link = NavigationLink::parse(url);
-    if (!link)
-        return false;
-    m_routePlanner.beginLinkedRoute(*link, m_location ? m_location->fix() : QGeoPositionInfo());
-    if (!link->start.isValid() && m_routePlanner.state() == RoutePlanner::PickStart && m_location)
-        m_location->startUpdates();
-    return true;
-}
-
-void MapView::sortRouteStopsByDistance()
-{
-    m_routePlanner.sortStopsByDistance(m_location ? m_location->fix().coordinate() : QGeoCoordinate());
-}
-
-QString MapView::routeThroughMarkers(const QList<int> &rows, bool fromLocation, bool roundTrip)
-{
-    return routeThroughMarkersResult(rows, fromLocation, roundTrip).value(QStringLiteral("error")).toString();
-}
-
-QVariantMap MapView::routeThroughMarkersResult(const QList<int> &rows, bool fromLocation, bool roundTrip)
-{
-    if (m_openedMaps.isEmpty())
-        return {{QStringLiteral("error"), tr("Open an offline map with routing data.")}};
-    auto points = m_markers ? m_markers->selectedActiveLocations(rows) : QList<QPointF>();
-    if (points.isEmpty())
-        return {{QStringLiteral("error"), tr("Select at least one active marker.")}};
-    if (fromLocation) {
-        if (m_location)
-            m_location->startUpdates();
-        const auto fix = m_location ? m_location->fix() : QGeoPositionInfo();
-        if (!fix.isValid()) {
-            return {{QStringLiteral("error"), m_location && !m_location->message().isEmpty()
-                ? m_location->message() : tr("Your location is unavailable.")},
-                {QStringLiteral("waiting"), m_location && m_location->waiting()}};
-        }
-        points.prepend({fix.coordinate().longitude(), fix.coordinate().latitude()});
-    }
-    if (roundTrip && points.size() > 1)
-        points.append(points.constFirst());
-    if (!m_routePlanner.beginThrough(points))
-        return {{QStringLiteral("error"), tr("Select two different locations to plan a route.")}};
-    return {};
 }
 
 void MapView::reportMap(const QString &name, const QString &error, const QList<QUrl> &openedMaps,
@@ -926,11 +775,11 @@ void MapView::reportViewport(const QPointF &center, float zoom, float azimuth, c
         m_metersPerPixel = metersPerPixel;
         emit mapScaleChanged();
     }
-    if (center == m_center && zoom == m_zoom && azimuth == m_azimuth)
+    if (center == m_center && zoom == m_zoom && azimuth == m_orientationState.azimuth)
         return;
     m_center = center;
     m_zoom = zoom;
-    m_azimuth = azimuth;
+    m_orientationState.azimuth = azimuth;
     m_search->setCenter(center);
     if (effectivePalette() == Automatic && (!m_location || !m_location->deviceCoordinate().isValid()))
         refreshPalette();

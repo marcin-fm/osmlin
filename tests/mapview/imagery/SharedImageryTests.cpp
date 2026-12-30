@@ -111,6 +111,7 @@ void StreetImageryTest::selectsRemainingImageryProviderWithTouch()
 
         QSignalSpy selectedPanoramax(map, &MapView::panoramaxPictureSelected);
         const QSignalSpy selectedMapillary(map, &MapView::mapillaryPictureSelected);
+        const QSignalSpy choices(map, &MapView::multiplePoisSelected);
         auto *placePanel = window->findChild<QObject *>(QStringLiteral("placePanel"));
         QVERIFY(placePanel);
         map->mapPointSelected(QPointF(2, 48));
@@ -130,6 +131,25 @@ void StreetImageryTest::selectsRemainingImageryProviderWithTouch()
         QVERIFY(QRect(QPoint(), window->size()).contains(pin));
         QTest::touchEvent(window, touch).press(0, pin, window);
         QTest::touchEvent(window, touch).release(0, pin, window);
+        QTRY_COMPARE(choices.size(), 1);
+        const auto candidates = choices.first().first().toList();
+        QCOMPARE(candidates.size(), 2);
+        QSet<QString> entries;
+        for (const auto &candidate : candidates) {
+            const auto entry = candidate.toMap();
+            entries.insert(entry.value(QStringLiteral("name")).toString()
+                           + QStringLiteral(" — ") + entry.value(QStringLiteral("category")).toString());
+        }
+        QCOMPARE(entries, QSet<QString>({QStringLiteral("sample-image — Panoramax"),
+                                        QStringLiteral("9007199254740993 — Mapillary")}));
+        auto *chooser = window->findChild<QObject *>(QStringLiteral("multiplePoiChooser"));
+        QVERIFY(chooser);
+        QTRY_VERIFY(chooser->property("opened").toBool());
+        QQuickItem *panoramaxChoice = nullptr;
+        QTRY_VERIFY((panoramaxChoice = visibleItemWithText(window, QStringLiteral("sample-image — Panoramax"))));
+        const QPoint choicePoint = sceneCenter(panoramaxChoice);
+        QTest::touchEvent(window, touch).press(0, choicePoint, window);
+        QTest::touchEvent(window, touch).release(0, choicePoint, window);
         QTRY_COMPARE(selectedPanoramax.size(), 1);
         QCOMPARE(selectedPanoramax.first().first().toString(), QStringLiteral("sample-image"));
         QCOMPARE(selectedMapillary.size(), 0);

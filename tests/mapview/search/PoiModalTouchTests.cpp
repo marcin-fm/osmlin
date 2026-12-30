@@ -123,7 +123,7 @@ void selectBeerGardenFilter(QQuickWindow *window, MapView *map, QSettings &setti
 }
 }
 
-void MapViewTest::selectsMapPoiWithTouch()
+void StartupSearchScenariosTest::selectsMapPoiWithTouch()
 {
     QTest::failOnWarning(QRegularExpression(
         QStringLiteral("WikipediaLanguagesDialog\\.qml:\\d+: TypeError: Cannot read property '(?:width|height)' of null")));

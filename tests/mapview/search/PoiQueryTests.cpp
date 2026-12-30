@@ -147,7 +147,7 @@ void SearchHistoryTest::filtersTourismInEnglishAndFrench()
     QVERIFY(foundFrench);
 }
 
-void MapViewTest::searchesNamedPointsOfInterest()
+void StartupSearchScenariosTest::searchesNamedPointsOfInterest()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

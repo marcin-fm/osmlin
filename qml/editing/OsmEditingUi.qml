@@ -12,6 +12,7 @@ Item {
     required property OsmBulkUpload upload
     required property bool active
     required property var layers
+    required property var mapView
     required property Item dialogParent
     required property Item overlay
     readonly property alias notesAction: osmNotesAction
@@ -19,7 +20,6 @@ Item {
     readonly property alias bulkUploadAction: osmBulkUploadAction
     signal dismissRequested()
     signal notificationRequested(string message)
-    signal mapRequested(point location)
 
     function openNote(id) {
         layers.push(osmNotesPage, { noteId: id })
@@ -77,7 +77,10 @@ Item {
         OsmNotesPage {
             notes: editing.notes
             onCloseRequested: editing.layers.pop()
-            onMapRequested: location => editing.mapRequested(location)
+            onMapRequested: location => {
+                editing.layers.clear()
+                editing.mapView.showPlace(location)
+            }
         }
     }
     Kirigami.Action {

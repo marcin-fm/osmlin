@@ -1,4 +1,4 @@
-# Source size ratchet
+# Source size limits
 
 Run `python3 scripts/check-size.py --base BASE_COMMIT` from a Git worktree,
 after fetching the intended base. Use the actual target branch tip or its
@@ -14,28 +14,18 @@ older commits recognize moves. It excludes directories named `fixtures`, `data`,
 source files per directory limit; assets, generated code, third-party code and
 fixture data are not measured. File limits are 1,000 C++ lines, 500 header
 lines and 800 QML or JavaScript lines, counting all physical lines including comments and
-blank lines. Existing violations are allowed to remain or shrink, but a new
-violation or growth above a limit fails. Directory moves are judged by the
+blank lines. Every violation fails, including an unchanged or shrinking
+violation inherited from the base. Directory moves are judged by the
 count at each path. Heuristic Git rename detection may not recognize heavily
 rewritten moves; review those as new files.
 
-If a larger, coherent file or directory is genuinely preferable, add an entry
-to `scripts/size-exceptions.json`, for example:
+There are no size exceptions. Do not pack code, delete assertions, or split
+unrelated pieces merely to satisfy the limit.
 
-```json
-{"kind": "file", "path": "src/example/Example.cpp", "max": 1100,
- "reason": "Keeps the transaction and its rollback together"}
-```
-
-`kind` is `file` or `directory`, `path` is an exact repository-relative path,
-and `max` is the maximum permitted lines or direct files. Each exception must
-explain a concrete reason and is printed when used. Review and remove it when
-no longer needed. Every entry is also reported as `RETAINED` when its item is
-still oversized and within its cap, `STALE` when the item is absent or no
-longer oversized, or `OVER CAP` when the oversized item exceeds its cap.
-These reports are advisory: the normal growth ratchet determines failure, so
-an unchanged pre-existing violation above its cap does not fail. Do not pack code, delete assertions, or split unrelated
-pieces merely to satisfy the limit.
+For maintenance review, a file at or above 90% of its limit is near the limit:
+900 C++ lines, 450 header lines, or 720 QML or JavaScript lines. This 10%
+headroom is a review target, not a second enforcement threshold; split a file
+only at a cohesive responsibility boundary and preserve behavior and discovery.
 
 Function and test-example lengths are not reported: a reliable inventory across
 C++, QML and JavaScript needs language-aware parsing, and a regex would be
@@ -51,5 +41,5 @@ The Source size GitHub Actions workflow runs the checker tests and checks each
 pull request's merge checkout against the exact base SHA from the event. It
 fetches full history so that commit is available, including for pull requests
 from forks. A base branch update requires an updated pull request check. The
-check does not replace review: exceptions and their reasons must be reviewed,
-and making the check required is a repository settings decision.
+check does not replace review, and making the check required is a repository
+settings decision.

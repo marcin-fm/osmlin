@@ -8,9 +8,11 @@
 #include "tracks/recording/TrackRecorder.h"
 #include "map/LocationRadius.h"
 #include "MapViewRendererFactory.h"
+#include "map/camera/AutoZoom.h"
 #include "PinLayerOwner.h"
 #include "MapPickController.h"
 #include "PendingReveal.h"
+#include "RevealPlace.h"
 #include "map/routing/LocationSimulation.h"
 #include "map/gestures/PinchActivationPolicy.h"
 #include "articles/WikiArticle.h"
@@ -137,11 +139,11 @@ public:
         m_logicalSize = view->size();
         m_inputs = std::exchange(view->m_inputs, {});
         m_ruler.synchronize(view->m_tapRuler.revision());
-        m_initialElevation = view->m_elevation;
+        m_initialElevation = view->m_orientationState.elevation;
         m_measurementRenderer.synchronize(view->m_measurementPaths, view->m_measurementPoints,
                                           view->m_measurementSelection);
         m_orientation = view->m_orientation;
-        m_orientationRevision = view->m_orientationRevision;
+        m_orientationRevision = view->m_orientationState.orientationRevision;
         m_stylePending |= m_rasterRenderer.synchronize(*view->m_rasterSelection, *view, bool(m_renderer));
         if (m_night != view->m_night) {
             m_night = view->m_night;
@@ -241,7 +243,7 @@ public:
                                     view->m_tracks, view->m_recorder);
         if (view->m_openRequests->synchronize(m_openRequest)) {
             m_lastCameraDistances.reset();
-            m_initialAzimuth = view->m_requestedAzimuth;
+            m_initialAzimuth = view->m_orientationState.requestedAzimuth;
             m_openPending = true;
             m_reportedAvailability.reset();
         }
@@ -264,7 +266,7 @@ public:
         m_scale = scale;
         if (m_openPending) {
             m_openPending = false;
-            m_autoZoomTarget.reset();
+            m_autoZoom.cancel();
             openMaps(size);
         }
 
@@ -322,7 +324,7 @@ public:
             m_pendingReveal.beginFrame(m_inputs);
             if (!m_holdPendingRevealForTest)
                 if (const auto *pending = m_pendingReveal.pending()) {
-                    revealPlace(*pending);
+                    revealPlace(*m_renderer, *pending, m_scale);
                     m_pendingReveal.finishConsumption();
                 }
             for (const auto &input : std::as_const(m_inputs))
@@ -331,7 +333,8 @@ public:
                 const auto *pending = m_pendingReveal.pending();
                 m_pendingRevealObserverForTest(pending != nullptr, pending ? pending->position : QPointF());
             }
-            advanceAutoZoom();
+            if (m_autoZoom.advance(*m_renderer))
+                update();
             const auto trackZoom = qRound(m_renderer->getZoom());
             m_panoramax.update(*m_renderer, trackZoom, m_scale);
             m_mapillary.update(*m_renderer, trackZoom, m_scale);
@@ -662,50 +665,6 @@ private:
         return {qRound(point.x() * m_scale), qRound(point.y() * m_scale)};
     }
 
-    void startAutoZoom(const QPointF &position, double distance)
-    {
-        const auto size = framebufferObject()->size();
-        const OsmAnd::LatLon origin(std::clamp(position.y(), -85.05112878, 85.05112878), position.x());
-        const auto bearing = m_renderer->getAzimuth();
-        const auto ahead = OsmAnd::Utilities::rhumbDestinationPoint(origin, distance, -bearing);
-        const auto start = OsmAnd::Utilities::convertLatLonTo31(origin);
-        const auto end = OsmAnd::Utilities::convertLatLonTo31(
-            {std::clamp(ahead.latitude, -85.05112878, 85.05112878), ahead.longitude});
-        const auto height = [this](const OsmAnd::PointI &point) {
-            const auto meters = m_renderer->getHeightOfLocation(point);
-            return std::isfinite(meters) && meters > -20000.0f ? meters : 0.0f;
-        };
-        const auto zoom = m_renderer->getZoom();
-        const auto expected = m_renderer->getSurfaceZoomAfterPinchWithParams(
-            start, zoom, bearing, start, height(start), {size.width() / 2, size.height() / 2},
-            end, height(end), {size.width() / 2, size.height() / 3});
-        if (!std::isfinite(expected) || expected < 0)
-            return;
-        const auto target = std::clamp(expected, m_renderer->getMinZoomLevel(), m_renderer->getMaxZoomLevel());
-        if (std::abs(target - zoom) < 0.15f)
-            return;
-        if (!m_autoZoomTarget)
-            m_autoZoomFrame.start();
-        m_autoZoomTarget = target;
-    }
-
-    void advanceAutoZoom()
-    {
-        if (!m_autoZoomTarget)
-            return;
-        const auto zoom = m_renderer->getZoom();
-        const auto remaining = *m_autoZoomTarget - zoom;
-        // Android's speed zoom uses a constant rate of one zoom level per ten seconds.
-        const auto step = m_autoZoomFrame.restart() * 0.0001f;
-        if (std::abs(remaining) <= step) {
-            m_renderer->setZoom(*m_autoZoomTarget);
-            m_autoZoomTarget.reset();
-        } else {
-            m_renderer->setZoom(zoom + std::copysign(step, remaining));
-            update();
-        }
-    }
-
     void showLocation(const MapRenderInput &input)
     {
         const auto location = OsmAnd::Utilities::convertLatLonTo31({input.position.y(), input.position.x()});
@@ -717,21 +676,6 @@ private:
                 : std::max(16.0f, m_renderer->getZoom()));
         m_renderer->setTarget(location);
         m_pick.show(*m_renderer, location, input.caption, m_scale);
-    }
-
-    void revealPlace(const MapRenderInput &input)
-    {
-        const auto location = OsmAnd::Utilities::convertLatLonTo31({input.position.y(), input.position.x()});
-        OsmAnd::PointI screen;
-        if (!m_renderer->obtainScreenPointFromPosition(location, screen, true))
-            return;
-        const auto safe = input.safeRect;
-        const QPointF logical(screen.x / m_scale, screen.y / m_scale);
-        const QPointF desired(std::clamp(logical.x(), safe.left(), safe.right()),
-                              std::clamp(logical.y(), safe.top(), safe.bottom()));
-        if (desired == logical)
-            return;
-        m_renderer->setMapTarget(pixel(desired), location);
     }
 
     void fitBounds(const MapRenderInput &input)
@@ -784,11 +728,11 @@ private:
                 QMetaObject::invokeMethod(qApp, [request, azimuth, generation = m_openRequest.generation,
                                                revision = m_orientationRevision] {
                     auto *view = request->view.data();
-                    if (!view || view->m_openRequests->generation() != generation || view->m_orientationRevision != revision)
+                    if (!view || view->m_openRequests->generation() != generation || view->m_orientationState.orientationRevision != revision)
                         return;
-                    view->m_requestedAzimuth = azimuth;
+                    view->m_orientationState.requestedAzimuth = azimuth;
                     if (view->m_orientation == MapView::ManualRotation) {
-                        view->m_manualAzimuth = azimuth;
+                        view->m_orientationState.manualAzimuth = azimuth;
                         emit view->orientationChanged();
                     }
                 }, Qt::QueuedConnection);
@@ -824,10 +768,10 @@ private:
                 {std::clamp(input.position.y(), -85.05112878, 85.05112878), input.position.x()}));
             break;
         case MapRenderInput::AutoZoom:
-            startAutoZoom(input.position, input.zoomDelta);
+            m_autoZoom.start(*m_renderer, framebufferObject()->size(), input.position, input.zoomDelta);
             break;
         case MapRenderInput::CancelAutoZoom:
-            m_autoZoomTarget.reset();
+            m_autoZoom.cancel();
             break;
         case MapRenderInput::PickRoutePoint:
         case MapRenderInput::PickMeasurementPoint:
@@ -933,8 +877,7 @@ private:
     quint64 m_orientationRevision = 0;
     PinchActivationPolicy::State m_pinchActivation;
     std::optional<OsmAnd::PointI> m_anchor;
-    std::optional<float> m_autoZoomTarget;
-    QElapsedTimer m_autoZoomFrame;
+    AutoZoom m_autoZoom;
 };
 
 QQuickFramebufferObject::Renderer *createMapViewRenderer(MapView *view)

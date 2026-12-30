@@ -183,6 +183,7 @@ signals:
 
 private:
     friend class MapViewTest;
+    friend class StartupSearchScenariosTest;
     friend class SearchReplacementTest;
     friend class PoiFilterTest;
     friend class SearchLifecycle;
