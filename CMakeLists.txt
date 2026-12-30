@@ -1469,6 +1469,7 @@ if(BUILD_TESTING)
         tests/mapview/help/WideMenuTouchTests.cpp
         tests/mapview/help/HelpTest.h
         tests/mapview/routing/RoutePlacesTests.cpp
+        tests/mapview/routing/places/FollowedTrackWaypointsTests.cpp
         tests/mapview/routing/places/RoutePlaceMatchingTests.cpp
         tests/mapview/routing/places/WaypointDismissalTests.cpp
         tests/mapview/routing/places/RoutePlacesTestSupport.h
