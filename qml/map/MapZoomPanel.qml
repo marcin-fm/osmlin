@@ -26,6 +26,15 @@ Rectangle {
     signal orientationHintRequested()
     signal accessibleLocationRequested()
 
+    function containsZoomControl(point: point): bool {
+        for (let index = 0; index < zoomButtons.count; ++index) {
+            const button = zoomButtons.itemAt(index)
+            if (button && button.visible && button.contains(button.mapFromItem(panel, point)))
+                return true
+        }
+        return false
+    }
+
     width: zoomControls.implicitWidth
     height: zoomControls.implicitHeight
     color: "transparent"
@@ -124,6 +133,7 @@ Rectangle {
             ColumnLayout {
                 spacing: 16
                 Repeater {
+                    id: zoomButtons
                     model: [1, -1]
                     delegate: MapHudButton {
                         required property int modelData

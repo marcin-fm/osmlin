@@ -163,6 +163,7 @@ Kirigami.Page {
                         && (!placePanel.visible || !placePanel.contains(placePanel.mapFromItem(map, position)))
                         && (!routePanel.visible || !routePanel.contains(routePanel.mapFromItem(map, position)))
                         && (!measurementPanel.visible || !measurementPanel.contains(measurementPanel.mapFromItem(map, position)))
+                        && (!mapZoomPanel.visible || !mapZoomPanel.containsZoomControl(mapZoomPanel.mapFromItem(map, position)))
                 }
             }
             placeActionsPanel: placePanel

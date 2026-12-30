@@ -12,6 +12,7 @@ private slots:
     void preservesAppearancePreviewAfterRejectedStyle();
     void rendersAndRespondsToInput();
     void tiltsMapWithTouchAndRestoresProfile();
+    void zoomControlRejectsMapPinch();
     void restoresMapAndCamera();
     void searchesOfflineMapsOnPhone();
     void selectsInitialSearchOriginWithDeviceFix();
