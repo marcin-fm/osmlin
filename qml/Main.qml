@@ -543,26 +543,15 @@ Kirigami.ApplicationWindow {
         isMenu: root.globalDrawer.isMenu
         drawerIconSource: root.drawerIconSource
 
-        onDismissRunNotice: root.previousRunStarted = undefined
-        onDashboardRequested: root.pageStack.layers.push(dashboardWorkflow.page)
-        onPagePushRequested: page => root.pageStack.layers.push(page)
-        onPageReplaceRequested: page => root.pageStack.layers.replace(page)
-        onCloseRequested: root.pageStack.layers.pop()
-        onFavoritesRequested: {
-            root.pageStack.layers.pop()
-            savedPlaces.openMyPlaces(0)
-        }
-        onPluginsRequested: {
-            root.pageStack.layers.pop()
-            pluginsNavigation.pluginsAction.trigger()
-        }
-        onDirectionsRequested: location => {
-            root.pageStack.layers.clear()
-            placePanel.dismiss()
-            directionsWorkflow.routeToDestination(location)
-        }
-        onSavedPlaceRequested: (location, title, detail, favorite) =>
-            savedPlaces.showSavedPlace(location, title, detail, favorite)
+    }
+
+    DashboardConnections {
+        workflow: dashboardWorkflow
+        window: root
+        places: savedPlaces
+        pluginWorkflow: pluginsNavigation
+        directions: directionsWorkflow
+        selection: placePanel
     }
 
     Component {

@@ -554,6 +554,7 @@ set(osmlin_qml_files
     qml/offline-maps/InstalledDownloadReactions.qml
     qml/MapAvailability.qml
     qml/Main.qml
+    qml/widgets/navigation/DashboardConnections.qml
     qml/map/navigation/PlaceSelectionConnections.qml
     qml/articles/ArticleNavigationConnections.qml
     qml/astronomy/navigation/AstronomyNavigation.qml
