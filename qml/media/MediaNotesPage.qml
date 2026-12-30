@@ -27,7 +27,7 @@ Kirigami.ScrollablePage {
     readonly property bool gridPortrait: height >= width
     readonly property int gridColumns: gridPinch.previewColumns
         || (gridPortrait ? mediaNotes.portraitGridColumns : mediaNotes.landscapeGridColumns)
-        || (gridPortrait ? 4 : 7)
+        || (gridPortrait ? 2 : 4)
     readonly property var mediaTypes: ["Photo", "Video", "Audio"]
     readonly property var visibleNotes: {
         const notes = libraryNotes
@@ -542,9 +542,9 @@ Kirigami.ScrollablePage {
                                 Layout.fillWidth: true
                                 readonly property bool selected: page.selectedIds.includes(modelData.id)
                                 readonly property var attachment: page.favoriteSummaries[page.mediaNotes.attachmentKey(modelData.id)]
-                                leftPadding: mirrored && moreButton.visible
+                                leftPadding: !page.mediaNotes.gridView && mirrored && moreButton.visible
                                     ? moreButton.width + Kirigami.Units.smallSpacing : padding
-                                rightPadding: !mirrored && moreButton.visible
+                                rightPadding: !page.mediaNotes.gridView && !mirrored && moreButton.visible
                                     ? moreButton.width + Kirigami.Units.smallSpacing : padding
                                 text: (page.selecting ? (selected ? "☑ " : "☐ ") : "") + modelData.title
                                 icon.name: modelData.icon
@@ -552,11 +552,17 @@ Kirigami.ScrollablePage {
                                     ? (selected ? qsTr("Selected") : qsTr("Not selected")) : ""
                                 QQC.ToolButton {
                                     id: moreButton
+                                    z: 1
                                     objectName: "mediaNoteMenu-" + noteRow.modelData.id
                                     x: noteRow.mirrored ? 0 : noteRow.width - width
-                                    anchors.verticalCenter: parent.verticalCenter
+                                    y: page.mediaNotes.gridView ? 0 : (parent.height - height) / 2
                                     visible: !page.selecting
                                     text: "⋮"
+                                    background: Rectangle {
+                                        visible: page.mediaNotes.gridView
+                                        color: moreButton.palette.button
+                                        radius: Kirigami.Units.smallSpacing
+                                    }
                                     Accessible.name: qsTr("Actions for %1").arg(noteRow.modelData.title)
                                     onClicked: {
                                         libraryItemMenu.targetId = noteRow.modelData.id
@@ -565,6 +571,7 @@ Kirigami.ScrollablePage {
                                 }
                                 contentItem: ColumnLayout {
                                     Image {
+                                        objectName: "mediaNoteThumbnail-" + noteRow.index
                                         visible: page.mediaNotes.gridView && noteRow.modelData.type === "Photo"
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: visible ? Kirigami.Units.gridUnit * 5 : 0
@@ -574,6 +581,7 @@ Kirigami.ScrollablePage {
                                         source: visible ? page.mediaNotes.localUrl(noteRow.modelData.id) : ""
                                     }
                                     QQC.Label {
+                                        objectName: "mediaNoteTitle-" + noteRow.index
                                         Layout.fillWidth: true
                                         text: noteRow.text
                                         textFormat: Text.PlainText
