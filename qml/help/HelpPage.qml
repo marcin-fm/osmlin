@@ -170,7 +170,8 @@ Kirigami.ScrollablePage {
                 readerUrl = ""
                 errorMessage = indexError
                 const saved = catalogPosition
-                const generation = ++positionGeneration
+                invalidatePosition()
+                const generation = positionGeneration
                 if (saved)
                     Qt.callLater(() => { if (generation === positionGeneration) restoreResult(saved) })
             }
