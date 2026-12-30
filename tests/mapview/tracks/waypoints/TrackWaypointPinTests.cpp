@@ -202,11 +202,17 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
     fixture.restore(bridge);
     if (QTest::currentTestFailed())
         return;
+    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")));
+    QVERIFY(markers.add(QStringLiteral("Waypoint duplicate"), bridge + QPointF(0.000005, 0)));
+    map->setMarkers(&markers);
+    QTest::qWait(1000);
     window->grabWindow();
     const QPoint center = sceneCenter(map);
     QSignalSpy selected(map, &MapView::trackWaypointSelected);
+    QSignalSpy chooser(map, &MapView::multiplePoisSelected);
     tap(center);
     QTRY_COMPARE(selected.size(), 1);
+    QVERIFY(chooser.isEmpty());
     QCOMPARE(selected.first().at(0).toString(), trackName);
     QCOMPARE(selected.first().at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("Bridge"));
 
@@ -214,6 +220,7 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
     checkSavedPinActions(window, touch, panel);
     if (QTest::currentTestFailed())
         return;
+    map->setMarkers(nullptr);
     QVERIFY(tracks.setShown(tracks.rowForFile(trackName), false));
     QVERIFY(tracks.visibleWaypointPins().isEmpty());
     recorder.start();

@@ -199,13 +199,20 @@ void SavedPlaceSelectionTest::selectsVisibleFavoritesWithTouch()
     }
     QVERIFY(markerAction >= 0);
     QTRY_VERIFY(visibleItemWithText(window, QStringLiteral("Touch marker — Map marker")));
-    QVERIFY(markers.remove(0));
+    QVERIFY(markers.setPassed(0, true));
     map->activateMapChoice(markerAction);
     QVERIFY(markerSelected.isEmpty());
+    MapMarkers replacementMarkers(directory.filePath(QStringLiteral("replacement-markers.json")));
+    QVERIFY(replacementMarkers.add(QStringLiteral("Touch marker"), markerLocation));
+    map->setMarkers(&replacementMarkers);
+    map->activateMapChoice(markerAction);
+    QVERIFY(markerSelected.isEmpty());
+    map->setMarkers(&markers);
     auto *markerChooser = window->findChild<QObject *>(QStringLiteral("multiplePoiChooser"));
     QVERIFY(markerChooser);
     QVERIFY(QMetaObject::invokeMethod(markerChooser, "reject"));
     QTRY_VERIFY(!markerChooser->property("visible").toBool());
+    QVERIFY(markers.remove(0));
     QVERIFY(markers.add(QStringLiteral("Touch marker"), markerLocation));
     QTest::qWait(1000);
     multiplePoisSelected.clear();
@@ -328,6 +335,7 @@ void SavedPlaceSelectionTest::selectsVisibleFavoritesWithTouch()
     map->setFavorites(&favorites);
     map->setShowFavorites(true);
     QVERIFY(markers.add(QStringLiteral("On favorite"), location + QPointF(0.000005, 0)));
+    QVERIFY(markers.add(QStringLiteral("Outside tolerance"), location + QPointF(0.000011, 0)));
     map->setMarkers(&markers);
     auto *duplicateClose = static_cast<QQuickItem *>(nullptr);
     QTest::qWait(1000);
@@ -335,9 +343,15 @@ void SavedPlaceSelectionTest::selectsVisibleFavoritesWithTouch()
     timedTap(tapPoint);
     QTRY_COMPARE_WITH_TIMEOUT(multiplePoisSelected.size(), 1, 5000);
     const auto duplicateChoices = multiplePoisSelected.first().first().toList();
-    QCOMPARE(duplicateChoices.size(), 3);
+    QCOMPARE(duplicateChoices.size(), 4);
+    bool foundOutside = false;
     for (const auto &candidate : duplicateChoices)
-        QVERIFY(candidate.toMap().value(QStringLiteral("name")).toString() != QStringLiteral("On favorite"));
+    {
+        const auto name = candidate.toMap().value(QStringLiteral("name")).toString();
+        QVERIFY(name != QStringLiteral("On favorite"));
+        foundOutside |= name == QStringLiteral("Outside tolerance");
+    }
+    QVERIFY(foundOutside);
     map->setMarkers(nullptr);
     QVariantMap firstDetails;
     QVariantMap secondDetails;
