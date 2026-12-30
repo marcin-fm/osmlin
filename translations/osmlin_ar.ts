@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="ar">
+<context><name>SearchPage</name>
+<message><source>Back to route stops</source><translation>العودة إلى محطات المسار</translation></message>
+</context>
 <context><name>RegionCoverage</name>
 <message><source>Africa</source><translation>إفريقيا</translation></message>
 <message><source>Antarctica</source><translation>القارة القطبية الجنوبية</translation></message>
@@ -59,6 +62,7 @@
 <message><source>Boat</source><translation>قارب</translation></message>
 </context>
 <context><name>Main</name>
+<message><source>Discard and return to map</source><translation>تجاهل والعودة إلى الخريطة</translation></message>
 <message><source>osmlin does not currently show scheduled departure times.</source><translation>لا يعرض osmlin حاليًا أوقات المغادرة المجدولة.</translation></message>
 <message><source>Route calculation method</source><translation>طريقة حساب المسار</translation></message>
 <message><source>Auto (Fastest available)</source><translation>أوتوماتيكي (الأسرع المتاح)</translation></message>

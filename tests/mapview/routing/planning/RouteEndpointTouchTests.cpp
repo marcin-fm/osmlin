@@ -205,6 +205,18 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     QCOMPARE(history.backupEntries(), historyBefore);
     QCOMPARE(planner->points(), originalRoute);
     QVERIFY(selectedTargets.isEmpty());
+    QVERIFY(tap(QStringLiteral("addRouteStop"), QStringLiteral("routeStopsPage")));
+    QVERIFY(tap(QStringLiteral("routePointSearch")));
+    QTRY_VERIFY(item(QStringLiteral("routePointSearchPage")));
+    auto *searchBack = window->findChild<QObject *>(QStringLiteral("closeSearchAction"));
+    QVERIFY(searchBack);
+    QCOMPARE(searchBack->property("text").toString(), QStringLiteral("Back to route stops"));
+    QVERIFY(QMetaObject::invokeMethod(searchBack, "trigger"));
+    QTRY_VERIFY(!item(QStringLiteral("routePointSearchPage")));
+    QCOMPARE(planner->draftStops(), expectedStops);
+    auto *stopsBack = window->findChild<QObject *>(QStringLiteral("closeRouteStops"));
+    QVERIFY(stopsBack);
+    QCOMPARE(stopsBack->property("text").toString(), QStringLiteral("Discard and return to map"));
     saveScreenshot(window, QStringLiteral("phone-route-endpoint-draft.png"));
     QVERIFY(tap(QStringLiteral("applyRouteStops")));
     QTRY_VERIFY(!item(QStringLiteral("routeStopsPage")));
@@ -229,7 +241,9 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     QCOMPARE(planner->stops(), committedStops);
     QCOMPARE(planner->draftStops().size(), committedStops.size() + 1);
     QCOMPARE(planner->draftStops().last(), QPointF(24.18, 56.93));
-    QVERIFY(tap(QStringLiteral("cancelRouteStops")));
+    stopsBack = window->findChild<QObject *>(QStringLiteral("closeRouteStops"));
+    QVERIFY(stopsBack);
+    QVERIFY(QMetaObject::invokeMethod(stopsBack, "trigger"));
     QTRY_VERIFY(!item(QStringLiteral("routeStopsPage")));
     QCOMPARE(planner->stops(), committedStops);
 }

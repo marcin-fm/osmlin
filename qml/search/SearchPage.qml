@@ -93,7 +93,7 @@ Kirigami.ScrollablePage {
 title: qsTr("Search offline maps")
     actions: Kirigami.Action {
         objectName: "closeSearchAction"
-        text: qsTr("Back to map")
+        text: page.selectingRoutePoint ? qsTr("Back to route stops") : qsTr("Back to map")
         icon.name: "go-previous"
         onTriggered: page.closeRequested()
     }

@@ -19,7 +19,7 @@ Kirigami.ScrollablePage {
     Component.onDestruction: stopsPage.planner.cancelStopEdit()
     actions: Kirigami.Action {
         objectName: "closeRouteStops"
-        text: qsTranslate("Main", "Back to map")
+        text: qsTranslate("Main", "Discard and return to map")
         icon.name: "go-previous"
         onTriggered: stopsPage.closeRequested()
     }

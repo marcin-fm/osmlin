@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="fr">
+<context><name>SearchPage</name>
+<message><source>Back to route stops</source><translation>Retour aux étapes de l’itinéraire</translation></message>
+</context>
 <context><name>RegionCoverage</name>
 <message><source>Africa</source><translation>Afrique</translation></message>
 <message><source>Antarctica</source><translation>Antarctique</translation></message>
@@ -59,6 +62,7 @@
 <message><source>Boat</source><translation>Bateau</translation></message>
 </context>
 <context><name>Main</name>
+<message><source>Discard and return to map</source><translation>Abandonner et revenir à la carte</translation></message>
 <message><source>osmlin does not currently show scheduled departure times.</source><translation>osmlin n’affiche pas encore les horaires de départ prévus.</translation></message>
 <message><source>Route calculation method</source><translation>Méthode de calcul d’itinéraire</translation></message>
 <message><source>Auto (Fastest available)</source><translation>Automatique (le plus rapide)</translation></message>
