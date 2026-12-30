@@ -23,6 +23,80 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::navigatesBackupCategoriesWithKeyboard_data()
+{
+    QTest::addColumn<int>("width");
+    QTest::addColumn<int>("height");
+    QTest::newRow("phone") << 360 << 580;
+    QTest::newRow("desktop") << 1090 << 710;
+}
+
+void MapViewTest::navigatesBackupCategoriesWithKeyboard()
+{
+    QFETCH(int, width);
+    QFETCH(int, height);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    PlaceBackup backup(favorites, tracks);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("placeBackup"), QVariant::fromValue(&backup)},
+                                           {QStringLiteral("width"), width}, {QStringLiteral("height"), height}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("placeBackupDialog"));
+    QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "openManual"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *heading = sceneItem(window->contentItem(), QStringLiteral("backupPlacesGroup"));
+    auto *selection = sceneItem(window->contentItem(), QStringLiteral("backupPlacesGroupSelection"));
+    auto *category = sceneItem(window->contentItem(), QStringLiteral("backupFavorites"));
+    auto *close = sceneItem(window->contentItem(), QStringLiteral("placeBackupDialogClose"));
+    QVERIFY(heading && selection && category && close);
+    close->forceActiveFocus();
+    bool reachedHeading = false;
+    bool reachedSelection = false;
+    for (int i = 0; i < 32; ++i) {
+        QTest::keyClick(window, Qt::Key_Tab);
+        reachedHeading |= heading->hasActiveFocus();
+        reachedSelection |= selection->hasActiveFocus();
+    }
+    QVERIFY(reachedHeading);
+    QVERIFY(reachedSelection);
+    bool reverseHeading = false;
+    bool reverseSelection = false;
+    for (int i = 0; i < 32; ++i) {
+        QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+        reverseHeading |= heading->hasActiveFocus();
+        reverseSelection |= selection->hasActiveFocus();
+    }
+    QVERIFY(reverseHeading);
+    QVERIFY(reverseSelection);
+    heading->forceActiveFocus();
+    const bool expanded = category->isVisible();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(category->isVisible(), !expanded);
+    if (expanded) {
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(category->isVisible());
+    }
+    bool reachedCategory = false;
+    for (int i = 0; i < 32; ++i) {
+        QTest::keyClick(window, Qt::Key_Tab);
+        reachedCategory |= category->hasActiveFocus();
+    }
+    QVERIFY(reachedCategory);
+    category->forceActiveFocus();
+    const auto checked = category->property("checked").toBool();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(category->property("checked").toBool(), !checked);
+    revealControl(selection);
+    auto *touch = QTest::createTouchDevice();
+    const auto state = selection->property("checkState").toInt();
+    QVERIFY(CheckedTouch::tapControl(window, touch, selection));
+    QTRY_VERIFY(selection->property("checkState").toInt() != state);
+}
+
 static void checkBackupGroupEdges(bool rtl, int height)
 {
     const auto oldDirection = QGuiApplication::layoutDirection();
