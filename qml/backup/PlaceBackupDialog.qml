@@ -13,6 +13,7 @@ Kirigami.Dialog {
     title: qsTr("Backup and restore")
     readonly property bool compact: parent.width < Kirigami.Units.gridUnit * 36
     readonly property bool hasSelection: settingsGroup.selected + placesGroup.selected + resourcesGroup.selected > 0
+    readonly property var verticalScrollBar: contentItem.QQC.ScrollBar.vertical
     standardButtons: Kirigami.Dialog.NoButton
     closePolicy: QQC.Popup.CloseOnEscape
     padding: compact ? 0 : Kirigami.Units.largeSpacing
@@ -148,6 +149,9 @@ Kirigami.Dialog {
         readonly property var available: categories.filter(row => row.available)
         readonly property int selected: available.filter(row => row.checked).length
         Layout.fillWidth: true
+        // The ScrollView overlays its vertical scrollbar on the content.
+        // Keep both the heading and its selection target out of that lane.
+        Layout.rightMargin: dialog.verticalScrollBar.visible ? dialog.verticalScrollBar.width : 0
         visible: available.length > 0
         spacing: 0
 
@@ -202,11 +206,10 @@ Kirigami.Dialog {
                 tristate: true
                 checkState: group.selected === 0 ? Qt.Unchecked
                     : group.selected === group.available.length ? Qt.Checked : Qt.PartiallyChecked
-                nextCheckState: function() {
+                onClicked: {
                     const select = group.selected !== group.available.length
                     for (const row of group.available)
                         row.checked = select
-                    return select ? Qt.Checked : Qt.Unchecked
                 }
             }
         }
