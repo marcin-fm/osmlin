@@ -237,7 +237,9 @@ void SavedPlaceSelectionTest::selectsVisibleFavoritesWithTouch()
     timedTap(sceneCenter(markerChoice));
     QTRY_COMPARE(markerSelected.size(), 1);
     QCOMPARE(markerSelected.constFirst().at(1).toString(), QStringLiteral("Touch marker"));
+    QCOMPARE(markerSelected.constFirst().at(2).toString(), markers.activeMarkers().constFirst().id);
     QTRY_VERIFY(panel->property("opened").toBool());
+    QCOMPARE(panel->property("markerIdentity").toString(), markers.activeMarkers().constFirst().id);
     markerClose = sceneItem(panel, QStringLiteral("closePlace"));
     QVERIFY(markerClose);
     timedTap(sceneCenter(markerClose));

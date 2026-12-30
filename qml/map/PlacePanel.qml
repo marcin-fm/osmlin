@@ -46,6 +46,8 @@ QQC.Pane {
     property string detail
     property int mapZoom: 15
     property bool saved: false
+    property string markerIdentity: ""
+    property int markerState: -1
     property bool wikipedia: false
     property bool historical: false
     property bool opened: false
@@ -398,10 +400,10 @@ QQC.Pane {
             }
             PlaceShortcut {
                 objectName: panel.compactLayout ? "markPlace" : ""
-                text: qsTr("Marker")
-                Accessible.name: qsTr("Add map marker")
+                text: panel.markerState === 0 ? qsTr("Passed") : panel.markerState === 1 ? qsTr("Restore") : qsTr("Marker")
+                Accessible.name: panel.markerState === 0 ? qsTr("Mark as passed") : panel.markerState === 1 ? qsTr("Restore marker") : qsTr("Add map marker")
                 glyph: "place-marker.svg"
-                enabled: panel.markersAvailable
+                enabled: panel.markersAvailable && (panel.markerIdentity.length === 0 || panel.markerState >= 0)
                 onClicked: panel.markerRequested()
             }
             PlaceShortcut {
@@ -537,8 +539,9 @@ QQC.Pane {
             }
             QQC.Button {
                 objectName: panel.compactLayout ? "" : "markPlace"
-                text: qsTr("Add map marker")
+                text: panel.markerState === 0 ? qsTr("Mark as passed") : panel.markerState === 1 ? qsTr("Restore marker") : qsTr("Add map marker")
                 visible: !panel.compactLayout && panel.markersAvailable
+                enabled: panel.markerIdentity.length === 0 || panel.markerState >= 0
                 onClicked: panel.markerRequested()
             }
             QQC.Button {

@@ -418,6 +418,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [x] Offer a chooser for overlapping visible favorites, POIs and supported map objects while preserving their selection actions.
 - [ ] Match Android's overlap behavior for layers whose objects are not independently rendered or selectable yet, including culled AIS targets.
 - [x] Include eligible standalone map markers in overlapping place selection, suppressing markers on visible favorites or waypoints.
+- [x] Preserve a selected marker's identity when opening its place panel and offer passing or restoring it instead of creating a duplicate.
 - [ ] Resolve marker source amenities even when they are not among the touched POIs, and support other origins (including legacy markers and relations).
   - [x] Preserve supported POI node and way identity for new markers and merge a matching touched amenity without merging unrelated standalone markers.
 - [ ] Add Android's map-marker visibility and select-on-single-tap settings and long-press object selection.

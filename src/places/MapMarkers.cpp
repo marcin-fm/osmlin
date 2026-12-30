@@ -235,6 +235,7 @@ QVariant MapMarkers::data(const QModelIndex &index, int role) const
     case TrackFile: return marker.trackFile;
     case TrackGroup: return QFileInfo(marker.trackFile).completeBaseName();
     case CreatedAt: return marker.createdAt;
+    case Id: return marker.id;
     default: return {};
     }
 }
@@ -243,7 +244,27 @@ QHash<int, QByteArray> MapMarkers::roleNames() const
 {
     return {{Name, "markerName"}, {Location, "markerLocation"}, {Color, "markerColor"}, {Passed, "markerPassed"},
             {FromFavorite, "fromFavorite"}, {FavoriteGroup, "favoriteGroup"}, {TrackFile, "trackFile"},
-            {TrackGroup, "trackGroup"}, {CreatedAt, "markerCreatedAt"}};
+            {TrackGroup, "trackGroup"}, {CreatedAt, "markerCreatedAt"}, {Id, "markerId"}};
+}
+
+int MapMarkers::markerState(const QString &id) const
+{
+    if (id.isEmpty())
+        return -1;
+    for (const auto &marker : m_markers)
+        if (marker.id == id)
+            return marker.passed ? 1 : 0;
+    return -1;
+}
+
+bool MapMarkers::setPassedById(const QString &id, bool passed)
+{
+    if (id.isEmpty())
+        return false;
+    for (int row = 0; row < m_markers.size(); ++row)
+        if (m_markers.at(row).id == id)
+            return setPassed(row, passed);
+    return false;
 }
 
 QString MapMarkers::error() const

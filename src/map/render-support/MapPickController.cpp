@@ -131,7 +131,7 @@ void MapPickController::pickSymbol(OsmAnd::IMapRenderer &renderer, const OsmAnd:
                     if (!owner || view->m_markers != owner || !owner->activeMarkers().contains(marker))
                         return;
                     view->showSelectionPin(marker.location);
-                    emit view->mapMarkerSelected(marker.location, marker.name);
+                    emit view->mapMarkerSelected(marker.location, marker.name, marker.id);
                 });
         }
     }
