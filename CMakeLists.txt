@@ -1579,6 +1579,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/BackupResourceTests.cpp
         tests/mapview/backup/SmartFolderBackupTests.cpp
         tests/mapview/plugins/PluginTests.cpp
+        tests/mapview/plugins/PluginCatalogOwnershipTests.cpp
         tests/mapview/marine/AisIntegrationTest.h
         tests/mapview/marine/AisTargetSelectionTests.cpp
         tests/mapview/plugins/PluginPackageUiTests.cpp
