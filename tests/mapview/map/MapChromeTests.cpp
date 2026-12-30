@@ -38,7 +38,7 @@ void MapChromeTest::layout_data()
         Scenario{"wide-measuring", false, 1, true, false, false, false, 500, 400, 720, 120, false, false, true, 720, 592},
         Scenario{"place-panel", true, 1, false, true, false, false, 520, 400, 720, 120, false, true, true, 520, 392},
         Scenario{"expanded-place-details", true, 1, false, true, true, false, 520, 400, 720, 120, false, false, false, 520, 392},
-        Scenario{"route-panel", true, 1, false, false, false, true, 520, 360, 720, 120, false, true, true, 360, 232},
+        Scenario{"route-panel", true, 1, false, false, false, true, 520, 360, 720, 120, false, false, true, 720, 592},
         Scenario{"place-over-route", true, 1, false, true, false, true, 520, 360, 720, 120, false, true, true, 520, 392},
         Scenario{"wide-layout", false, 1, false, false, false, false, 520, 360, 720, 120, false, false, true, 720, 592},
         Scenario{"zoom-panel-edge-floor", false, 1, false, false, false, true, 520, 20, 120, 120, false, false, true, 20, 8}
@@ -82,7 +82,20 @@ void MapChromeTest::layout()
     QCOMPARE(layout->property("zoomPanelY").toReal(), scenario.zoomPanelY);
     QCOMPARE(layout->property("routeVisible").toBool(),
              scenario.routeVisible && !scenario.measuring && !scenario.placeVisible);
-    QCOMPARE(layout->property("panelWidth").toReal(), scenario.compact ? 800.0 : 400.0);
+    const bool sidePanel = scenario.compact && scenario.routeVisible && !scenario.measuring
+        && !scenario.placeVisible && scenario.pageHeight < 800.0;
+    QCOMPARE(layout->property("panelWidth").toReal(),
+             sidePanel ? 384.0 : scenario.compact ? 800.0 : 400.0);
+    if (scenario.compact && scenario.routeVisible && !scenario.measuring && !scenario.placeVisible) {
+        layout->setProperty("pageWidth", 400.0);
+        QCOMPARE(layout->property("routeSidePanel").toBool(), false);
+        QCOMPARE(layout->property("panelWidth").toReal(), 400.0);
+        layout->setProperty("pageWidth", 900.0);
+        layout->setProperty("pageHeight", 480.0);
+        QCOMPARE(layout->property("routeSidePanel").toBool(), true);
+        QCOMPARE(layout->property("panelWidth").toReal(), 400.0);
+        QCOMPARE(layout->property("unobstructedBottom").toReal(), 480.0);
+    }
     layout->setProperty("routeActive", false);
     layout->setProperty("resumePending", true);
     QCOMPARE(layout->property("routeVisible").toBool(), !scenario.measuring && !scenario.placeVisible);

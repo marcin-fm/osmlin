@@ -16,6 +16,7 @@ Rectangle {
     required property bool compact
     required property Item compassParent
     required property bool compassAvailable
+    property bool compassOnRight: false
     required property bool placeVisible
     required property bool navigationInfoEnabled
     required property var orientationModes
@@ -74,7 +75,7 @@ Rectangle {
             id: compass
             parent: panel.compact ? panel.compassParent : zoomControls
             x: panel.compact
-                ? (Qt.application.layoutDirection === Qt.RightToLeft
+                ? (panel.compassOnRight || Qt.application.layoutDirection === Qt.RightToLeft
                     ? panel.compassParent.width - width - Kirigami.Units.largeSpacing : Kirigami.Units.largeSpacing)
                 : 0
             y: panel.compact ? Kirigami.Units.largeSpacing + 56 : 0

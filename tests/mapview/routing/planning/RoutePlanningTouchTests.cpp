@@ -38,7 +38,9 @@ using namespace MapViewTestSupport;
 static void checkRoutePanelSwipes()
 {
     QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 800}, {QStringLiteral("height"), 400}},
+    MapLocation location(new TestPositionSource);
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 600}, {QStringLiteral("height"), 240},
+                                          {QStringLiteral("location"), QVariant::fromValue(&location)}},
                                   MainWindowReady::Exposed);
     QVERIFY(window);
     auto *map = window->findChild<MapView *>();
@@ -52,6 +54,10 @@ static void checkRoutePanelSwipes()
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     auto *panel = sceneItem(window->contentItem(), QStringLiteral("routePanel"));
     QTRY_VERIFY(panel && panel->isVisible());
+    auto *scroll = sceneItem(panel, QStringLiteral("routePanelScroll"));
+    QVERIFY(scroll);
+    auto *flick = qobject_cast<QQuickItem *>(scroll->property("contentItem").value<QObject *>());
+    QVERIFY(flick);
     auto *touch = QTest::createTouchDevice();
     const auto swipe = [window, touch](QPoint start, int distance) {
         QTest::touchEvent(window, touch).press(0, start, window);
@@ -67,10 +73,25 @@ static void checkRoutePanelSwipes()
     swipe(panelStart, 100);
     QTest::qWait(300);
     QCOMPARE(map->center(), before);
-    const QPoint exposed = panel->mapToScene({panel->width() * 0.5, -20}).toPoint();
-    QVERIFY(exposed.y() > 0 && !panel->contains(panel->mapFromScene(exposed)));
+    const QPoint exposed = panel->mapToScene({panel->width() + 40, panel->height() * 0.5}).toPoint();
+    QVERIFY(exposed.x() < window->width() && !panel->contains(panel->mapFromScene(exposed)));
     swipe(exposed, 80);
     QTRY_VERIFY(map->center() != before);
+    auto *profile = sceneItem(panel, QStringLiteral("routeProfile"));
+    auto *start = sceneItem(panel, QStringLiteral("startGuidance"));
+    QVERIFY(profile && start);
+    profile->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(profile->hasActiveFocus());
+    bool reached = false;
+    for (int i = 0; i < 30 && !reached; ++i) {
+        QTest::keyClick(window, Qt::Key_Tab);
+        reached = start->hasActiveFocus();
+    }
+    QVERIFY(reached);
+    QTRY_VERIFY(([&] {
+        const auto top = start->mapToItem(flick, {0, 0}).y();
+        return top >= -1 && top + start->height() <= flick->height() + 1;
+    })());
 }
 
 void MapViewTest::clearsOrdinaryRoutePixels()
