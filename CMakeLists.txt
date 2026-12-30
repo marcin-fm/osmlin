@@ -1409,7 +1409,7 @@ if(BUILD_TESTING)
         src/desktop/PhonePalette.h
         tests/MapViewTest.cpp
         tests/MapViewTest.h
-        tests/mapview/map/MapScenariosTest.h
+        tests/mapview/map/scenarios/MapScenariosTest.h
         tests/mapview/search/header/StartupSearchScenariosTest.h
         tests/mapview/TestSupport.cpp
         tests/mapview/TestSupport.h

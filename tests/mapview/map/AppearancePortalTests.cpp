@@ -1,4 +1,4 @@
-#include "mapview/map/MapScenariosTest.h"
+#include "mapview/map/scenarios/MapScenariosTest.h"
 #include "MockAppearancePortal.h"
 #include "desktop/PhonePalette.h"
 #include "map/MapView.h"

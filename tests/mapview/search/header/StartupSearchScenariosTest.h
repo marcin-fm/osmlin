@@ -1,6 +1,6 @@
 #pragma once
 
-#include "mapview/map/MapScenariosTest.h"
+#include "mapview/map/scenarios/MapScenariosTest.h"
 
 // Startup and search scenarios retain their original suite ordering.
 class StartupSearchScenariosTest : public MapScenariosTest
