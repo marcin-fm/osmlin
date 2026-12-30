@@ -1532,6 +1532,7 @@ if(BUILD_TESTING)
         tests/mapview/media/PlaceActionsTouchTests.cpp
         tests/mapview/imagery/StreetImageryTest.h
         tests/mapview/imagery/PanoramaxTests.cpp
+        tests/mapview/imagery/PanoramaxDateFilterTests.cpp
         tests/mapview/imagery/MapillaryTests.cpp
         tests/mapview/imagery/SharedImageryTests.cpp
         tests/imagery/StreetImageryTileFixtures.cpp
