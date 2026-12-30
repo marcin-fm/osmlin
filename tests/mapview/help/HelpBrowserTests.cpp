@@ -7,6 +7,7 @@
 
 #include <QAccessible>
 #include <QCryptographicHash>
+#include <QJSValue>
 #include <QFile>
 #include <QGuiApplication>
 #include <QNetworkAccessManager>
@@ -562,6 +563,10 @@ void HelpTest::browsesHelpWithTouch()
         tap(point);
         return !QTest::currentTestFailed();
     };
+    QVariant savedPassage;
+    QVERIFY(QMetaObject::invokeMethod(helpPage, "capturePassage", Q_RETURN_ARG(QVariant, savedPassage)));
+    const auto savedPosition = savedPassage.value<QJSValue>().property(QStringLiteral("position")).toInt();
+    const auto savedOffset = savedPassage.value<QJSValue>().property(QStringLiteral("offset")).toNumber();
     QVERIFY(tapLink(QStringLiteral("Track guide")));
     QTRY_VERIFY(item("helpArticle")->property("text").toString().contains(QStringLiteral("Saved track instructions.")));
     QTRY_COMPARE(helpFooter->height(), 0.0);
@@ -574,6 +579,11 @@ void HelpTest::browsesHelpWithTouch()
     QTRY_VERIFY(item("helpArticle")->property("text").toString().contains(QStringLiteral("Map display")));
     auto *page = item("helpPage");
     QVERIFY(page);
+    QTRY_VERIFY(!page->property("loading").toBool());
+    QVariant restoredPassage;
+    QTRY_VERIFY(QMetaObject::invokeMethod(page, "capturePassage", Q_RETURN_ARG(QVariant, restoredPassage))
+                && restoredPassage.value<QJSValue>().property(QStringLiteral("position")).toInt() == savedPosition
+                && qAbs(restoredPassage.value<QJSValue>().property(QStringLiteral("offset")).toNumber() - savedOffset) <= 1);
     const auto base = QStringLiteral("https://osmand.net/docs/user/map/");
     QCOMPARE(page->property("readerUrl").toString(), base);
     QTRY_VERIFY(!page->property("loading").toBool());

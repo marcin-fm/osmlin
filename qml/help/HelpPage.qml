@@ -24,6 +24,16 @@ Kirigami.ScrollablePage {
     property string readerUrl: ""
     property string readerTitle: ""
     property var history: []
+    property var catalogPosition: null
+    property var pendingPosition: null
+    property int positionGeneration: 0
+    Connections {
+        target: page.contentItem.QQC.ScrollBar.vertical
+        function onPressedChanged() {
+            if (target.pressed)
+                page.invalidatePosition()
+        }
+    }
     property bool indexCached: false
     property bool articleCached: false
     property bool cached: readerUrl ? articleCached : indexCached
@@ -38,10 +48,79 @@ Kirigami.ScrollablePage {
         errorMessage = ""
         help.loadIndex()
     }
+    function capturePassage() {
+        const article = list.headerItem.reader
+        const top = article.mapFromItem(list, 0, 0).y
+        const position = article.positionAt(0, Math.max(0, top))
+        const rect = article.positionToRectangle(position)
+        const start = Math.max(0, position - 40)
+        const end = Math.min(article.length, position + 40)
+        return { position: position, offset: article.mapToItem(list, 0, rect.y).y,
+                 context: article.getText(start, end), contextOffset: position - start,
+                 original: article.getText(0, article.length) }
+    }
+    function captureResult(item, index) {
+        const entry = displayed[index]
+        if (!entry || entry.title !== item.title || entry.url !== item.url)
+            return null
+        const ancestry = Catalog.pathTo(roots, entry)
+        if (!ancestry.length)
+            return null
+        const signature = JSON.stringify(ancestry.map(node => [node.title, node.url]))
+        const delegate = index >= 0 ? list.itemAtIndex(index) : null
+        return { signature: signature, offset: delegate ? delegate.mapToItem(list, 0, 0).y : 0 }
+    }
+    function invalidatePosition() {
+        ++positionGeneration
+        pendingPosition = null
+    }
+    function restorePassage() {
+        const saved = pendingPosition
+        if (!saved || !readerUrl || list.dragging || list.flicking)
+            return false
+        const article = list.headerItem.reader
+        const text = article.getText(0, article.length)
+        let position = saved.position
+        if (saved.original !== text) {
+            if (!saved.context)
+                return false
+            const found = text.indexOf(saved.context)
+            if (found < 0 || text.indexOf(saved.context, found + 1) >= 0)
+                return false
+            position = found + saved.contextOffset
+        }
+        const rect = article.positionToRectangle(position)
+        const y = article.mapToItem(list.contentItem, 0, rect.y).y - saved.offset
+        list.contentY = Math.max(list.originY - list.topMargin,
+                                 Math.min(y, list.originY + list.contentHeight - list.height + list.bottomMargin))
+        return true
+    }
+    function restoreResult(saved) {
+        const matches = []
+        for (let i = 0; i < displayed.length; ++i) {
+            const ancestry = Catalog.pathTo(roots, displayed[i])
+            if (JSON.stringify(ancestry.map(node => [node.title, node.url])) === saved.signature)
+                matches.push(i)
+        }
+        if (matches.length !== 1)
+            return
+        list.positionViewAtIndex(matches[0], ListView.Beginning)
+        list.forceLayout()
+        const delegate = list.itemAtIndex(matches[0])
+        if (delegate)
+            list.contentY = Math.max(list.originY, Math.min(
+                list.contentY + delegate.mapToItem(list, 0, 0).y - saved.offset,
+                list.originY + list.contentHeight - list.height + list.bottomMargin))
+    }
     function readArticle(url, title, addHistory) {
+        readArticleWithPosition(url, title, addHistory, null)
+    }
+    function readArticleWithPosition(url, title, addHistory, restore) {
         help.cancel()
         if (addHistory && readerUrl)
-            history = history.concat([{ url: readerUrl, title: readerTitle }])
+            history = history.concat([{ url: readerUrl, title: readerTitle, passage: capturePassage() }])
+        invalidatePosition()
+        pendingPosition = restore || null
         const sameArticle = readerUrl === url
         readerUrl = url
         readerTitle = title
@@ -58,12 +137,16 @@ Kirigami.ScrollablePage {
             if (history.length) {
                 const item = history[history.length - 1]
                 history = history.slice(0, -1)
-                readArticle(item.url, item.title, false)
+                readArticleWithPosition(item.url, item.title, false, item.passage)
             } else {
                 help.cancel()
                 loading = false
                 readerUrl = ""
                 errorMessage = indexError
+                const saved = catalogPosition
+                const generation = ++positionGeneration
+                if (saved)
+                    Qt.callLater(() => { if (generation === positionGeneration) restoreResult(saved) })
             }
         } else if (query.text.length)
             query.text = ""
@@ -72,7 +155,7 @@ Kirigami.ScrollablePage {
         else
             closeRequested()
     }
-    function openItem(item) {
+    function openItem(item, index) {
         if (item.children.length) {
             const ancestry = Catalog.pathTo(roots, item)
             query.text = ""
@@ -81,6 +164,8 @@ Kirigami.ScrollablePage {
             const url = item.url.startsWith("/docs/user/")
                 ? Catalog.articleUrl(item.url, languages, Qt.locale().name)
                 : (item.url && help.linkKind("https://osmand.net/", item.url) === "article" ? item.url : "")
+            if (url)
+                catalogPosition = captureResult(item, index)
             if (url)
                 readArticle(url, item.title, false)
             else
@@ -100,7 +185,8 @@ Kirigami.ScrollablePage {
         const target = help.resolveLink(readerUrl, link).toString()
         const base = target.split("#")[0]
         if (kind === "article" && base === readerUrl.split("#")[0] && target.includes("#")) {
-            history = history.concat([{ url: readerUrl, title: readerTitle }])
+            history = history.concat([{ url: readerUrl, title: readerTitle, passage: capturePassage() }])
+            invalidatePosition()
             readerUrl = target
             scrollToAnchor()
         } else if (kind === "article")
@@ -154,9 +240,25 @@ Kirigami.ScrollablePage {
             if (!page.readerUrl.length)
                 return
             if (html.length) {
+                const current = !cached && page.readerHtml.length && !page.pendingPosition
+                    && url.toString().split("#")[0] === page.readerUrl.split("#")[0]
+                    ? page.capturePassage() : null
                 page.readerHtml = html
                 page.articleCached = cached
-                Qt.callLater(page.scrollToAnchor)
+                const generation = page.positionGeneration
+                Qt.callLater(() => {
+                    if (generation !== page.positionGeneration)
+                        return
+                    if (page.pendingPosition)
+                        page.restorePassage()
+                    else if (current) {
+                        page.pendingPosition = current
+                        page.restorePassage()
+                        page.pendingPosition = null
+                    }
+                    else
+                        page.scrollToAnchor()
+                })
             }
             if (error.length)
                 page.errorMessage = error
@@ -205,6 +307,15 @@ Kirigami.ScrollablePage {
     }
     ListView {
         id: list
+        onMovementStarted: page.invalidatePosition()
+        onContentHeightChanged: {
+            const generation = page.positionGeneration
+            if (page.pendingPosition)
+                Qt.callLater(() => {
+                    if (generation === page.positionGeneration && page.pendingPosition)
+                        page.restorePassage()
+                })
+        }
         model: page.readerUrl ? [] : page.displayed
         header: ColumnLayout {
             readonly property alias reader: article
@@ -272,7 +383,7 @@ Kirigami.ScrollablePage {
             objectName: "helpTopic" + index
             width: list.width
             text: modelData.title + (modelData.children.length ? " ›" : "")
-            onClicked: page.openItem(modelData)
+            onClicked: page.openItem(modelData, index)
         }
         footer: HelpCatalogFooter {
             width: list.width
