@@ -1528,6 +1528,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/measurement/MeasurementRoutingGeometryTests.cpp
         tests/mapview/routing/measurement/EmbeddedRouteChecks.cpp
         tests/mapview/routing/measurement/MeasureRouteTests.cpp
+        tests/mapview/routing/measurement/MeasurementRouteChecks.cpp
         tests/mapview/routing/measurement/MeasurementUntimedEditingTests.cpp
         tests/mapview/routing/measurement/MeasurementSaveTests.cpp
         tests/mapview/routing/measurement/MeasurementSegmentTest.h
