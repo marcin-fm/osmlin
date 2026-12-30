@@ -366,6 +366,17 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 placeholderText: qsTr("Object name")
                 Accessible.name: placeholderText
+                onTextChanged: {
+                    objectResults.currentIndex = 0
+                    objectResults.positionViewAtBeginning()
+                }
+                Keys.onDownPressed: event => {
+                    if (objectResults.count > 0) {
+                        objectResults.currentIndex = 0
+                        objectResults.forceActiveFocus()
+                        event.accepted = true
+                    }
+                }
             }
 
             QQC.ScrollView {
@@ -377,6 +388,25 @@ Kirigami.ScrollablePage {
                     id: objectResults
                     objectName: "astronomyObjectResults"
                     clip: true
+                    activeFocusOnTab: count > 0
+                    Keys.onUpPressed: event => {
+                        if (currentIndex <= 0) {
+                            objectQuery.forceActiveFocus()
+                            event.accepted = true
+                        } else {
+                            event.accepted = false
+                        }
+                    }
+                    Keys.onReturnPressed: selectCurrent()
+                    Keys.onEnterPressed: selectCurrent()
+                    function selectCurrent() {
+                        if (currentIndex >= 0 && currentIndex < count) {
+                            const body = model[currentIndex]
+                            page.selectedFromCatalog = !!body.catalogObject
+                            page.selectedName = body.name
+                            objectSearch.close()
+                        }
+                    }
                     model: {
                         const query = objectQuery.text.trim().toLocaleLowerCase()
                         return page.sky.filter(body => body.name.toLocaleLowerCase().includes(query))
@@ -387,6 +417,7 @@ Kirigami.ScrollablePage {
                         objectName: "astronomyObject-" + modelData.name
                         width: objectResults.width
                         text: modelData.name
+                        highlighted: objectResults.activeFocus && ListView.isCurrentItem
                         onClicked: {
                             page.selectedFromCatalog = !!modelData.catalogObject
                             page.selectedName = modelData.name

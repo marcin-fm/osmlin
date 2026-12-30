@@ -278,6 +278,94 @@ void AstronomyTest::opensAstronomyWithTouch()
     saveScreenshot(window, QStringLiteral("phone-astronomy-eclipses.png"));
 }
 
+void AstronomyTest::selectsSkyObjectsWithKeyboard()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    BundledPlugins plugins(settings);
+    Astronomy astronomy(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+        {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+        {QStringLiteral("astronomy"), QVariant::fromValue(&astronomy)}});
+    QVERIFY(window);
+    QPointingDevice *touch = nullptr;
+    QQuickItem *page = nullptr;
+    openSkyFromDrawer(window, plugins, touch, page);
+    if (QTest::currentTestFailed())
+        return;
+    auto *find = sceneItem(page, QStringLiteral("astronomyFindObject"));
+    auto *dialog = page->findChild<QObject *>(QStringLiteral("astronomyObjectSearch"));
+    QVERIFY(find && dialog);
+    const auto point = sceneCenter(find);
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *content = dialog->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    auto *query = sceneItem(content, QStringLiteral("astronomyObjectQuery"));
+    auto *list = sceneItem(content, QStringLiteral("astronomyObjectResults"));
+    QVERIFY(query && list);
+    QTRY_VERIFY(query->hasActiveFocus());
+    for (auto key : {Qt::Key_M, Qt::Key_A, Qt::Key_R, Qt::Key_Z})
+        QTest::keyClick(window, key);
+    QTest::keyClick(window, Qt::Key_Backspace);
+    QTest::keyClick(window, Qt::Key_S);
+    QTRY_COMPARE(list->property("count").toInt(), 1);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_VERIFY(list->hasActiveFocus());
+    QCOMPARE(list->property("currentIndex").toInt(), 0);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(page->property("selectedName").toString(), QStringLiteral("Mars"));
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(query->hasActiveFocus());
+    QTRY_VERIFY(list->property("count").toInt() > 2);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_VERIFY(list->hasActiveFocus());
+    QCOMPARE(list->property("currentIndex").toInt(), 0);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_COMPARE(list->property("currentIndex").toInt(), 1);
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_COMPARE(list->property("currentIndex").toInt(), 0);
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_VERIFY(query->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Tab);
+    QTRY_VERIFY(list->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+    QTRY_VERIFY(query->hasActiveFocus());
+    for (auto key : {Qt::Key_Z, Qt::Key_Z, Qt::Key_Z})
+        QTest::keyClick(window, key);
+    QTRY_COMPARE(list->property("count").toInt(), 0);
+    QTest::keyClick(window, Qt::Key_Down);
+    QVERIFY(query->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Return);
+    QVERIFY(dialog->property("visible").toBool());
+    for (int i = 0; i < 3; ++i)
+        QTest::keyClick(window, Qt::Key_Backspace);
+    for (auto key : {Qt::Key_M, Qt::Key_A, Qt::Key_R, Qt::Key_S})
+        QTest::keyClick(window, key);
+    QTRY_COMPARE(list->property("count").toInt(), 1);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_VERIFY(list->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Enter, Qt::KeypadModifier);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(page->property("selectedName").toString(), QStringLiteral("Mars"));
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QQuickItem *mars = nullptr;
+    QTRY_VERIFY((mars = sceneItem(content, QStringLiteral("astronomyObject-Mars"))) && mars->isVisible());
+    const auto marsPoint = sceneCenter(mars);
+    QTest::touchEvent(window, touch).press(0, marsPoint, window);
+    QTest::touchEvent(window, touch).release(0, marsPoint, window);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(page->property("selectedName").toString(), QStringLiteral("Mars"));
+}
+
 void AstronomyTest::scrollsSkyObjectsWithTouch()
 {
     const QTemporaryDir directory;
