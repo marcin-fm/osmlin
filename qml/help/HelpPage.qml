@@ -330,6 +330,23 @@ Kirigami.ScrollablePage {
     ListView {
         id: list
         onMovementStarted: page.invalidatePosition()
+        onWidthChanged: {
+            if (page.readerUrl && page.readerHtml.length && !page.pendingPosition
+                    && !dragging && !flicking) {
+                page.pendingPosition = page.capturePassage()
+                const generation = page.positionGeneration
+                const rotationPosition = page.pendingPosition
+                Qt.callLater(() => {
+                    if (generation === page.positionGeneration && page.pendingPosition === rotationPosition) {
+                        page.restorePassage()
+                        Qt.callLater(() => {
+                            if (generation === page.positionGeneration && page.pendingPosition === rotationPosition)
+                                page.pendingPosition = null
+                        })
+                    }
+                })
+            }
+        }
         onContentHeightChanged: {
             const generation = page.positionGeneration
             if (page.pendingPosition)
