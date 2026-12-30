@@ -22,6 +22,16 @@ Kirigami.ScrollablePage {
         return UnitFormatter.speed(speed / 3.6, speedUnit, true)
     }
 
+    function revealKeyboardFocus(item: Item): void {
+        if (!item.activeFocus || (item.focusReason !== Qt.TabFocusReason && item.focusReason !== Qt.BacktabFocusReason))
+            return
+        const view = page.flickable
+        const top = item.mapToItem(view.contentItem, 0, 0).y
+        view.contentY = Math.max(view.originY, Math.min(
+            view.originY + Math.max(0, view.contentHeight - view.height),
+            Math.max(top + item.height - view.height, Math.min(view.contentY, top))))
+    }
+
     actions: Kirigami.Action {
         objectName: "closeSimulationSettings"
         text: qsTr("Back")
@@ -42,7 +52,9 @@ Kirigami.ScrollablePage {
         spacing: 0
 
         ContrastSwitchDelegate {
+            id: simulationSwitch
             objectName: "simulateNavigationOption"
+            focusPolicy: Qt.StrongFocus
             Layout.fillWidth: true
             leftPadding: Kirigami.Units.largeSpacing * 2
             rightPadding: leftPadding
@@ -52,6 +64,7 @@ Kirigami.ScrollablePage {
             checked: page.mapView.simulateNavigation
             enabled: !page.mapView.routePlanner.guiding
             onToggled: page.mapView.simulateNavigation = checked
+            onActiveFocusChanged: page.revealKeyboardFocus(simulationSwitch)
             background: Rectangle {
                 color: parent.checked || parent.visualFocus
                     ? Qt.alpha(page.Kirigami.Theme.highlightColor, parent.down ? 0.24 : 0.14)
@@ -95,6 +108,7 @@ Kirigami.ScrollablePage {
                     QQC.RadioDelegate {
                         id: choice
                         objectName: "simulationSpeedMode-" + option.index
+                        focusPolicy: Qt.StrongFocus
                         Layout.fillWidth: true
                         leftPadding: Kirigami.Units.largeSpacing * 2
                         rightPadding: leftPadding
@@ -108,6 +122,7 @@ Kirigami.ScrollablePage {
                             page.mapView.simulationMode = option.modelData.mode
                             checked = Qt.binding(() => option.selected)
                         }
+                        onActiveFocusChanged: page.revealKeyboardFocus(choice)
                         Rectangle {
                             parent: choice.indicator
                             anchors.fill: parent
@@ -133,6 +148,7 @@ Kirigami.ScrollablePage {
                         stepSize: 1
                         value: page.mapView.simulationSpeed
                         onMoved: page.mapView.simulationSpeed = value
+                        onActiveFocusChanged: page.revealKeyboardFocus(speed)
                     }
 
                     RowLayout {
