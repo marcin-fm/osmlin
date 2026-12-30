@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "mapview/settings/scenarios/SettingsScenariosTest.h"
+#include "MapViewTest.h"
 #include "MapActionTest.h"
 #include "ProfilesTestSupport.h"
 #include "location/MapLocation.h"

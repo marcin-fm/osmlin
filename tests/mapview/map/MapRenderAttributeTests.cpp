@@ -2,7 +2,7 @@
 #include <OsmAndCore/Map/MapStylesCollection.h>
 #include <OsmAndCore/Map/ResolvedMapStyle.h>
 
-#include "mapview/map/MapScenariosTest.h"
+#include "MapViewTest.h"
 #include "MapChromeTest.h"
 
 #include "plugins/BundledPlugins.h"

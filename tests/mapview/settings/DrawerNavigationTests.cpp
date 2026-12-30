@@ -1,4 +1,4 @@
-#include "mapview/settings/scenarios/SettingsScenariosTest.h"
+#include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "ProfilesTestSupport.h"
 

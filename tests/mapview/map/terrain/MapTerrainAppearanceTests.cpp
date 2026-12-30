@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "mapview/map/MapScenariosTest.h"
+#include "MapViewTest.h"
 #include "../MapComboTouch.h"
 #include "../MapChromeTest.h"
 #include "mapview/FramePresentation.h"

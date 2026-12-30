@@ -1,4 +1,4 @@
-#include "mapview/map/MapScenariosTest.h"
+#include "MapViewTest.h"
 #include "MapComboTouch.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"

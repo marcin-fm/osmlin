@@ -2,7 +2,7 @@
 #include <OsmAndCore/Map/MapRendererTypes.h>
 #include <OsmAndCore/Utilities.h>
 
-#include "mapview/map/MapScenariosTest.h"
+#include "MapViewTest.h"
 #include "MapChromeTest.h"
 #include "map/MapSession.h"
 #include "map/MapView.h"

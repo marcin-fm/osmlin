@@ -1,4 +1,4 @@
-#include "mapview/settings/scenarios/SettingsScenariosTest.h"
+#include "MapViewTest.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
