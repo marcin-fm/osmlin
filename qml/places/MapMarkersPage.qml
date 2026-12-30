@@ -408,7 +408,8 @@ Kirigami.ScrollablePage {
                             required property string modelData
                             objectName: "waypointMarkerCategory"
                             width: waypointRows.width
-                            text: modelData || qsTr("Waypoints")
+                            text: modelData.length ? qsTr("Category: %1").arg(modelData)
+                                                   : qsTr("No category")
                             checked: waypointDialog.selected.includes(modelData)
                             onToggled: {
                                 const selection = waypointDialog.selected

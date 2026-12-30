@@ -878,7 +878,18 @@ void MapMarkerTest::selectsTrackWaypointCategoriesWithTouch()
     QTRY_VERIFY(item("waypointMarkerCategory") && item("waypointMarkerCategory")->isVisible()
                 && item("waypointMarkerCategory")->width() > 0 && item("waypointMarkerCategory")->height() > 0);
     auto *category = item("waypointMarkerCategory");
-    QCOMPARE(category->property("text").toString(), QStringLiteral("Walks"));
+    QCOMPARE(category->property("text").toString(), QStringLiteral("Category: Walks"));
+    QList<QQuickItem *> pending{window->contentItem()};
+    QQuickItem *uncategorized = nullptr;
+    while (!pending.isEmpty()) {
+        auto *candidate = pending.takeLast();
+        if (candidate->objectName() == QStringLiteral("waypointMarkerCategory")
+            && candidate->property("modelData").toString().isEmpty())
+            uncategorized = candidate;
+        pending.append(candidate->childItems());
+    }
+    QVERIFY(uncategorized);
+    QCOMPARE(uncategorized->property("text").toString(), QStringLiteral("No category"));
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch, &item](const char *name) {
         return !window->grabWindow().isNull() && CheckedTouch::tapControl(window, touch, item(name));
