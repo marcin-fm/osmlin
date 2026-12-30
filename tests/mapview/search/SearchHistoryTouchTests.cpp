@@ -6,6 +6,7 @@
 #include "SearchTestSupport.h"
 #include "map/MapView.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/FramePresentation.h"
 #include "mapview/TestSupport.h"
 #include "routing/RoutePlanner.h"
 #include "routing/RouteProvider.h"
@@ -170,9 +171,26 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
     auto *historyList = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
     tap(QStringLiteral("searchHistoryFilter"));
-    for (const auto letter : {Qt::Key_O, Qt::Key_L, Qt::Key_D})
+    QPointer<QQuickItem> historyFilter = sceneItem(window->contentItem(), QStringLiteral("searchHistoryFilter"));
+    QVERIFY(historyFilter);
+    QVERIFY(historyFilter->hasActiveFocus());
+    QCOMPARE(historyList->property("currentIndex").toInt(), -1);
+    QString typed;
+    for (const auto letter : {Qt::Key_O, Qt::Key_L, Qt::Key_D}) {
         QTest::keyClick(window, letter);
+        typed.append(QChar(ushort(letter)).toLower());
+        QVERIFY(historyFilter);
+        QCOMPARE(historyFilter->property("text").toString().toLower(), typed);
+        QVERIFY(historyFilter->hasActiveFocus());
+        QCOMPARE(historyList->property("currentIndex").toInt(), -1);
+    }
     QTRY_COMPARE(historyList->property("count").toInt(), 1);
+    QVERIFY(waitForFramePresentation(window));
+    QCOMPARE(historyList->property("count").toInt(), 1);
+    QVERIFY(historyFilter);
+    QVERIFY(historyFilter->hasActiveFocus());
+    QCOMPARE(historyFilter->property("text").toString().toLower(), QStringLiteral("old"));
+    QCOMPARE(historyList->property("currentIndex").toInt(), -1);
     QQuickItem *result = nullptr;
     QTRY_VERIFY(QMetaObject::invokeMethod(historyList, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, result),
                                           Q_ARG(int, 0)) && result && result->isVisible()
@@ -182,11 +200,63 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     saveScreenshot(window, QStringLiteral("phone-search-history-alternate-name.png"));
     QTRY_VERIFY(alternateLabel->isVisible());
     QVERIFY(alternateLabel->property("text").toString().contains(QStringLiteral("Old trail")));
+    QTest::keyClick(window, Qt::Key_Z);
+    QVERIFY(historyFilter);
+    QCOMPARE(historyFilter->property("text").toString().toLower(), QStringLiteral("oldz"));
+    QVERIFY(historyFilter->hasActiveFocus());
+    QTRY_COMPARE(historyList->property("count").toInt(), 0);
+    QVERIFY(waitForFramePresentation(window));
+    QCOMPARE(historyList->property("count").toInt(), 0);
+    QVERIFY(historyFilter);
+    QVERIFY(historyFilter->hasActiveFocus());
+    QCOMPARE(historyFilter->property("text").toString().toLower(), QStringLiteral("oldz"));
+    QCOMPARE(historyList->property("currentIndex").toInt(), -1);
+    QTest::keyClick(window, Qt::Key_Backspace);
+    QVERIFY(historyFilter);
+    QCOMPARE(historyFilter->property("text").toString().toLower(), QStringLiteral("old"));
+    QVERIFY(historyFilter->hasActiveFocus());
+    QTRY_COMPARE(historyList->property("count").toInt(), 1);
+    QVERIFY(waitForFramePresentation(window));
+    QCOMPARE(historyList->property("count").toInt(), 1);
+    QVERIFY(historyFilter);
+    QVERIFY(historyFilter->hasActiveFocus());
+    QCOMPARE(historyFilter->property("text").toString().toLower(), QStringLiteral("old"));
+    QCOMPARE(historyList->property("currentIndex").toInt(), -1);
     for (int i = 0; i < 3; ++i)
         QTest::keyClick(window, Qt::Key_Backspace);
     QTRY_COMPARE(historyList->property("count").toInt(), 2);
+    QVERIFY(waitForFramePresentation(window));
+    QCOMPARE(historyList->property("count").toInt(), 2);
+    QVERIFY(historyFilter);
+    QVERIFY(historyFilter->hasActiveFocus());
+    QCOMPARE(historyList->property("currentIndex").toInt(), -1);
+    QCOMPARE(historyFilter->property("text").toString(), QString());
+    // A fully scrolled-away filter must dismiss its mobile cursor handles.
+    const auto filterTop = historyFilter->mapToItem(historyList, QPointF()).y();
+    QVERIFY(historyList->setProperty("contentY", historyList->property("contentY").toReal()
+                                     + filterTop + historyFilter->height() + 1));
+    QTRY_VERIFY(!historyFilter->hasActiveFocus());
+    QVERIFY(QMetaObject::invokeMethod(historyList, "positionViewAtBeginning"));
+    QVERIFY(!historyFilter->hasActiveFocus());
+    tap(QStringLiteral("searchHistoryFilter"));
+    QTRY_VERIFY(historyFilter->hasActiveFocus());
+    auto *historyMainQuery = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
+    QVERIFY(historyMainQuery && historyMainQuery->isVisible());
+    tap(QStringLiteral("placeQuery"));
+    QTRY_VERIFY(historyMainQuery->hasActiveFocus());
+    QVERIFY(historyFilter);
+    QVERIFY(!historyFilter->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_COMPARE(historyList->property("currentIndex").toInt(), 0);
+    QTRY_VERIFY(historyList->property("currentItem").value<QQuickItem *>()
+                && historyList->property("currentItem").value<QQuickItem *>()->hasActiveFocus());
+    // Keyboard navigation may scroll the header away; bring the controls back
+    // into the viewport before exercising their touch targets.
+    QVERIFY(QMetaObject::invokeMethod(historyList, "positionViewAtBeginning"));
     QPointer<QQuickItem> sourceFilter = sceneItem(window->contentItem(), QStringLiteral("searchHistorySourceFilter"));
     QVERIFY(sourceFilter && sourceFilter->isVisible());
+    QTRY_VERIFY(historyList->boundingRect().contains(sourceFilter->mapRectToItem(historyList, sourceFilter->boundingRect())));
+    QVERIFY(waitForFramePresentation(window));
     saveScreenshot(window, QStringLiteral("phone-search-history-source-filter.png"));
     chooseHistorySource(window, touch, sourceFilter, 2);
     if (QTest::currentTestFailed())
@@ -240,23 +310,23 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     tap(secondCategory);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
     QTRY_VERIFY(categoryChecked(secondCategory, false));
- auto *sort = sceneItem(window->contentItem(), QStringLiteral("searchHistorySort"));
- QVERIFY(sort && sort->isVisible());
- auto *sortPopup = sort->property("popup").value<QObject *>();
- QVERIFY(sortPopup);
- tap(QStringLiteral("searchHistorySort"));
- QTRY_VERIFY(sortPopup->property("opened").toBool());
- auto *sortChoices = sortPopup->property("contentItem").value<QQuickItem *>();
- QVERIFY(sortChoices);
- auto *mapCenterChoice = sceneItem(sortChoices, QStringLiteral("searchHistorySortChoice-2"));
- QTRY_VERIFY(mapCenterChoice && mapCenterChoice->isVisible());
- const auto sortPosition = sceneCenter(mapCenterChoice);
- QTest::touchEvent(window, touch).press(0, sortPosition, window);
- QTest::touchEvent(window, touch).release(0, sortPosition, window);
- QTRY_COMPARE(sort->property("currentIndex").toInt(), 2);
- QTRY_VERIFY(!sortPopup->property("visible").toBool());
- saveScreenshot(window, QStringLiteral("phone-search-history-distance-sort.png"));
- history.setEnabled(false);
+    auto *sort = sceneItem(window->contentItem(), QStringLiteral("searchHistorySort"));
+    QVERIFY(sort && sort->isVisible());
+    auto *sortPopup = sort->property("popup").value<QObject *>();
+    QVERIFY(sortPopup);
+    tap(QStringLiteral("searchHistorySort"));
+    QTRY_VERIFY(sortPopup->property("opened").toBool());
+    auto *sortChoices = sortPopup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(sortChoices);
+    auto *mapCenterChoice = sceneItem(sortChoices, QStringLiteral("searchHistorySortChoice-2"));
+    QTRY_VERIFY(mapCenterChoice && mapCenterChoice->isVisible());
+    const auto sortPosition = sceneCenter(mapCenterChoice);
+    QTest::touchEvent(window, touch).press(0, sortPosition, window);
+    QTest::touchEvent(window, touch).release(0, sortPosition, window);
+    QTRY_COMPARE(sort->property("currentIndex").toInt(), 2);
+    QTRY_VERIFY(!sortPopup->property("visible").toBool());
+    saveScreenshot(window, QStringLiteral("phone-search-history-distance-sort.png"));
+    history.setEnabled(false);
     QTRY_VERIFY(sourceFilter && !sourceFilter->isEnabled());
     QTRY_VERIFY(sourceFilter && sourceFilter->property("currentIndex").toInt() == 2);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
