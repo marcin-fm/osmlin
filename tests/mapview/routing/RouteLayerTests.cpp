@@ -339,6 +339,22 @@ void MapViewTest::showsRouteLayersWithTouch()
     openRouteLayers(window, item, tap, dialog);
     if (QTest::currentTestFailed())
         return;
+    auto *cycle = item("routeLayer-showCycleRoutes");
+    QVERIFY(cycle && cycle->isVisible());
+    revealControl(cycle);
+    window->grabWindow();
+    const auto initialLayers = map->routeLayerSettings();
+    const QPoint start = cycle->mapToScene({cycle->width() * 0.35, cycle->height() / 2}).toPoint();
+    auto swipe = QTest::touchEvent(window, touch);
+    swipe.press(0, start, window).commit();
+    QTRY_VERIFY(cycle->property("pressed").toBool());
+    for (int step = 1; step <= 16; ++step) {
+        QTest::qWait(18);
+        swipe.move(0, start - QPoint(0, step * 10), window).commit();
+    }
+    swipe.release(0, start - QPoint(0, 160), window).commit();
+    QTest::qWait(100);
+    QCOMPARE(map->routeLayerSettings(), initialLayers);
     verifyCycleAndMountainOptions(window, map, dialog, item, tap);
     if (QTest::currentTestFailed())
         return;
