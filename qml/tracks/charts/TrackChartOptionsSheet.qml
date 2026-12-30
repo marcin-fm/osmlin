@@ -92,6 +92,7 @@ QQC.Dialog {
                     id: metricRow
                     required property var modelData
                     objectName: "trackChartMetric-" + modelData.key
+                    activeFocusOnTab: true
                     Layout.fillWidth: true
                     implicitHeight: Kirigami.Units.gridUnit * 3
                     leftPadding: Kirigami.Units.largeSpacing * 2
@@ -123,6 +124,7 @@ QQC.Dialog {
                     id: axisRow
                     required property var modelData
                     objectName: "trackChartAxis-" + modelData.key
+                    activeFocusOnTab: true
                     Layout.fillWidth: true
                     implicitHeight: Kirigami.Units.gridUnit * 3
                     leftPadding: Kirigami.Units.largeSpacing * 2
