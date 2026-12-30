@@ -61,7 +61,6 @@ Kirigami.ScrollablePage {
         search.beginOriginSession(page, nearbyOrigin !== null ? nearbyOrigin
             : useMapCenter ? historyMapCenter
             : Qt.point(deviceCoordinate.longitude, deviceCoordinate.latitude), nearbyOrigin !== null || useMapCenter)
-        historyState.updateSourceFromSettings()
         if (focusQueryOnOpen)
             Qt.callLater(() => query.forceActiveFocus(Qt.ShortcutFocusReason))
     }
