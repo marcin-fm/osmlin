@@ -308,6 +308,7 @@ private slots:
     void savesFilteredTrackCopy();
     void filtersTrackWithTouch();
     void setsIndividualAndSelectedTrackActivityWithTouch();
+    void selectedTrackMenuLandscapeTouch();
     void persistsTrackVisibilitySelection();
     void refreshesDownloadedTrack();
     void stagesTrackVisibilityWithTouch();

@@ -20,9 +20,15 @@ QQC.Dialog {
     title: qsTr("Selected tracks")
     anchors.centerIn: QQC.Overlay.overlay
     width: Math.min(pageWidth - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+    height: Math.min(implicitHeight, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing)
     modal: true
     standardButtons: QQC.Dialog.Cancel
-    contentItem: ColumnLayout {
+    contentItem: QQC.ScrollView {
+      objectName: "selectedTracksMenuScroll"
+      clip: true
+      contentWidth: availableWidth
+      ColumnLayout {
+        width: parent.width
         QQC.ItemDelegate {
             objectName: "exportSelectedTracks"
             Layout.fillWidth: true
@@ -62,5 +68,6 @@ QQC.Dialog {
             text: qsTr("Delete…")
             onClicked: { menu.close(); menu.deleteRequested() }
         }
+      }
     }
 }
