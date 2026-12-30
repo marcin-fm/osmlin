@@ -25,15 +25,18 @@ Kirigami.ScrollablePage {
         qsTranslate("Main", "Always uses standard routing. Slower, but allows navigating with maps from different dates."),
         qsTranslate("Main", "Always uses fast routing. If calculation fails, update your maps or choose Automatic.")
     ]
-    onVisibleChanged: {
-        if (!visible || !initialSection)
+    onVisibleChanged: scheduleInitialSection()
+    onInitialSectionChanged: scheduleInitialSection()
+
+    function scheduleInitialSection() {
+        if (!visible || initialSection !== "voice")
             return
         Qt.callLater(() => {
-            if (!initialSection)
+            if (!visible || initialSection !== "voice")
                 return
             routeOptionsList.forceLayout()
             const header = routeOptionsList.headerItem
-            if (!header)
+            if (!header || routeOptionsList.height <= 0 || header.voiceRow.height <= 0)
                 return
             const offset = header.voiceRow.mapToItem(routeOptionsList.contentItem, 0, 0).y
             routeOptionsList.contentY = offset
@@ -124,6 +127,8 @@ Kirigami.ScrollablePage {
 
     ListView {
         id: routeOptionsList
+        onHeightChanged: optionsPage.scheduleInitialSection()
+        onMovementStarted: optionsPage.initialSection = ""
         model: optionsPage.mapView.routePlanner.routingOptions
         header: ColumnLayout {
             property alias voiceRow: guidancePreferences.voiceRow
