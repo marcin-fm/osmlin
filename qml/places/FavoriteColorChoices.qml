@@ -9,7 +9,7 @@ RowLayout {
     property string value
     property string objectPrefix
     required property var favorites
-    readonly property color selectedColor: favorites.appearanceColor(value, "transparent")
+    readonly property color selectedColor: favorites ? favorites.appearanceColor(value, "transparent") : "transparent"
     signal selected(string color)
 
     QQC.ButtonGroup { id: colorGroup }

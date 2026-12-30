@@ -8,7 +8,7 @@ Rectangle {
     property string iconValue
     property string shapeValue
     required property var favorites
-    readonly property color markerColor: favorites.appearanceColor(colorValue, fallbackColor)
+    readonly property color markerColor: favorites ? favorites.appearanceColor(colorValue, fallbackColor) : fallbackColor
     implicitHeight: 72
     color: "#eae7e4"
     radius: 4
