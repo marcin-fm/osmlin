@@ -161,7 +161,8 @@ QtObject {
                 type: Kirigami.MessageType.Warning
                 text: qsTr("Only the first %1 intervals are shown.").arg(intervalList.count)
             }
-            delegate: QQC.ItemDelegate {
+            delegate: Item {
+                id: intervalRow
                 required property int index
                 required property var modelData
                 readonly property string title: modelData.title ?? qsTr("Interval %1").arg(index + 1)
@@ -173,13 +174,35 @@ QtObject {
                         parts.push(qsTr("%1%").arg(Number(modelData.grade).toLocaleString(Qt.locale(), 'f', 1)))
                     return parts.join(qsTr(" · "))
                 }
-                objectName: "trackInterval-" + index
                 width: intervalList.width
-                enabled: workflow.mapAvailable
-                text: qsTr("%1: %2").arg(title).arg(details)
-                onClicked: {
-                    intervalsDialog.close()
-                    workflow.intervalChosen(modelData.start, title, details)
+                implicitHeight: control.implicitHeight
+                height: implicitHeight
+                Loader {
+                    id: control
+                    width: parent.width
+                    sourceComponent: workflow.mapAvailable ? mapAction : resultText
+                }
+                component ResultLabel: QQC.Label {
+                    objectName: "trackInterval-" + intervalRow.index
+                    text: qsTr("%1: %2").arg(intervalRow.title).arg(intervalRow.details)
+                    wrapMode: Text.Wrap
+                }
+                Component {
+                    id: resultText
+                    ResultLabel {
+                        padding: Kirigami.Units.largeSpacing
+                    }
+                }
+                Component {
+                    id: mapAction
+                    QQC.ItemDelegate {
+                        objectName: "trackInterval-" + intervalRow.index
+                        text: qsTr("%1: %2").arg(intervalRow.title).arg(intervalRow.details)
+                        onClicked: {
+                            intervalsDialog.close()
+                            workflow.intervalChosen(intervalRow.modelData.start, intervalRow.title, intervalRow.details)
+                        }
+                    }
                 }
             }
         }
