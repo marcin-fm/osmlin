@@ -105,6 +105,77 @@ public:
 
 } // namespace
 
+void SearchHeaderTest::opensCategorySuggestionFromHistory_data()
+{
+    QTest::addColumn<int>("width");
+    QTest::addColumn<bool>("touch");
+    QTest::newRow("desktop-keyboard") << 1090 << false;
+    QTest::newRow("phone-keyboard") << 360 << false;
+    QTest::newRow("desktop-touch") << 1090 << true;
+    QTest::newRow("phone-touch") << 360 << true;
+}
+
+void SearchHeaderTest::opensCategorySuggestionFromHistory()
+{
+    QFETCH(int, width);
+    QFETCH(bool, touch);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SearchHeaderWindow fixture(directory, width, 710);
+    fixture.show();
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+    QTRY_VERIFY(fixture.item("placeQuery") && fixture.item("searchTabs"));
+    waitForLayers(window);
+    auto *query = fixture.item("placeQuery");
+    auto *tabs = fixture.item("searchTabs");
+    auto *page = fixture.item("searchPage");
+    QVERIFY(query && tabs && page);
+    QTRY_COMPARE(tabs->property("currentIndex").toInt(), 2);
+    QTRY_VERIFY(page->property("showingHistory").toBool());
+    QTRY_VERIFY(query->hasActiveFocus());
+    for (const auto key : {Qt::Key_C, Qt::Key_A, Qt::Key_F, Qt::Key_E})
+        QTest::keyClick(window, key);
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("cafe"));
+    auto *results = fixture.item("searchResults");
+    QVERIFY(results);
+    QTRY_VERIFY(results->property("count").toInt() >= 2);
+    QQuickItem *row = nullptr;
+    QTRY_VERIFY(QMetaObject::invokeMethod(results, "itemAtIndex",
+        Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, 1)) && row
+        && row->property("placeTitle").toString() == QStringLiteral("Cafe"));
+    if (touch) {
+        QVERIFY(fixture.tap(row));
+    } else {
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(row->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Return);
+    }
+    auto *search = page->property("search").value<QObject *>();
+    QVERIFY(search);
+    QTRY_VERIFY(!search->property("category").toString().isEmpty());
+    QTRY_COMPARE(tabs->property("currentIndex").toInt(), 1);
+    QVERIFY(!page->property("showingHistory").toBool());
+    QTRY_VERIFY(query->property("text").toString().isEmpty());
+    QVERIFY(fixture.item("clearPoiCategory")->isVisible());
+    QVERIFY(!fixture.item("searchHistoryFilter") || !fixture.item("searchHistoryFilter")->isVisible());
+    // At phone width the tab strip clips History; widen before tapping it.
+    window->resize(1090, 710);
+    QTRY_COMPARE(window->width(), 1090);
+    waitForLayers(window);
+    auto *historyTab = fixture.item("searchHistoryTab");
+    QVERIFY(historyTab);
+    historyTab->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(tabs->property("currentIndex").toInt(), 2);
+    QTRY_VERIFY(search->property("category").toString().isEmpty());
+    QTRY_VERIFY(page->property("showingHistory").toBool());
+    QTRY_VERIFY(fixture.item("searchHistoryFilter") && fixture.item("searchHistoryFilter")->isVisible());
+}
+
 void SearchHeaderTest::keepsSearchKeyboardFocusOnOpenAndResize()
 {
     const auto originalDirection = QGuiApplication::layoutDirection();
