@@ -1737,6 +1737,7 @@ if(BUILD_TESTING)
         tests/mapview/tracks/TrackRecoveryReadTests.cpp
         tests/mapview/tracks/TrackRecoveryTransactionTests.cpp
         tests/mapview/tracks/TrackWaypointTests.cpp
+        tests/mapview/tracks/waypoints/TrackWaypointPinTests.cpp
         tests/mapview/tracks/TrackSegmentTests.cpp
         tests/mapview/tracks/LiveMonitoringTests.cpp
         tests/mapview/widgets/DeviceWidgetTests.cpp
