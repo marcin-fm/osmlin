@@ -15,7 +15,7 @@ Connections {
         window.openGeoLink(target)
     }
     function onWikipediaDownloadsRequested(location, title) {
-        window.openWikipediaDownloads(location, title)
+        offlineWorkflow.openWikipedia(location, title)
     }
     function onMapDownloadsRequested() {
         offlineWorkflow.openFromArticle()

@@ -486,10 +486,6 @@ Kirigami.ApplicationWindow {
         downloads: root.downloads
     }
 
-    function openWikipediaDownloads(location, title) {
-        offlineNavigation.openWikipedia(location, title)
-    }
-
     OfflineMapNavigation {
         id: offlineNavigation
         windowWidth: root.width
