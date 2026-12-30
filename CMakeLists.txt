@@ -1493,6 +1493,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/RouteLayerTests.cpp
         tests/mapview/map/MapRenderAttributeTests.cpp
         tests/mapview/map/MapBasicsTests.cpp
+        tests/mapview/map/MapControlGestureTests.cpp
         tests/mapview/map/MapChromeTest.h
         tests/mapview/map/MapChromeTests.cpp
         tests/mapview/places/MapMarkerHistoryTests.cpp
