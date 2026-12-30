@@ -39,10 +39,16 @@ QQC.Dialog {
             objectName: "applyCoordinateGrid"
             text: qsTranslate("ConfigureMapPage", "Apply")
             QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ApplyRole
-            enabled: minimumZoom.value <= maximumZoom.value
+            enabled: minimumZoom.contentItem.acceptableInput
+                     && maximumZoom.contentItem.acceptableInput
+                     && minimumZoom.contentItem.text.trim().length > 0
+                     && maximumZoom.contentItem.text.trim().length > 0
+                     && Number.fromLocaleString(minimumZoom.locale, minimumZoom.contentItem.text)
+                        <= Number.fromLocaleString(maximumZoom.locale, maximumZoom.contentItem.text)
             onClicked: {
                 if (coordinateGrid.mapView.setCoordinateGrid(showGrid.checked, coordinateGrid.formatId,
-                                                              minimumZoom.value, maximumZoom.value,
+                                                              Number.fromLocaleString(minimumZoom.locale, minimumZoom.contentItem.text),
+                                                              Number.fromLocaleString(maximumZoom.locale, maximumZoom.contentItem.text),
                                                               labelPosition.currentIndex === 1,
                                                               coordinateGrid.dayColor, coordinateGrid.nightColor))
                     coordinateGrid.accept()
