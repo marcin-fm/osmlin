@@ -72,6 +72,14 @@ class SizeCheckTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("src/large.cpp: 1001 -> 1001", result.stdout)
         self.assertIn("tests/crowded: 21 -> 21", result.stdout)
+        self.write("src/large.cpp", "line\n" * 1002)
+        self.git("add", "src/large.cpp")
+        self.git("commit", "-qm", "oversized baseline")
+        baseline = self.git("rev-parse", "HEAD").stdout.strip()
+        self.write("src/large.cpp", "line\n" * 1001)
+        result = self.check_size(baseline)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("src/large.cpp: 1002 -> 1001", result.stdout)
 
     def test_renamed_oversize_file_cannot_grow(self):
         self.git("mv", "src/move.cpp", "src/renamed.cpp")
