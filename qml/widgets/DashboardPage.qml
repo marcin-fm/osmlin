@@ -238,6 +238,7 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     spacing: Kirigami.Units.smallSpacing
                     QQC.Button {
+                        objectName: "dashboardRouteInfo"
                         text: qsTr("Info")
                         onClicked: page.routeDetailsRequested()
                     }
