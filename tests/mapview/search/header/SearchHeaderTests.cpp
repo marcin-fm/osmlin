@@ -3,6 +3,7 @@
 #include "SearchHeaderTest.h"
 #include "mapview/FramePresentation.h"
 #include "mapview/TestSupport.h"
+#include "mapview/search/ClearActionGeometry.h"
 #include "search/SearchHistory.h"
 #include "settings/ApplicationProfiles.h"
 
@@ -17,6 +18,7 @@
 #include <QSignalSpy>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QtTest>
 
 #include <functional>
@@ -647,7 +649,32 @@ void SearchHeaderTest::clearsCompactSearchQueryWithTouch()
     QVERIFY(tabs->isVisible());
 
     for (const auto &tab : {qMakePair("searchCategories", 1), qMakePair("searchAddress", 3)}) {
-        QVERIFY(fixture.tap(fixture.item(tab.first)));
+        auto *target = fixture.item(tab.first);
+        QVERIFY(target);
+        QSignalSpy clicked(target, SIGNAL(clicked()));
+        QVERIFY(clicked.isValid());
+        QVERIFY(fixture.tap(target));
+        if (tabs->property("currentIndex").toInt() != tab.second) {
+            qWarning() << "tab touch" << tab.first << "clicked" << clicked.size()
+                       << "point" << sceneCenter(target) << "window active" << window->isActive();
+            const QPointF point = sceneCenter(target);
+            for (auto *hit = window->contentItem(); hit;) {
+                qWarning() << "hit chain" << hit << hit->objectName() << hit->size();
+                const auto local = hit->mapFromScene(point);
+                hit = hit->childAt(local.x(), local.y());
+            }
+            for (auto *parent = target; parent; parent = parent->parentItem())
+                qWarning() << "target ancestry" << parent << parent->objectName()
+                           << parent->position() << parent->size() << parent->clip();
+            QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
+            QTest::qWait(500);
+            auto *searchState = fixture.item("searchPage")->property("search").value<QObject *>();
+            qInfo() << "settled tab" << tab.first << "index" << tabs->property("currentIndex")
+                    << "mode" << searchState->property("addressMode") << "focus" << window->activeFocusItem()
+                    << "checked" << target->property("checked")
+                    << "categories checked" << fixture.item("searchCategories")->property("checked");
+            saveScreenshot(window, QStringLiteral("tab-index-failure.png"));
+        }
         QTRY_COMPARE(tabs->property("currentIndex").toInt(), tab.second);
         QVERIFY(fixture.tap(query));
         QTRY_VERIFY(query->hasActiveFocus());
@@ -657,11 +684,29 @@ void SearchHeaderTest::clearsCompactSearchQueryWithTouch()
         QTRY_VERIFY(clear->isVisible());
         auto *accessibleClear = QAccessible::queryAccessibleInterface(clear);
         QVERIFY(accessibleClear);
+        QCOMPARE(accessibleClear->role(), QAccessible::Button);
         QCOMPARE(accessibleClear->text(QAccessible::Name), QStringLiteral("Clear search query"));
+        {
+            class ClearTranslator final : public QTranslator {
+            public:
+                QString translate(const char *, const char *source, const char *, int) const override {
+                    return QByteArray(source) == "Clear search query" ? QStringLiteral("Suchanfrage löschen") : QString();
+                }
+                bool isEmpty() const override { return false; }
+            } translator;
+            QVERIFY(QCoreApplication::installTranslator(&translator));
+            const auto removeTranslator = qScopeGuard([&] { QCoreApplication::removeTranslator(&translator); });
+            fixture.engine.retranslate();
+            QTRY_COMPARE(accessibleClear->text(QAccessible::Name), QStringLiteral("Suchanfrage löschen"));
+        }
+        fixture.engine.retranslate();
+        QTRY_COMPARE(accessibleClear->text(QAccessible::Name), QStringLiteral("Clear search query"));
         QTest::keyClick(window, Qt::Key_Tab);
         QTRY_VERIFY(clear->hasActiveFocus());
         saveScreenshot(window, QStringLiteral("phone-search-query-%1.png").arg(tab.second));
-        QVERIFY(fixture.tap(clear));
+        QVERIFY(accessibleClear->actionInterface());
+        QVERIFY(accessibleClear->actionInterface()->actionNames().contains(QAccessibleActionInterface::pressAction()));
+        accessibleClear->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
         QTRY_VERIFY(query->property("text").toString().isEmpty());
         QTRY_VERIFY(query->hasActiveFocus());
         QTRY_VERIFY(tabs->isVisible());
@@ -738,6 +783,37 @@ void SearchHeaderTest::clearsCompactSearchQueryWithTouch()
     QVERIFY(!clear->isVisible());
     QVERIFY(query->hasActiveFocus());
     QCOMPARE(tabs->property("currentIndex").toInt(), 3);
+
+    auto *searchPage = fixture.item("searchPage");
+    QVERIFY(searchPage);
+    auto *search = searchPage->property("search").value<QObject *>();
+    QVERIFY(search);
+    {
+        const auto direction = QGuiApplication::layoutDirection();
+        QVERIFY(search->setProperty("query", QStringLiteral("a long place query that fills the search field")));
+        qInfo() << "application layout direction" << direction;
+        saveScreenshot(window, direction == Qt::RightToLeft ? QStringLiteral("place-clear-rtl.png")
+                                                           : QStringLiteral("place-clear-ltr.png"));
+        for (const bool right : {false, true}) {
+            QVERIFY(search->setProperty("query", QStringLiteral("a long place query that fills the search field")));
+            QTRY_VERIFY(clear->isVisible());
+            ClearActionGeometry::tapEdge(window, fixture.touch, clear, right);
+            QVERIFY(!QTest::currentTestFailed());
+            QTRY_VERIFY(query->property("text").toString().isEmpty());
+            QTRY_VERIFY(query->hasActiveFocus());
+            QVERIFY(!clear->isVisible());
+            QTest::qWait(300);
+            QVERIFY(!clear->isVisible());
+        }
+        QVERIFY(search->setProperty("query", QStringLiteral("a long place query that fills the search field")));
+        QTRY_VERIFY(clear->isVisible());
+        QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
+        ClearActionGeometry::verify(window, query, clear, false, direction == Qt::RightToLeft);
+        QTest::qWait(300);
+        ClearActionGeometry::verify(window, query, clear, false, direction == Qt::RightToLeft);
+        QVERIFY(!QTest::currentTestFailed());
+        QVERIFY(search->setProperty("query", QString()));
+    }
 
     window->setWidth(1100);
     QTRY_COMPARE(window->width(), 1100);

@@ -703,6 +703,7 @@ set(osmlin_qml_files
     qml/search/MapSearchWorkflow.qml
     qml/search/SearchHistorySettingsWorkflow.qml
     qml/search/SearchPage.qml
+    qml/search/ClearableSearchField.qml
     qml/search/SearchResultsView.qml
     qml/search/SearchHistoryState.qml
     qml/sensors/DeviceIntegrations.qml
@@ -775,7 +776,7 @@ set(osmlin_qml_resources ${help_qml_resources} qml/tracks/formatting/TrackDurati
     qml/routing/map_start_point.png qml/routing/map_target_point.png
     qml/weather/contour-temperature.svg qml/weather/contour-precipitation.svg qml/weather/contour-wind.svg
     qml/weather/contour-clouds.svg qml/weather/contour-pressure.svg
-    qml/map/drawer-close-light.svg qml/map/drawer-close-dark.svg
+    qml/map/drawer-close-light.svg qml/map/drawer-close-dark.svg qml/search/clear-text.svg qml/search/clear-text-rtl.svg
     qml/map/drawer-chevron.svg qml/map/drawer-open-maps.svg qml/map/drawer-edit.svg
     qml/map/drawer-profiles.svg qml/map/drawer-language.svg
     qml/plugins/glyph-overflow.svg

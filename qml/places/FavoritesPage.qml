@@ -49,7 +49,7 @@ Kirigami.ScrollablePage {
             Accessible.role: Accessible.AlertMessage
             Accessible.name: text
         }
-        QQC.TextField {
+        ClearableSearchField {
             id: favoriteSearch
             objectName: "favoriteSearch"
             Layout.fillWidth: true

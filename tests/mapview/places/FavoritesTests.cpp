@@ -3,6 +3,8 @@
 #include "MapViewTest.h"
 #include "SavedPlaceSelectionTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/CheckedTouch.h"
+#include "mapview/search/ClearActionGeometry.h"
 #include "mapview/MainWindow.h"
 #include "mapview/places/FavoriteAccessibility.h"
 #include "map/MapView.h"
@@ -18,7 +20,9 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QtTest>
 
 #include <OsmAndCore/GpxDocument.h>
@@ -671,6 +675,7 @@ void MapViewTest::filtersFavoritesFromPhone()
     QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("favoritesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("favoriteList")));
     auto *list = sceneItem(window->contentItem(), QStringLiteral("favoriteList"));
     QTRY_COMPARE(list->property("count").toInt(), 2);
@@ -695,8 +700,58 @@ void MapViewTest::filtersFavoritesFromPhone()
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("favoriteEntry"))
                 && sceneItem(window->contentItem(), QStringLiteral("favoriteEntry"))
                        ->property("name").toString() == QStringLiteral("City park"));
-    QVERIFY(search->setProperty("text", QString()));
+    auto *clear = sceneItem(window->contentItem(), QStringLiteral("clearSearchAction"));
+    QTRY_VERIFY(clear && clear->isVisible());
+    auto *accessibleClear = QAccessible::queryAccessibleInterface(clear);
+    QVERIFY(accessibleClear);
+    QCOMPARE(accessibleClear->role(), QAccessible::Button);
+    QCOMPARE(accessibleClear->text(QAccessible::Name), QStringLiteral("Clear search"));
+    {
+        class ClearTranslator final : public QTranslator {
+        public:
+            QString translate(const char *, const char *source, const char *, int) const override {
+                return QByteArray(source) == "Clear search" ? QStringLiteral("Suche löschen") : QString();
+            }
+            bool isEmpty() const override { return false; }
+        } translator;
+        QVERIFY(QCoreApplication::installTranslator(&translator));
+        const auto removeTranslator = qScopeGuard([&] { QCoreApplication::removeTranslator(&translator); });
+        engine.retranslate();
+        QTRY_COMPARE(accessibleClear->text(QAccessible::Name), QStringLiteral("Suche löschen"));
+    }
+    engine.retranslate();
+    QTRY_COMPARE(accessibleClear->text(QAccessible::Name), QStringLiteral("Clear search"));
+    QVERIFY(accessibleClear->actionInterface());
+    accessibleClear->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+    QTRY_COMPARE(search->property("text").toString(), QString());
+    QTRY_VERIFY(search->hasActiveFocus());
+    QVERIFY(!clear->isVisible());
     QTRY_COMPARE(list->property("count").toInt(), 2);
+    auto *touch = QTest::createTouchDevice();
+    {
+        const auto direction = QGuiApplication::layoutDirection();
+        QVERIFY(search->setProperty("text", QStringLiteral("a long favorite query that fills the search field")));
+        qInfo() << "application layout direction" << direction;
+        saveScreenshot(window, direction == Qt::RightToLeft ? QStringLiteral("favorites-clear-rtl.png")
+                                                           : QStringLiteral("favorites-clear-ltr.png"));
+        for (const bool right : {false, true}) {
+            QVERIFY(search->setProperty("text", QStringLiteral("a long favorite query that fills the search field")));
+            QTRY_VERIFY(clear->isVisible());
+            ClearActionGeometry::tapEdge(window, touch, clear, right);
+            QVERIFY(!QTest::currentTestFailed());
+            QTRY_COMPARE(search->property("text").toString(), QString());
+            QTRY_VERIFY(search->hasActiveFocus());
+            ClearActionGeometry::verifyInsetAfterClear(search, clear, direction == Qt::RightToLeft);
+            QTest::qWait(300);
+            ClearActionGeometry::verifyInsetAfterClear(search, clear, direction == Qt::RightToLeft);
+        }
+        QVERIFY(search->setProperty("text", QStringLiteral("a long favorite query that fills the search field")));
+        QTRY_VERIFY(clear->isVisible());
+        ClearActionGeometry::verify(window, search, clear, true, direction == Qt::RightToLeft);
+        QTest::qWait(300);
+        ClearActionGeometry::verify(window, search, clear, true, direction == Qt::RightToLeft);
+        QVERIFY(!QTest::currentTestFailed());
+    }
 }
 
 void MapViewTest::favoriteGroupDesktopKeyboard()

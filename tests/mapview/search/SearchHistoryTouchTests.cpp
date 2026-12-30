@@ -222,8 +222,9 @@ void StartupSearchScenariosTest::reopensSearchHistoryWithTouch()
     QVERIFY(historyFilter->hasActiveFocus());
     QCOMPARE(historyFilter->property("text").toString().toLower(), QStringLiteral("old"));
     QCOMPARE(historyList->property("currentIndex").toInt(), -1);
-    for (int i = 0; i < 3; ++i)
-        QTest::keyClick(window, Qt::Key_Backspace);
+    auto *historyClear = sceneItem(historyFilter, QStringLiteral("clearSearchAction"));
+    QVERIFY(historyClear && historyClear->isVisible());
+    tap(QStringLiteral("clearSearchAction"));
     QTRY_COMPARE(historyList->property("count").toInt(), 2);
     QVERIFY(waitForFramePresentation(window));
     QCOMPARE(historyList->property("count").toInt(), 2);
