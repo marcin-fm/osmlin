@@ -263,11 +263,19 @@ void MapViewTest::filtersTrackWithTouch()
     auto *accessibleFolderError = QAccessible::queryAccessibleInterface(folderError);
     QVERIFY(accessibleFolderError);
     QCOMPARE(accessibleFolderError->role(), QAccessible::AlertMessage);
+    const auto previousError = tracks.error();
+    QVERIFY(!previousError.isEmpty());
+    QVERIFY(folderName->setProperty("text", QStringLiteral(".")));
+    tap(sceneCenter(createFolder));
+    QTRY_VERIFY(folderError->isVisible());
+    QCOMPARE(folderError->property("text").toString(), QStringLiteral("Enter a valid track folder name."));
+    QCOMPARE(tracks.error(), previousError);
     QVERIFY(folderName->setProperty("text", QStringLiteral("../escape")));
     tap(sceneCenter(createFolder));
     QTRY_VERIFY(folderError->isVisible());
     QCOMPARE(accessibleFolderError->text(QAccessible::Name),
              QStringLiteral("Enter a valid track folder name."));
+    QCOMPARE(tracks.error(), previousError);
     QCOMPARE(destination->property("currentValue").toString(), QStringLiteral("Trips"));
     saveScreenshot(window, QStringLiteral("phone-track-gps-filter-new-folder-error.png"));
     QVERIFY(folderName->setProperty("text", QStringLiteral("Trips")));
@@ -276,11 +284,13 @@ void MapViewTest::filtersTrackWithTouch()
     QTRY_VERIFY(folderError->isVisible());
     QCOMPARE(accessibleFolderError->text(QAccessible::Name),
              QStringLiteral("Could not create the folder. The name may already be in use."));
+    QCOMPARE(tracks.error(), previousError);
     QCOMPARE(destination->property("currentValue").toString(), QStringLiteral("Trips"));
     QVERIFY(folderName->setProperty("text", QStringLiteral("  New trip  ")));
     QTRY_VERIFY(!folderError->isVisible());
     tap(sceneCenter(createFolder));
     QTRY_VERIFY(!newFolderDialog->property("visible").toBool());
+    QCOMPARE(tracks.error(), previousError);
     QTRY_COMPARE(destination->property("currentValue").toString(), QStringLiteral("New trip"));
     QVERIFY(tracks.folders().contains(QStringLiteral("New trip")));
     scrollToBottom();
