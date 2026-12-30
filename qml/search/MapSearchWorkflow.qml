@@ -20,9 +20,14 @@ QtObject {
         text: qsTranslate("Main", "Search")
         icon.source: workflow.drawerIconSource("search")
         icon.name: workflow.isMenu ? "edit-find" : ""
-        shortcut: StandardKey.Find
         enabled: workflow.pageDepth === 1
         onTriggered: workflow.searchRequested()
+    }
+
+    property var findShortcut: Shortcut {
+        sequence: StandardKey.Find
+        enabled: workflow.pageDepth === 1
+        onActivated: workflow.keyboardSearchRequested()
     }
 
     signal closeRequested()
@@ -34,6 +39,7 @@ QtObject {
     required property var drawerIconSource
 
     signal searchRequested()
+    signal keyboardSearchRequested()
 
     function commitPlace(location, title, detail, wikipedia, osmPoi, historical,
                          address, favorite, historyPoi, navigationAddress, zoom) {
