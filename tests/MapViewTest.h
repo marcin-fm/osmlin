@@ -316,6 +316,7 @@ private slots:
     void showsImportedTrack();
     void joinsSinglePointTrackSegments();
     void splitsTrackIntervals();
+    void splitDialogLandscapeTouch();
     void splitsTrackByElevation();
     void selectsTrackIntervalWithTouch();
     void selectsTrackChartPointWithTouch();
