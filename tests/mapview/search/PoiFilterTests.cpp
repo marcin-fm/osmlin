@@ -571,6 +571,39 @@ void PoiFilterTest::editsCustomPoiFiltersWithTouch()
     QTRY_VERIFY(item("customPoiNameConstraint") && item("customPoiNameConstraint")->isVisible());
     QVERIFY(tap("customPoiConditions"));
     QTRY_VERIFY(item("customPoiOpenAlways") && item("customPoiOpenAlways")->isVisible());
+    QVERIFY(tap("customPoiOpenNow"));
+    QTRY_VERIFY(item("customPoiOpenNow")->property("checked").toBool());
+    window->resize(580, 258);
+    auto *scroll = item("customPoiConditionScroll");
+    QTRY_VERIFY(scroll && scroll->height() > 100);
+    const QPoint start = scroll->mapToScene(QPointF(scroll->width() / 2, scroll->height() - 8)).toPoint();
+    const QPoint end = scroll->mapToScene(QPointF(scroll->width() / 2, 8)).toPoint();
+    for (int step = 0; step < 3; ++step) {
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int i = 1; i <= 12; ++i) {
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * i / 12, window);
+            QTest::qWait(18);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTest::qWait(250);
+    }
+    QTRY_VERIFY(item("customPoiOpenNow") && item("customPoiOpenNow")->isVisible());
+    QTRY_VERIFY(item("customPoiCondition-air_conditioning_no"));
+    auto *no = item("customPoiCondition-air_conditioning_no");
+    QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(no))));
+    QTest::qWait(500);
+    QVERIFY(tap("customPoiCondition-air_conditioning_no"));
+    QTRY_VERIFY(no->property("checked").toBool());
+    QVERIFY(item("customPoiOpenNow")->property("checked").toBool());
+    window->resize(390, 720);
+    QTRY_VERIFY(item("cancelCustomPoiConditions") && item("cancelCustomPoiConditions")->isVisible());
+    QVERIFY(no->property("checked").toBool());
+    QVERIFY(tap("cancelCustomPoiConditions"));
+    QTRY_VERIFY(!item("customPoiOpenNow") || !item("customPoiOpenNow")->isVisible());
+    QVERIFY(tap("customPoiConditions"));
+    QTRY_VERIFY(item("customPoiOpenNow") && item("customPoiOpenNow")->isVisible());
+    QVERIFY(!item("customPoiOpenNow")->property("checked").toBool());
+    QVERIFY(!item("customPoiCondition-air_conditioning_no")->property("checked").toBool());
     QVERIFY(!window->grabWindow().isNull());
     QVERIFY(tap("customPoiOpenAlways"));
     QTRY_VERIFY(item("customPoiOpenAlways")->property("checked").toBool());
