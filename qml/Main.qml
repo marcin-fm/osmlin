@@ -631,32 +631,17 @@ Kirigami.ApplicationWindow {
 
     ArticleNavigationConnections {
         workflow: articleReturn
-        savedPlaces: savedPlaces
-        offlineNavigation: offlineNavigation
+        savedPlacesWorkflow: savedPlaces
+        offlineWorkflow: offlineNavigation
         window: root
     }
 
-    Connections {
-        target: placePanel
-        function onSearchNearbyRequested(coordinates) {
-            mapSearchWorkflow.openNearbySearch(coordinates)
-        }
-        function onFavoriteRequested() {
-            addFavorite.showFor(placePanel.location, placePanel.placeName, "", "")
-        }
-        function onTrackWaypointRequested() {
-            waypointDialog.showFor(placePanel.location, placePanel.placeName, placePanel.detail,
-                                   placePanel.waypointFile, placePanel.trackWaypoint)
-        }
-        function onOsmNoteRequested() {
-            osmEditing.newNote(placePanel.location)
-        }
-        function onOsmPoiRequested() {
-            osmEditing.editPoi(placePanel.location, placePanel.osmPoi)
-        }
-        function onOsmPoiDeletionRequested() {
-            osmEditing.deletePoi(placePanel.location, placePanel.osmPoi)
-        }
+    PlaceSelectionConnections {
+        selection: placePanel
+        searchWorkflow: mapSearchWorkflow
+        favoriteDialog: addFavorite
+        waypointEditor: waypointDialog
+        editingWorkflow: osmEditing
     }
 
     readonly property alias map: page.mapView

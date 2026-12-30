@@ -4,12 +4,12 @@ import QtQuick
 
 Connections {
     required property var workflow
-    required property var savedPlaces
-    required property var offlineNavigation
+    required property var savedPlacesWorkflow
+    required property var offlineWorkflow
     required property var window
     target: workflow
     function onSavedPlaceRequested(location, title, detail) {
-        savedPlaces.showSavedPlace(location, title, detail, false)
+        savedPlacesWorkflow.showSavedPlace(location, title, detail, false)
     }
     function onGeoLinkRequested(target) {
         window.openGeoLink(target)
@@ -18,10 +18,10 @@ Connections {
         window.openWikipediaDownloads(location, title)
     }
     function onMapDownloadsRequested() {
-        offlineNavigation.openFromArticle()
+        offlineWorkflow.openFromArticle()
     }
     function onTrackOverviewRequested(row, title, travelContext) {
-        savedPlaces.openTrackOverview(row, title, travelContext)
+        savedPlacesWorkflow.openTrackOverview(row, title, travelContext)
     }
     function onNotificationRequested(message) {
         window.showPassiveNotification(message)
