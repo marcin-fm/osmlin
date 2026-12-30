@@ -449,6 +449,7 @@ private slots:
     void persistsKeyboardBindings();
     void persistsQuickActions();
     void quickActionsWithTouch();
+    void quickActionRepeatedTap();
     void mapModeQuickActionWithTouch();
     void overlayQuickActionsWithTouch();
     void addsFirstQuickActionWithTouch();
