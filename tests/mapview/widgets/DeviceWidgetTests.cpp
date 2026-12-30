@@ -13,6 +13,7 @@
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "mapview/location/TestPositionSource.h"
+#include "WidgetDialogGeometry.h"
 
 #include <QAccessible>
 #include <QQmlApplicationEngine>
@@ -26,6 +27,41 @@
 #include <cmath>
 
 using namespace MapViewTestSupport;
+
+static void checkWidgetSettingsDialog(const QString &name, const QStringList &buttons)
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("widget-dialog.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 320}, {QStringLiteral("height"), 530},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("configureMapWidgets")));
+    auto *widgets = sceneItem(window->contentItem(), QStringLiteral("configureMapWidgets"));
+    QVERIFY(QMetaObject::invokeMethod(widgets, "clicked"));
+    QTRY_VERIFY(window->findChild<QObject *>(name));
+    auto *dialog = window->findChild<QObject *>(name);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    checkWidgetDialogGeometry(window, dialog, buttons);
+}
+
+void MapViewTest::averageSpeedDialogFitsWindow()
+{
+    checkWidgetSettingsDialog(QStringLiteral("averageSpeedSettingsDialog"),
+                              {QStringLiteral("OK"), QStringLiteral("Cancel")});
+}
+
+void MapViewTest::coordinateFormatDialogFitsWindow()
+{
+    checkWidgetSettingsDialog(QStringLiteral("widgetCoordinateFormatDialog"),
+                              {QStringLiteral("Cancel"), QStringLiteral("Apply")});
+}
 
 static void enableIntermediateWidgets(ApplicationProfiles &profiles)
 {

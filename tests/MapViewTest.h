@@ -459,6 +459,8 @@ private slots:
     void cyclesOrientationWithQuickAction();
     void decodesDeviceBattery();
     void showsDeviceWidgetsWithTouch();
+    void averageSpeedDialogFitsWindow();
+    void coordinateFormatDialogFitsWindow();
     void showsIntermediateWidgetsWithTouch();
     void opensProfilesAndLauncherActions();
     void switchesDrawerProfileInRtlWithTouch();
