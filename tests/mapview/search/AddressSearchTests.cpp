@@ -334,28 +334,24 @@ void StartupSearchScenariosTest::searchesFullOfflineAddressWithTouch()
         return !window->grabWindow().isNull()
             && CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), name));
     };
-    const auto overlayGone = [](const auto &self, QQuickItem *parent) -> bool {
-        for (auto *child : parent->childItems()) {
-            if (QByteArray(child->metaObject()->className()).contains("OverlayModalBackground")
-                && child->isVisible())
-                return false;
-            if (!self(self, child))
-                return false;
-        }
-        return true;
-    };
     QVERIFY(tapControl(QStringLiteral("sharePlace")));
     auto *shareDialog = window->findChild<QObject *>(QStringLiteral("sharePlaceDialog"));
     QVERIFY(shareDialog);
+    QSignalSpy shareClosed(shareDialog, SIGNAL(closed()));
+    QVERIFY(shareClosed.isValid());
     QTRY_VERIFY(shareDialog->property("opened").toBool());
-    QTRY_VERIFY(!overlayGone(overlayGone, window->contentItem()));
     QVERIFY(tapControl(QStringLiteral("copyPlaceAddress")));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("100 Bridge Street, Westbrook"));
     QTRY_VERIFY(!shareDialog->property("opened").toBool());
+    auto *shareOpener = sceneItem(window->contentItem(), QStringLiteral("sharePlace"));
+    QVERIFY(shareOpener);
+    QSignalSpy shareClicked(shareOpener, SIGNAL(clicked()));
+    QVERIFY(shareClicked.isValid());
+    QTRY_COMPARE(shareClosed.count(), 1);
     QCOMPARE(notifications.size(), 1);
     QCOMPARE(notifications.takeFirst().at(0).toString(), QStringLiteral("Copied to clipboard"));
-    QTRY_VERIFY_WITH_TIMEOUT(overlayGone(overlayGone, window->contentItem()), 5000);
     QVERIFY(tapControl(QStringLiteral("sharePlace")));
+    QTRY_COMPARE(shareClicked.count(), 1);
     QTRY_VERIFY(shareDialog->property("opened").toBool());
     QVERIFY(tapControl(QStringLiteral("copyPlaceShareCoordinates")));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("%1, %2")
@@ -363,7 +359,7 @@ void StartupSearchScenariosTest::searchesFullOfflineAddressWithTouch()
     QCOMPARE(notifications.size(), 1);
     QCOMPARE(notifications.takeFirst().at(0).toString(), QStringLiteral("Copied to clipboard"));
     QTRY_VERIFY(!shareDialog->property("opened").toBool());
-    QTRY_VERIFY_WITH_TIMEOUT(overlayGone(overlayGone, window->contentItem()), 5000);
+    QTRY_COMPARE(shareClosed.count(), 2);
     QVERIFY(tapControl(QStringLiteral("sharePlace")));
     QTRY_VERIFY(shareDialog->property("opened").toBool());
     const auto geoLink = shareDialog->property("shareGeoUrl").toString();
@@ -371,9 +367,9 @@ void StartupSearchScenariosTest::searchesFullOfflineAddressWithTouch()
     QVERIFY(tapControl(QStringLiteral("copyPlaceGeoLink")));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), geoLink);
     QTRY_VERIFY(!shareDialog->property("opened").toBool());
+    QTRY_COMPARE(shareClosed.count(), 3);
     QCOMPARE(notifications.size(), 1);
     QCOMPARE(notifications.takeFirst().at(0).toString(), QStringLiteral("Copied to clipboard"));
-    QTRY_VERIFY_WITH_TIMEOUT(overlayGone(overlayGone, window->contentItem()), 5000);
     QVERIFY(tapControl(QStringLiteral("sharePlace")));
     QTRY_VERIFY(shareDialog->property("opened").toBool());
     window->resize(580, 258);
@@ -405,6 +401,36 @@ void StartupSearchScenariosTest::searchesFullOfflineAddressWithTouch()
     QCOMPARE(copied.takeFirst().at(0).toString(), mapLink);
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), mapLink);
     QTRY_VERIFY(!shareDialog->property("opened").toBool());
+    QTRY_COMPARE(shareClosed.count(), 4);
+    window->resize(640, 1000);
+    QTRY_COMPARE(window->height(), 1000);
+    QVERIFY(tapControl(QStringLiteral("sharePlace")));
+    QTRY_VERIFY(shareDialog->property("opened").toBool());
+    QVERIFY(shareDialog->property("modal").toBool());
+    auto *underlyingClose = sceneItem(window->contentItem(), QStringLiteral("closePlace"));
+    QVERIFY(underlyingClose && underlyingClose->isVisible());
+    QSignalSpy underlyingClicked(underlyingClose, SIGNAL(clicked()));
+    QVERIFY(underlyingClicked.isValid());
+    const QPoint closePosition = sceneCenter(underlyingClose);
+    auto *popupItem = qvariant_cast<QQuickItem *>(shareDialog->property("contentItem"));
+    QVERIFY(popupItem && popupItem->parentItem());
+    auto *popupBounds = popupItem->parentItem();
+    QVERIFY(!popupBounds->contains(popupBounds->mapFromScene(closePosition)));
+    QVERIFY(underlyingClose->contains(underlyingClose->mapFromScene(closePosition)));
+    saveScreenshot(window, QStringLiteral("share-modal-blocking.png"));
+    QTest::touchEvent(window, touch).press(0, closePosition, window);
+    QTest::touchEvent(window, touch).release(0, closePosition, window);
+    QTest::qWait(300);
+    QCOMPARE(underlyingClicked.count(), 0);
+    QVERIFY(addressPanel->isVisible());
+    if (shareDialog->property("opened").toBool())
+        QVERIFY(QMetaObject::invokeMethod(shareDialog, "close"));
+    QTRY_VERIFY(!shareDialog->property("opened").toBool());
+    QTRY_COMPARE(shareClosed.count(), 5);
+    QTest::touchEvent(window, touch).press(0, closePosition, window);
+    QTest::touchEvent(window, touch).release(0, closePosition, window);
+    QTRY_COMPARE(underlyingClicked.count(), 1);
+    QTRY_VERIFY(!addressPanel->isVisible());
 }
 
 
