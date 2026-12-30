@@ -23,6 +23,7 @@ private slots:
     void scrollsProfileWithPhasedWheel();
     void opensDashboardAndMyPlacesWithTouch();
     void scrollsDashboardOptionsInLandscape();
+    void dashboardOptionsKeyboardVisibility();
     void persistsMainMenuDashboardEntry();
     void profileRowSwipeDoesNotChangeAvailability();
 };

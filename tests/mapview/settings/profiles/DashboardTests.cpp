@@ -22,6 +22,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QVariant>
@@ -218,6 +219,80 @@ void ProfilesTest::scrollsDashboardOptionsInLandscape()
     QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
     QCOMPARE(profiles.dashboardOptions().value(QStringLiteral("favoriteRows")).toInt(), oldValue + 1);
     QVERIFY(!profiles.dashboardOptions().value(QStringLiteral("plugins")).toBool());
+}
+
+void ProfilesTest::dashboardOptionsKeyboardVisibility()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    const auto original = profiles.dashboardOptions();
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 580}, {QStringLiteral("height"), 258},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *dashboard = window->findChild<QObject *>(QStringLiteral("dashboardAction"));
+    QVERIFY(dashboard && QMetaObject::invokeMethod(dashboard, "trigger"));
+    QTRY_VERIFY(item("dashboardConfigure") && item("dashboardConfigure")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(item("dashboardConfigure"), "clicked"));
+    auto *dialog = item("dashboardPage")->findChild<QObject *>(QStringLiteral("dashboardOptions"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *scroll = item("dashboardOptionsScroll");
+    auto *plugins = item("dashboardPluginsEnabled");
+    QVERIFY(scroll && plugins);
+    const auto focusedControl = [window]() {
+        auto *control = window->activeFocusItem();
+        while (control && !control->objectName().startsWith(QStringLiteral("dashboard")))
+            control = control->parentItem();
+        return control;
+    };
+    const auto fullyVisible = [scroll](QQuickItem *control) {
+        const auto top = control->mapToScene(QPointF(0, 0)).y();
+        const auto viewportTop = scroll->mapToScene(QPointF(0, 0)).y();
+        return top >= viewportTop - 0.5
+            && top + control->height() <= viewportTop + scroll->height() + 0.5;
+    };
+    const auto traverse = [&](Qt::Key key, Qt::KeyboardModifiers modifiers) {
+        QSet<QString> seen;
+        for (int i = 0; i < 12; ++i) {
+            QTest::keyClick(window, key, modifiers);
+            QCoreApplication::processEvents();
+            auto *control = focusedControl();
+            if (control && control != item("dashboardPage")) {
+                QTRY_VERIFY(fullyVisible(control));
+                seen.insert(control->objectName());
+            }
+            QCOMPARE(profiles.dashboardOptions(), original);
+            QVERIFY(plugins->property("checked").toBool());
+        }
+        QVERIFY(seen.contains(QStringLiteral("dashboardFavoriteRows")));
+        QVERIFY(seen.contains(QStringLiteral("dashboardPluginsEnabled")));
+        QVERIFY(seen.contains(QStringLiteral("dashboardHistoryRows")));
+    };
+    traverse(Qt::Key_Tab, Qt::NoModifier);
+    QVERIFY(!QTest::currentTestFailed());
+    traverse(Qt::Key_Backtab, Qt::ShiftModifier);
+    QVERIFY(!QTest::currentTestFailed());
+    for (int i = 0; i < 12 && focusedControl() != plugins; ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QCOMPARE(focusedControl(), plugins);
+    window->resize(320, 530);
+    QTRY_VERIFY(fullyVisible(plugins));
+    window->resize(580, 258);
+    QTRY_VERIFY(fullyVisible(plugins));
+    QTest::keyClick(window, Qt::Key_Space);
+    QVERIFY(!plugins->property("checked").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(profiles.dashboardOptions(), original);
+    QVERIFY(QMetaObject::invokeMethod(item("dashboardConfigure"), "clicked"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(item("dashboardPluginsEnabled")->property("checked").toBool());
 }
 
 void ProfilesTest::opensDashboardAndMyPlacesWithTouch()
