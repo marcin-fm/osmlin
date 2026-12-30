@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Ratchet first-party source file and directory sizes against a Git commit."""
+"""Enforce first-party source file and directory size limits."""
 
 import argparse
 import collections
-import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 import shutil
 import subprocess
 import sys
@@ -75,36 +74,9 @@ def directory_counts(paths):
     return collections.Counter(str(PurePosixPath(path).parent) for path in paths)
 
 
-def exceptions():
-    filename = Path("scripts/size-exceptions.json")
-    entries = json.loads(filename.read_text())
-    if not isinstance(entries, list):
-        raise ValueError("exceptions must be a JSON list")
-    result = {}
-    for entry in entries:
-        if (not isinstance(entry, dict)
-                or set(entry) != {"kind", "path", "max", "reason"}
-                or not isinstance(entry["kind"], str)
-                or entry["kind"] not in ("file", "directory")
-                or not isinstance(entry["path"], str)
-                or not entry["path"]
-                or not isinstance(entry["max"], int)
-                or isinstance(entry["max"], bool)
-                or entry["max"] < 1
-                or not isinstance(entry["reason"], str)
-                or not entry["reason"].strip()):
-            raise ValueError(f"invalid exception: {entry!r}")
-        key = (entry["kind"], entry["path"])
-        if key in result:
-            raise ValueError(f"duplicate exception: {key}")
-        result[key] = entry
-    return result
-
-
 def check(base):
     base = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").decode().strip()
     existing_index = os.fsdecode(git("rev-parse", "--git-path", "index").strip())
-    approved = exceptions()
     with tempfile.TemporaryDirectory(prefix="osmlin-size-") as directory:
         env = os.environ.copy()
         env["GIT_INDEX_FILE"] = os.path.join(directory, "index")
@@ -139,12 +111,7 @@ def check(base):
         failures = []
 
         def violation(kind, path, old, new, limit):
-            if new <= limit or new <= old:
-                return
-            exception = approved.get((kind, path))
-            if exception and new <= exception["max"]:
-                print(f"EXCEPTION {kind} {path}: {old} -> {new} (limit {limit}; {exception['reason']})")
-            else:
+            if new > limit:
                 failures.append(f"{kind} {path}: {old} -> {new} (limit {limit})")
 
         for path in sorted(new_paths):
@@ -157,19 +124,6 @@ def check(base):
         new_dirs = directory_counts(after)
         for path, count in sorted(new_dirs.items()):
             violation("directory", path, old_dirs[path], count, 20)
-        for (kind, path), entry in sorted(approved.items()):
-            if kind == "file":
-                count = sizes[after[path]] if path in after else 0
-                limit = LIMITS.get(PurePosixPath(path).suffix, 0)
-            else:
-                count = new_dirs[path]
-                limit = 20
-            if count > limit and count <= entry["max"]:
-                print(f"RETAINED {kind} {path}: {count} (limit {limit}, cap {entry['max']})")
-            elif count > entry["max"] and count > limit:
-                print(f"OVER CAP {kind} {path}: {count} (cap {entry['max']})")
-            else:
-                print(f"STALE {kind} {path}: no current oversized item needs this exception")
         print(f"Compared {len(new_paths)} source files with {base}.")
         for failure in failures:
             print(f"FAIL {failure}")
@@ -183,7 +137,7 @@ def main():
     try:
         os.chdir(os.fsdecode(git("rev-parse", "--show-toplevel").strip()))
         return check(args.base)
-    except (subprocess.CalledProcessError, OSError, ValueError, json.JSONDecodeError) as error:
+    except (subprocess.CalledProcessError, OSError, ValueError) as error:
         print(f"size check: {error}", file=sys.stderr)
         return 2
 
