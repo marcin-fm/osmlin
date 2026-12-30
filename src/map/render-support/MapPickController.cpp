@@ -79,6 +79,7 @@ void MapPickController::pickSymbol(OsmAnd::IMapRenderer &renderer, const OsmAnd:
 
     const auto winner = poi.nearest(renderer, point, scale);
     const auto favorites = pins.favorites();
+    QHash<QString, MapMarkers::Marker> mergedMarkers;
     const int zoom = qRound(renderer.getZoom());
     if (zoom >= 3) {
         const qreal radius = (zoom <= 15 ? 10 : zoom <= 16 ? 14 : zoom <= 17 ? 16 : 18) * 1.5 * scale;
@@ -117,8 +118,12 @@ void MapPickController::pickSymbol(OsmAnd::IMapRenderer &renderer, const OsmAnd:
                 continue;
             if (!marker.poiOrigin.isEmpty()) {
                 for (const auto &amenity : winner.amenities) {
-                    if (PoiInterpretation::originId(*amenity) == marker.poiOrigin) {
+                    const auto origin = PoiInterpretation::originId(*amenity);
+                    const auto count = std::count_if(pins.markers().cbegin(), pins.markers().cend(),
+                        [&origin](const auto &candidate) { return candidate.poiOrigin == origin; });
+                    if (origin == marker.poiOrigin && count == 1) {
                         duplicate = true;
+                        mergedMarkers.insert(origin, marker);
                         break;
                     }
                 }
@@ -200,8 +205,18 @@ void MapPickController::pickSymbol(OsmAnd::IMapRenderer &renderer, const OsmAnd:
                            {QStringLiteral("osmPoi"), PoiInterpretation::details(*amenity)}};
     };
     for (const auto &amenity : winner.amenities) {
-        const auto selectedPoi = details(amenity);
-        add(selectedPoi, [selectedPoi](MapView *view) {
+        auto selectedPoi = details(amenity);
+        const auto origin = PoiInterpretation::originId(*amenity);
+        const auto marker = mergedMarkers.value(origin);
+        if (!marker.id.isEmpty()) {
+            auto osmPoi = selectedPoi.value(QStringLiteral("osmPoi")).toMap();
+            osmPoi.insert(QStringLiteral("markerIdentity"), marker.id);
+            selectedPoi.insert(QStringLiteral("osmPoi"), osmPoi);
+        }
+        add(selectedPoi, [selectedPoi, marker, owner = pins.markerOwner()](MapView *view) {
+            if (!marker.id.isEmpty()
+                && (!owner || view->m_markers != owner || !owner->activeMarkers().contains(marker)))
+                return;
             view->showSelectionPin(selectedPoi.value(QStringLiteral("location")).toPointF());
             emit view->poiSelected(selectedPoi.value(QStringLiteral("location")).toPointF(),
                                    selectedPoi.value(QStringLiteral("name")).toString(),

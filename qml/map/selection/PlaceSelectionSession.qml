@@ -74,7 +74,7 @@ PlacePanel {
     }
 
     function selectPoi(coordinates: point, name: string, category: string, hasWikipedia: bool, poi) {
-        show(coordinates, name, category, false)
+        show(coordinates, name, category, false, {markerIdentity: poi.markerIdentity ?? ""})
         wikipedia = hasWikipedia
         osmPoi = poi
     }
