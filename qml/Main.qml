@@ -401,21 +401,19 @@ Kirigami.ApplicationWindow {
     MediaNotesUi {
         id: media
         notes: root.mediaNotes
+        mapView: map
         favorites: root.favorites
         active: root.mediaNotesActive
         layers: root.pageStack.layers
         sortReference: root.location?.coordinate.isValid
             ? Qt.point(root.location.coordinate.longitude, root.location.coordinate.latitude) : map.center
         onDismissRequested: placePanel.dismiss()
-        onMapRequested: location => {
-            root.pageStack.layers.clear()
-            map.showPlace(location)
-        }
     }
 
     OsmEditingUi {
         id: osmEditing
         notes: root.osmNotes
+        mapView: map
         edits: root.osmPoiEdits
         upload: root.osmBulkUpload
         active: root.editingActive
@@ -424,10 +422,6 @@ Kirigami.ApplicationWindow {
         overlay: QQC.Overlay.overlay
         onDismissRequested: placePanel.dismiss()
         onNotificationRequested: message => root.showPassiveNotification(message)
-        onMapRequested: location => {
-            root.pageStack.layers.clear()
-            map.showPlace(location)
-        }
     }
 
     function launchShortcut(id) {
