@@ -145,6 +145,7 @@ set(osmlin_shared_sources
     src/backup/cloud/CloudRestore.cpp
     src/backup/cloud/CloudRestore.h
     src/backup/CloudBackup.cpp
+    src/backup/cloud/CloudBackupSynchronization.cpp
     src/backup/CloudBackup.h
     src/backup/CloudSyncBaseline.cpp
     src/backup/CloudSyncBaseline.h
