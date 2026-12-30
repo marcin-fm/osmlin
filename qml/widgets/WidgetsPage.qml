@@ -432,7 +432,9 @@ Kirigami.ScrollablePage {
         objectName: "averageSpeedSettingsDialog"
         title: qsTr("Average speed")
         anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(QQC.Overlay.overlay?.width ?? 390, Kirigami.Units.gridUnit * 23)
+        width: Math.min(Math.max(0, (QQC.Overlay.overlay?.width ?? 390)
+                                 - Math.max(0, averageDialog.leftMargin) - Math.max(0, averageDialog.rightMargin)),
+                        Kirigami.Units.gridUnit * 23)
         modal: true
         standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
         onAccepted: page.profiles.setAverageSpeedOptions(averageSlider.seconds, skipStops.checked)
@@ -526,10 +528,13 @@ Kirigami.ScrollablePage {
 
     QQC.Dialog {
         id: formatDialog
+        objectName: "widgetCoordinateFormatDialog"
         property string widgetId
         title: qsTr("Coordinate format")
         anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(QQC.Overlay.overlay?.width ?? 390, Kirigami.Units.gridUnit * 23)
+        width: Math.min(Math.max(0, (QQC.Overlay.overlay?.width ?? 390)
+                                 - Math.max(0, formatDialog.leftMargin) - Math.max(0, formatDialog.rightMargin)),
+                        Kirigami.Units.gridUnit * 23)
         modal: true
 
         footer: QQC.DialogButtonBox {
