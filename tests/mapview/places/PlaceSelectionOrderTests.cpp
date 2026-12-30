@@ -303,8 +303,8 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
     auto *panel = window->findChild<QObject *>(QStringLiteral("placePanel"));
     QVERIFY(map && panel);
     const QPointF center(24.159547, 56.92607);
-    const QPointF a(24.159547, 56.9247);
-    const QPointF b(24.159547, 56.9273);
+    const QPointF a(24.159547, 56.9273);
+    const QPointF b(24.159547, 56.9247);
     const auto fixture = MapViewTestSupport::testMap();
     map->restoreMaps({fixture}, center, 16);
     QTRY_VERIFY(map->mapAvailable());
@@ -373,7 +373,7 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
     release();
     QTRY_VERIFY_WITH_TIMEOUT(QLineF(map->center(), center).length() > 0.00001, 5000);
     QTest::qWait(700);
-    QVERIFY2(map->center().y() > center.y(), "B reveal must replace the pending A reveal");
+    QVERIFY2(map->center().y() < center.y(), "B reveal must replace the pending A reveal");
     QCOMPARE(panel->property("placeName").toString(), QStringLiteral("B"));
 }
 

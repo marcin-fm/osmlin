@@ -287,8 +287,22 @@ void SavedPlaceSelectionTest::selectsVisibleFavoritesWithTouch()
     QTRY_COMPARE_WITH_TIMEOUT(multiplePoisSelected.size(), 1, 5000);
     const auto duplicateChoices = multiplePoisSelected.first().first().toList();
     QCOMPARE(duplicateChoices.size(), 3);
-    const auto firstLabel = name + QStringLiteral(" — Favorite 1 — Group One — First address");
-    const auto secondLabel = name + QStringLiteral(" — Favorite 2 — Group Two — Second address");
+    QVariantMap firstDetails;
+    QVariantMap secondDetails;
+    for (const auto &candidate : duplicateChoices) {
+        const auto details = candidate.toMap();
+        if (details.value(QStringLiteral("address")).toString() == QStringLiteral("First address"))
+            firstDetails = details;
+        if (details.value(QStringLiteral("address")).toString() == QStringLiteral("Second address"))
+            secondDetails = details;
+    }
+    QVERIFY(!firstDetails.isEmpty());
+    QVERIFY(!secondDetails.isEmpty());
+    const auto firstIndex = firstDetails.value(QStringLiteral("favoriteIndex")).toInt();
+    const auto secondIndex = secondDetails.value(QStringLiteral("favoriteIndex")).toInt();
+    QVERIFY(firstIndex != secondIndex);
+    const auto firstLabel = name + QStringLiteral(" — Favorite %1 — Group One — First address").arg(firstIndex + 1);
+    const auto secondLabel = name + QStringLiteral(" — Favorite %1 — Group Two — Second address").arg(secondIndex + 1);
     QQuickItem *firstChoice = nullptr;
     QQuickItem *secondChoice = nullptr;
     QTRY_VERIFY((firstChoice = visibleItemWithText(window, firstLabel)));
@@ -305,17 +319,19 @@ void SavedPlaceSelectionTest::selectsVisibleFavoritesWithTouch()
     const auto snapshot = map->m_favoriteLocations;
     const auto favoriteObjects = snapshot->getFavoriteLocations();
     QCOMPARE(favoriteObjects.size(), 2);
-    favoriteObjects.at(1)->setIsHidden(true);
+    const auto secondFavorite = favoriteObjects.at(secondIndex);
+    QCOMPARE(secondFavorite->getAddress(), QStringLiteral("Second address"));
+    secondFavorite->setIsHidden(true);
     timedTap(sceneCenter(secondChoice));
     QTRY_VERIFY(!duplicateChooser->property("opened").toBool());
     QVERIFY(!panel->property("opened").toBool());
-    favoriteObjects.at(1)->setIsHidden(false);
+    secondFavorite->setIsHidden(false);
     timedTap(tapPoint);
     QTRY_COMPARE_WITH_TIMEOUT(multiplePoisSelected.size(), 2, 5000);
     QTRY_VERIFY((secondChoice = visibleItemWithText(window, secondLabel)));
     const auto mutableSnapshot = std::const_pointer_cast<OsmAnd::IFavoriteLocationsCollection>(snapshot);
-    const auto replacement = mutableSnapshot->copyFavoriteLocation(favoriteObjects.at(1));
-    QVERIFY(mutableSnapshot->removeFavoriteLocation(favoriteObjects.at(1)));
+    const auto replacement = mutableSnapshot->copyFavoriteLocation(secondFavorite);
+    QVERIFY(mutableSnapshot->removeFavoriteLocation(secondFavorite));
     mutableSnapshot->addFavoriteLocation(replacement);
     timedTap(sceneCenter(secondChoice));
     QTRY_VERIFY(!duplicateChooser->property("opened").toBool());
