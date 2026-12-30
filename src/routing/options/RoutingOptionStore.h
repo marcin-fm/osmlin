@@ -23,6 +23,7 @@ public:
 
 private:
     friend class MapViewTest;
+    friend class StartupSearchScenariosTest;
     void write(const QString &profile, const QString &category, const QString &id,
                const QVariant &value, QSettings *settings);
     mutable QHash<QString, QList<RouteProvider::Parameter>> m_parameters;

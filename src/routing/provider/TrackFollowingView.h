@@ -20,6 +20,7 @@ class TrackFollowingView : public NavigationVoiceView
     Q_PROPERTY(bool trackRecalculateReverse READ trackRecalculateReverse WRITE setTrackRecalculateReverse
                NOTIFY trackReverseStrategyChanged FINAL)
     Q_PROPERTY(bool trackHasSavedRoute READ trackHasSavedRoute NOTIFY trackChanged FINAL)
+    Q_PROPERTY(bool canSaveTrack READ canSaveTrack NOTIFY routeChanged FINAL)
 public:
     using NavigationVoiceView::NavigationVoiceView;
     bool followingTrack() const { return m_trackFollowing.active(); }
@@ -36,6 +37,7 @@ public:
     bool trackRecalculateReverse() const { return m_trackFollowing.recalculateReverse(); }
     virtual void setTrackRecalculateReverse(bool enabled) = 0;
     bool trackHasSavedRoute() const { return m_trackFollowing.hasSavedRoute(); }
+    virtual bool canSaveTrack() const = 0;
     virtual void setTrackRouteConnections(bool enabled) = 0;
 signals:
     void trackChanged();
@@ -44,6 +46,7 @@ signals:
     void trackFromBeginningChanged();
     void trackRouteConnectionsChanged();
     void trackReverseStrategyChanged();
+    void routeChanged();
 protected:
     TrackFollowingState m_trackFollowing;
 };

@@ -101,7 +101,6 @@ class RoutePlanner : public TrackFollowingView
     Q_PROPERTY(QGeoCoordinate draftDestination READ draftDestination NOTIFY draftEndpointsChanged FINAL)
     Q_PROPERTY(QGeoCoordinate nextTarget READ nextTarget NOTIFY nextTargetChanged FINAL)
     Q_PROPERTY(QGeoCoordinate bearingTarget READ bearingTarget NOTIFY nextTargetChanged FINAL)
-    Q_PROPERTY(bool canSaveTrack READ canSaveTrack NOTIFY routeChanged FINAL)
 
 public:
     enum State { Idle, PickStart, PickDestination, Calculating, Ready, Failed };
@@ -268,7 +267,7 @@ public:
     void setTrackConnectRoutePointsStraight(bool enabled) override;
     void setTrackRecalculateReverse(bool enabled) override;
     void setTrackRouteConnections(bool enabled) override;
-    bool canSaveTrack() const;
+    bool canSaveTrack() const override;
 
     void setMaps(const QList<QUrl> &maps);
     void restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix);
@@ -341,7 +340,6 @@ signals:
     void avoidedRoadsChanged();
     void canAvoidRoadChanged();
     void roadAvoidanceFailed(const QString &message);
-    void routeChanged();
     void routeCalculationSucceeded();
     void rerouteFailed(const QString &message);
     void routeEdgeChanged();
@@ -386,6 +384,7 @@ private:
     bool canEditRouteTargets() const;
     friend class RouteQuickActionTransaction;
     friend class MapViewTest;
+    friend class StartupSearchScenariosTest;
     friend class SpokenManeuverTest;
     friend class AvoidedRoadRestoreTest;
     friend class OnlineEngineTest;
