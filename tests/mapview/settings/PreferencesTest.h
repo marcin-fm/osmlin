@@ -17,6 +17,8 @@ private slots:
     void derivesAltitudeFromDistanceUnits();
     void changesUnitsWithTouch();
     void adjustsScreenControlWithTouch();
+    void switchLabelsAvoidIndicators_data();
+    void switchLabelsAvoidIndicators();
     void changesUnitsOnDesktop();
     void opensSettingsLanding_data();
     void opensSettingsLanding();
