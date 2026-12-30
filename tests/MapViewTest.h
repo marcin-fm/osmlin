@@ -455,6 +455,10 @@ private slots:
     void switchesDrawerProfileInRtlWithTouch();
     void opensArabicDrawerSearchWithTouch();
     void routesDashboardHistoryWithTouch();
+    void dashboardSearchNavigationWithTouch_data();
+    void dashboardSearchNavigationWithTouch();
+    void dashboardRouteNavigationWithTouch_data();
+    void dashboardRouteNavigationWithTouch();
     void opensDashboardFromDrawerWithTouch();
     void opensDashboardOnEligibleStartup();
     void doesNotPushDashboardDuringFirstRunWithDownloads();
