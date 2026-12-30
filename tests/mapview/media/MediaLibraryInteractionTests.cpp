@@ -267,6 +267,17 @@ void MediaNotesTest::showsReadableMediaGridWithTouch()
     }
     notes.setPortraitGridColumns(3);
     QTRY_COMPARE(page->property("gridColumns").toInt(), 3);
+    auto *pinch = window->findChild<QObject *>(QStringLiteral("mediaGridPinch"));
+    QVERIFY(pinch);
+    auto sequence = QTest::touchEvent(window, touch);
+    sequence.press(0, QPoint(70, 330), window).press(1, QPoint(290, 330), window).commit();
+    sequence.move(0, QPoint(125, 330), window).move(1, QPoint(235, 330), window).commit();
+    QTRY_VERIFY(pinch->property("active").toBool());
+    sequence.move(0, QPoint(145, 330), window).move(1, QPoint(215, 330), window).commit();
+    sequence.release(0, QPoint(145, 330), window).release(1, QPoint(215, 330), window).commit();
+    QTRY_VERIFY(!pinch->property("active").toBool());
+    QTRY_VERIFY(notes.portraitGridColumns() > 3);
+    notes.setPortraitGridColumns(3);
     window->resize(640, 320);
     QTRY_COMPARE(page->property("gridColumns").toInt(), 4);
     notes.setLandscapeGridColumns(5);
@@ -276,6 +287,126 @@ void MediaNotesTest::showsReadableMediaGridWithTouch()
     MediaNotes reopened(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
     QCOMPARE(reopened.portraitGridColumns(), 3);
     QCOMPARE(reopened.landscapeGridColumns(), 5);
+}
+
+void MediaNotesTest::restoresViewedMediaPositionWithTouch_data()
+{
+    QTest::addColumn<bool>("grid");
+    QTest::newRow("list") << false;
+    QTest::newRow("grid") << true;
+}
+
+void MediaNotesTest::restoresViewedMediaPositionWithTouch()
+{
+    QFETCH(bool, grid);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
+    BundledPlugins plugins(settings);
+    for (int i = 1; i <= 21; ++i) {
+        QImage image(400, 225, QImage::Format_RGB32);
+        image.fill(QColor::fromHsv(i * 15, 200, 210));
+        const auto path = directory.filePath(QStringLiteral("Park%1.png").arg(i, 2, 10, QLatin1Char('0')));
+        QVERIFY(image.save(path));
+        QVERIFY(notes.importFile(QUrl::fromLocalFile(path)));
+    }
+    notes.setGridView(grid);
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    openMediaNotesAction(engine, plugins, notes, window);
+    if (QTest::currentTestFailed())
+        return;
+    window->resize(360, 580);
+    auto *touch = QTest::createTouchDevice();
+    auto *page = mediaItem(window, "mediaNotesPage");
+    QVERIFY(page);
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-20"));
+    QTRY_COMPARE(page->property("noteId").toString(), QStringLiteral("Park21.png"));
+    auto *heading = mediaItem(window, "mediaNoteName");
+    QVERIFY(heading);
+    QTRY_VERIFY(heading->mapToScene(QPointF(0, 0)).y() >= 0);
+    QVERIFY(tapMediaItem(window, touch, "previousMediaNote"));
+    QTRY_COMPARE(page->property("noteId").toString(), QStringLiteral("Park20.png"));
+    QVERIFY(tapMediaItem(window, touch, "nextMediaNote"));
+    QTRY_COMPARE(page->property("noteId").toString(), QStringLiteral("Park21.png"));
+    QVERIFY(tapMediaItem(window, touch, "previousMediaNote"));
+    QTRY_COMPARE(page->property("noteId").toString(), QStringLiteral("Park20.png"));
+    QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
+    QTRY_COMPARE(page->property("noteId").toString(), QString());
+    auto *row = mediaItem(window, "mediaNote-19");
+    QVERIFY(row);
+    QTRY_VERIFY(row->mapToScene(QPointF(0, 0)).y() >= 0
+                && row->mapToScene(QPointF(0, row->height())).y() <= window->height());
+    // Re-enter before a queued restoration can apply to the next viewer.
+    QVERIFY(page->setProperty("returnNoteId", QStringLiteral("Park01.png")));
+    QVERIFY(page->setProperty("restorePending", true));
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-19"));
+    QTRY_COMPARE(page->property("noteId").toString(), QStringLiteral("Park20.png"));
+    QVERIFY(!page->property("restorePending").toBool());
+    QTRY_VERIFY(heading->mapToScene(QPointF(0, 0)).y() >= 0);
+    QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
+    QTRY_COMPARE(page->property("noteId").toString(), QString());
+    QTRY_VERIFY(!page->property("restorePending").toBool());
+    auto *flick = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(flick);
+    const qreal before = flick->property("contentY").toReal();
+    QVERIFY(before > flick->property("originY").toReal());
+    QVERIFY(page->setProperty("returnNoteId", QStringLiteral("Park21.png")));
+    QVERIFY(page->setProperty("restorePending", true));
+    const QPoint start(180, 240);
+    const QPoint end(180, 440);
+    QTest::touchEvent(window, touch).press(0, start, window);
+    for (int i = 1; i <= 8; ++i) {
+        QTest::touchEvent(window, touch).move(0, start + (end - start) * i / 8, window);
+        QTest::qWait(20);
+    }
+    QTest::touchEvent(window, touch).release(0, end, window);
+    QTRY_VERIFY(!page->property("restorePending").toBool());
+    QTRY_VERIFY(flick->property("contentY").toReal() < before);
+    QVERIFY(page->property("returnNoteId").toString().isEmpty());
+}
+
+void MediaNotesTest::restoresRemovedMediaPositionWithTouch_data()
+{
+    QTest::addColumn<bool>("grid");
+    QTest::newRow("list") << false;
+    QTest::newRow("grid") << true;
+}
+
+void MediaNotesTest::restoresRemovedMediaPositionWithTouch()
+{
+    QFETCH(bool, grid);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
+    BundledPlugins plugins(settings);
+    QImage image(400, 225, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    for (const char *name : {"A.png", "B.png"}) {
+        const auto path = directory.filePath(QString::fromLatin1(name));
+        QVERIFY(image.save(path));
+        QVERIFY(notes.importFile(QUrl::fromLocalFile(path)));
+    }
+    notes.setGridView(grid);
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    openMediaNotesAction(engine, plugins, notes, window);
+    if (QTest::currentTestFailed())
+        return;
+    auto *touch = QTest::createTouchDevice();
+    auto *page = mediaItem(window, "mediaNotesPage");
+    QVERIFY(page);
+    QVERIFY(tapMediaItem(window, touch, "mediaNote-1"));
+    QTRY_COMPARE(page->property("noteId").toString(), QStringLiteral("B.png"));
+    QVERIFY(notes.removeNote(QStringLiteral("B.png")));
+    QVERIFY(tapMediaItem(window, touch, "showAllMediaNotes"));
+    QTRY_COMPARE(page->property("noteId").toString(), QString());
+    QTRY_VERIFY(page->property("returnNoteId").toString().isEmpty());
+    QVERIFY(mediaItem(window, "mediaNote-0"));
 }
 
 void MediaNotesTest::zoomsMediaPhotoWithTouch()
