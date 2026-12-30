@@ -416,7 +416,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 ## Favorites, markers, tracks and profiles
 
 - [x] Offer a chooser for overlapping visible favorites, POIs and supported map objects while preserving their selection actions.
-- [ ] Collect all overlapping objects within each non-POI layer; current layer pickers expose only their nearest hit.
+- [ ] Match Android's overlap behavior for layers whose objects are not independently rendered or selectable yet, including culled AIS targets and map markers.
 - [x] Close an unchanged compact Add Favorite editor directly, including after reverting edits.
 - [x] Confirm exiting a changed draft with Exit, Save and Cancel; keep the draft open and explain when Save needs a name.
 - [x] Show current, localized favorite counts in group actions and the group removal confirmation.
