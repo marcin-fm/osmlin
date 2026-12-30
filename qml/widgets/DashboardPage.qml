@@ -426,14 +426,26 @@ Kirigami.ScrollablePage {
             favorites: favoritesEnabled.checked, plugins: pluginsEnabled.checked, historyRows: historyRows.value,
             favoriteRows: favoriteRows.value
         })
-        ColumnLayout {
-            QQC.CheckBox { id: routeEnabled; objectName: "dashboardRouteEnabled"; text: qsTr("Current route") }
-            QQC.CheckBox { id: waypointsEnabled; objectName: "dashboardWaypointsEnabled"; text: qsTr("Waypoints") }
-            QQC.CheckBox { id: historyEnabled; objectName: "dashboardHistoryEnabled"; text: qsTr("History") }
-            QQC.SpinBox { id: historyRows; objectName: "dashboardHistoryRows"; from: 1; to: 10; enabled: historyEnabled.checked; Accessible.name: qsTr("History rows") }
-            QQC.CheckBox { id: favoritesEnabled; objectName: "dashboardFavoritesEnabled"; text: qsTr("Favorites") }
-            QQC.SpinBox { id: favoriteRows; objectName: "dashboardFavoriteRows"; from: 1; to: 10; enabled: favoritesEnabled.checked; Accessible.name: qsTr("Favorites rows") }
-            QQC.CheckBox { id: pluginsEnabled; objectName: "dashboardPluginsEnabled"; text: qsTr("Plugins") }
+        contentItem: QQC.ScrollView {
+            id: optionsScroll
+            objectName: "dashboardOptionsScroll"
+            implicitWidth: optionsFields.implicitWidth
+            implicitHeight: Math.min(contentHeight, (optionsDialog.parent?.height ?? 720) * 0.65)
+            contentWidth: availableWidth
+            contentHeight: optionsFields.implicitHeight
+            clip: true
+            QQC.ScrollBar.horizontal.policy: QQC.ScrollBar.AlwaysOff
+            ColumnLayout {
+                id: optionsFields
+                width: optionsScroll.availableWidth
+                QQC.CheckBox { id: routeEnabled; objectName: "dashboardRouteEnabled"; text: qsTr("Current route") }
+                QQC.CheckBox { id: waypointsEnabled; objectName: "dashboardWaypointsEnabled"; text: qsTr("Waypoints") }
+                QQC.CheckBox { id: historyEnabled; objectName: "dashboardHistoryEnabled"; text: qsTr("History") }
+                QQC.SpinBox { id: historyRows; objectName: "dashboardHistoryRows"; from: 1; to: 10; enabled: historyEnabled.checked; Accessible.name: qsTr("History rows") }
+                QQC.CheckBox { id: favoritesEnabled; objectName: "dashboardFavoritesEnabled"; text: qsTr("Favorites") }
+                QQC.SpinBox { id: favoriteRows; objectName: "dashboardFavoriteRows"; from: 1; to: 10; enabled: favoritesEnabled.checked; Accessible.name: qsTr("Favorites rows") }
+                QQC.CheckBox { id: pluginsEnabled; objectName: "dashboardPluginsEnabled"; text: qsTr("Plugins") }
+            }
         }
     }
 
