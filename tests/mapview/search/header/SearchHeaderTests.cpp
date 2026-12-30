@@ -471,6 +471,44 @@ void SearchHeaderTest::opensHistoryFromWhitespaceSearchWithTouch()
     QCOMPARE(tabs->property("currentIndex").toInt(), 2);
     QVERIFY(query->property("text").toString().isEmpty());
     QVERIFY(fixture.item("searchHistoryFilter")->isVisible());
+
+    auto *list = fixture.item("searchResults");
+    auto *message = fixture.item("searchPlaceholder");
+    QVERIFY(list && message && message->isVisible());
+    QCOMPARE(message->property("text").toString(), QStringLiteral("No history"));
+    window->resize(300, 360);
+    QTRY_COMPARE(window->size(), QSize(300, 360));
+    const auto bounds = [list, message] { return message->mapRectToItem(list, message->boundingRect()); };
+    QTRY_VERIFY(list->height() > 0 && bounds().left() >= 0 && bounds().right() <= list->width());
+    const auto start = list->mapToScene({list->width() / 2, list->height() * 0.9}).toPoint();
+    const auto end = list->mapToScene({list->width() / 2, list->height() * 0.1}).toPoint();
+    for (int swipe = 0; swipe < 8 && !list->property("atYEnd").toBool(); ++swipe) {
+        QTest::touchEvent(window, fixture.touch).press(0, start, window);
+        for (int i = 1; i <= 6; ++i) {
+            QTest::qWait(16);
+            QTest::touchEvent(window, fixture.touch).move(0, start + (end - start) * i / 6, window);
+        }
+        QTest::touchEvent(window, fixture.touch).release(0, end, window);
+        QTRY_VERIFY(!list->property("moving").toBool());
+    }
+    QVERIFY(list->property("atYEnd").toBool());
+    QVERIFY(bounds().bottom() > 0 && bounds().bottom() <= list->height());
+
+    const auto originalDirection = QGuiApplication::layoutDirection();
+    const auto restoreDirection = qScopeGuard([&] { QGuiApplication::setLayoutDirection(originalDirection); });
+    QGuiApplication::setLayoutDirection(Qt::RightToLeft);
+    QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtBeginning"));
+    auto *source = fixture.item("searchHistorySourceFilter");
+    auto *sort = fixture.item("searchHistorySort");
+    QVERIFY(source && sort);
+    const auto controlBounds = [list](QQuickItem *control) {
+        return control->mapRectToItem(list, control->boundingRect());
+    };
+    QTRY_VERIFY(controlBounds(source).width() > 0 && controlBounds(sort).width() > 0);
+    for (auto *control : {source, sort}) {
+        const auto rect = controlBounds(control);
+        QVERIFY(rect.left() >= 0 && rect.right() <= list->width());
+    }
 }
 
 void SearchHeaderTest::clearsCompactSearchQueryWithTouch()

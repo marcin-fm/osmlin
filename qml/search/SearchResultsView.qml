@@ -13,6 +13,7 @@ ListView {
     id: list
     required property MapSearch search
     required property SearchHistoryState historyState
+    required property Component historyHeader
     required property ApplicationProfiles profiles
     required property var deviceCoordinate
     required property var matchingHistory
@@ -75,9 +76,32 @@ ListView {
             }
         }
 
-        header: Column {
+        header: list.showingHistory ? list.historyHeader : recentMatches
+        function resetToBeginning() {
+            // positionViewAtBeginning() does not reposition an empty ListView's header.
+            list.contentY = (list.headerItem?.y ?? list.originY) - list.topMargin
+        }
+        onHeaderItemChanged: Qt.callLater(list.resetToBeginning)
+        property bool initialHistoryLayout: false
+        onShowingHistoryChanged: {
+            initialHistoryLayout = showingHistory
+            if (showingHistory)
+                Qt.callLater(list.resetToBeginning)
+        }
+        Connections {
+            target: list.headerItem
+            function onHeightChanged() {
+                if (list.showingHistory && list.initialHistoryLayout) {
+                    list.initialHistoryLayout = false
+                    Qt.callLater(list.resetToBeginning)
+                }
+            }
+        }
+
+        readonly property Component recentMatches: Column {
             width: list.width
             visible: list.matchingHistory.length > 0
+            height: visible ? implicitHeight : 0
             QQC.Label {
                 text: qsTr("Recent")
                 Accessible.role: Accessible.Heading
@@ -111,14 +135,20 @@ ListView {
         }
 
         footer: Column {
+            id: footer
             property alias searchMoreButton: morePlaces
+            readonly property bool offerMore: list.search.canSearchMore && !list.choosingCategory && !list.showingHistory
             width: list.width
-            visible: list.search.canSearchMore && !list.choosingCategory && !list.showingHistory
+            // Center short messages, but include the full wrapped text in the scroll range.
+            topPadding: placeholder.visible ? Math.max(Kirigami.Units.largeSpacing,
+                (list.height - list.topMargin - list.bottomMargin - (list.headerItem?.height ?? 0)
+                 - placeholder.height) / 2) : 0
+            bottomPadding: topPadding
             QQC.Label {
                 id: searchMoreEmptyMessage
                 objectName: "searchMoreEmptyMessage"
                 width: parent.width
-                visible: list.count === 0 && list.matchingHistory.length === 0
+                visible: footer.offerMore && list.count === 0 && list.matchingHistory.length === 0
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 padding: Kirigami.Units.largeSpacing
@@ -127,6 +157,7 @@ ListView {
             QQC.Button {
                 id: morePlaces
                 objectName: "searchMorePlaces"
+                visible: footer.offerMore
                 width: parent.width
                 text: qsTr("Search further")
                 Accessible.description: searchMoreEmptyMessage.visible ? searchMoreEmptyMessage.text : ""
@@ -142,32 +173,65 @@ ListView {
                 }
                 onClicked: list.search.searchMore()
             }
-        }
-
-        Kirigami.PlaceholderMessage {
-            objectName: "searchPlaceholder"
-            anchors.centerIn: parent
-            width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, implicitWidth)
-            visible: list.count === 0 && list.matchingHistory.length === 0 && !list.search.busy
-                && !(list.search.canSearchMore && !list.choosingCategory && !list.showingHistory)
-            icon.name: list.showingHistory ? "document-open-recent" : "edit-find"
-            text: list.showingHistory
-                ? (list.historyState.anyEnabled ? qsTr("No history") : qsTr("History is disabled"))
-                : list.search.category.length ? qsTr("No places in this category nearby")
-                : list.search.addressScope.length ? qsTr("No matching addresses")
-                : list.search.addressMode === MapSearch.Postcode && !list.search.query.trim().length
-                    ? qsTr("Enter a postcode")
-                : list.search.addressMode !== MapSearch.Everywhere && !list.search.query.trim().length
-                    ? qsTr("No nearby cities or towns")
-                : list.search.query.trim().length < 2 ? qsTr("Search by name or coordinates") : qsTr("No matching places")
-            explanation: list.showingHistory
-                ? (list.historyState.anyEnabled ? qsTr("Places you open from search or navigation will appear here.")
-                                        : qsTr("Turn on recording in History settings to see past places."))
-                : list.search.category.length ? qsTr("Move the map closer to where you want to search.")
-                : list.search.addressMode === MapSearch.Postcode && !list.search.query.trim().length ? ""
-                : list.search.query.trim().length < 2 && list.search.addressMode === MapSearch.Everywhere
-                    ? qsTr("Enter a name or a latitude and longitude.")
-                                                     : qsTr("Try a different name or open another region.")
+            ColumnLayout {
+                id: placeholder
+                objectName: "searchPlaceholder"
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, implicitWidth)
+                visible: list.count === 0 && list.matchingHistory.length === 0 && !list.search.busy && !footer.offerMore
+                spacing: Kirigami.Units.largeSpacing
+                readonly property string text: list.showingHistory
+                    ? (list.historyState.anyEnabled ? qsTr("No history") : qsTr("History is disabled"))
+                    : list.search.category.length ? qsTr("No places in this category nearby")
+                    : list.search.addressScope.length ? qsTr("No matching addresses")
+                    : list.search.addressMode === MapSearch.Postcode && !list.search.query.trim().length
+                        ? qsTr("Enter a postcode")
+                    : list.search.addressMode !== MapSearch.Everywhere && !list.search.query.trim().length
+                        ? qsTr("No nearby cities or towns")
+                    : list.search.query.trim().length < 2 ? qsTr("Search by name or coordinates") : qsTr("No matching places")
+                readonly property string explanation: list.showingHistory
+                    ? (list.historyState.anyEnabled ? qsTr("Places you open from search or navigation will appear here.")
+                                                   : qsTr("Turn on recording in History settings to see past places."))
+                    : list.search.category.length ? qsTr("Move the map closer to where you want to search.")
+                    : list.search.addressMode === MapSearch.Postcode && !list.search.query.trim().length ? ""
+                    : list.search.query.trim().length < 2 && list.search.addressMode === MapSearch.Everywhere
+                         ? qsTr("Enter a name or a latitude and longitude.")
+                         : qsTr("Try a different name or open another region.")
+                function announce() {
+                    if (visible && Accessible.announce) {
+                        if (text.length > 0)
+                            Accessible.announce(text)
+                        if (explanation.length > 0)
+                            Accessible.announce(explanation)
+                    }
+                }
+                Component.onCompleted: announce()
+                onVisibleChanged: announce()
+                Kirigami.Icon {
+                    source: list.showingHistory ? "document-open-recent" : "edit-find"
+                    opacity: 0.75
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: Math.round(Kirigami.Units.iconSizes.huge * 1.5)
+                    Layout.preferredHeight: Layout.preferredWidth
+                }
+                Kirigami.Heading {
+                    text: placeholder.text
+                    type: Kirigami.Heading.Primary
+                    opacity: 0.75
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                }
+                QQC.Label {
+                    objectName: "searchPlaceholderExplanation"
+                    text: placeholder.explanation
+                    visible: text.length > 0
+                    opacity: 0.75
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                }
+            }
         }
 
     DelegateModel {

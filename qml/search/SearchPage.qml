@@ -127,15 +127,13 @@ title: qsTr("Search offline maps")
         dialogWidth: poiFilterWorkflow.filterEditor.width
     }
 
+    component SearchTab: QQC.TabButton {
+        leftPadding: Kirigami.Units.smallSpacing
+        rightPadding: Kirigami.Units.smallSpacing
+        width: visible ? implicitWidth + tabs.extraWidth : 0
+    }
+
     header: ColumnLayout {
-        QQC.TextField {
-            objectName: "searchHistoryFilter"
-            visible: page.showingHistory
-            Layout.fillWidth: true
-            placeholderText: qsTr("Search history")
-            text: historyState.filter
-            onTextEdited: historyState.filter = text
-        }
         RowLayout {
             Layout.fillWidth: true
 
@@ -220,6 +218,24 @@ title: qsTr("Search offline maps")
             id: tabs
             objectName: "searchTabs"
             visible: !page.compactLayout || !page.search.query.trim().length
+            Layout.fillWidth: true
+            Layout.preferredWidth: 0
+            spacing: 0
+            clip: true
+
+            // Share spare space after fitting each label. Longer translations
+            // can still scroll horizontally using the TabBar's own list.
+            readonly property real extraWidth: {
+                let remaining = availableWidth
+                let visibleCount = 0
+                for (const tab of contentChildren) {
+                    if (tab.visible) {
+                        remaining -= tab.implicitWidth
+                        ++visibleCount
+                    }
+                }
+                return visibleCount ? Math.max(0, remaining / visibleCount) : 0
+            }
 
             Component.onCompleted: {
                 if (page.search.category.length)
@@ -229,13 +245,12 @@ title: qsTr("Search offline maps")
                 else if (page.history && !page.search.query.trim().length)
                     currentIndex = 2
             }
-            Layout.fillWidth: true
-            QQC.TabButton {
+            SearchTab {
                 objectName: "searchEverywhere"
                 text: qsTr("Search")
                 onClicked: page.search.browseAddresses(MapSearch.Everywhere)
             }
-            QQC.TabButton {
+            SearchTab {
                 objectName: "searchCategories"
                 text: qsTr("Categories")
                 onClicked: {
@@ -246,7 +261,7 @@ title: qsTr("Search offline maps")
                     }
                 }
             }
-            QQC.TabButton {
+            SearchTab {
                 objectName: "searchHistoryTab"
                 visible: page.history !== null
                 text: qsTr("History")
@@ -257,7 +272,7 @@ title: qsTr("Search offline maps")
                     page.search.browseAddresses(MapSearch.Everywhere)
                 }
             }
-            QQC.TabButton {
+            SearchTab {
                 objectName: "searchAddress"
                 text: qsTr("Address")
                 onClicked: page.search.browseAddresses(MapSearch.Address)
@@ -444,8 +459,51 @@ title: qsTr("Search offline maps")
             }
         }
 
-        RowLayout {
-            visible: page.showingHistory && historyState.combined.length > 0
+        Kirigami.InlineMessage {
+            objectName: "searchFilterError"
+            Layout.fillWidth: true
+            visible: (page.choosingCategory || page.showingHistory) && !poiFilterWorkflow.filterEditor.visible && text.length > 0
+            type: Kirigami.MessageType.Error
+            text: page.search.filterError
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+        }
+    }
+
+    // History filters can wrap across several rows. Scroll them together with the entries.
+    readonly property Component historyControls: ColumnLayout {
+        width: results.width
+
+        QQC.TextField {
+            id: historyFilter
+            objectName: "searchHistoryFilter"
+            Layout.fillWidth: true
+            placeholderText: qsTr("Search history")
+            text: historyState.filter
+            onTextEdited: historyState.filter = text
+            // The header shares ListView's focus scope with its current delegate.
+            // Explicitly clear the current row while editing so model refreshes
+            // cannot move focus from the filter to an automatically selected row.
+            onActiveFocusChanged: {
+                if (activeFocus)
+                    results.currentIndex = -1
+            }
+
+            // Mobile cursor handles are not clipped with the scrolling history header.
+            Connections {
+                target: results
+                enabled: historyFilter.activeFocus
+                function onContentYChanged() {
+                    const top = historyFilter.mapToItem(results, 0, 0).y
+                    if (top + historyFilter.height <= 0 || top >= results.height)
+                        historyFilter.focus = false
+                }
+            }
+        }
+        Flow {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+            visible: historyState.combined.length > 0
             QQC.Button {
                 objectName: "selectSearchHistory"
                 text: historyState.selecting ? qsTr("Cancel") : qsTr("Select")
@@ -468,42 +526,57 @@ title: qsTr("Search offline maps")
                 onClicked: deleteSelectedHistory.open()
             }
         }
-        QQC.ComboBox {
-            objectName: "searchHistorySourceFilter"
-            visible: page.showingHistory && page.history && page.navigationHistory
-            enabled: (page.history?.enabled ?? false) && (page.navigationHistory?.enabled ?? false)
-            model: [qsTr("All history"), qsTr("Search"), qsTr("Navigation")]
-            delegate: QQC.ItemDelegate {
-                required property int index
-                required property var modelData
-                objectName: "searchHistorySourceChoice-" + index
-                width: ListView.view.width
-                text: modelData
-                highlighted: parent && index === historyState.sourceFilter
+        Flow {
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.smallSpacing
+            spacing: Kirigami.Units.smallSpacing
+
+            QQC.ComboBox {
+                objectName: "searchHistorySourceFilter"
+                // Refreshing the history model must not move focus into a row
+                // while this control is being used.
+                onActiveFocusChanged: if (activeFocus) results.currentIndex = -1
+                visible: page.history && page.navigationHistory
+                enabled: (page.history?.enabled ?? false) && (page.navigationHistory?.enabled ?? false)
+                model: [qsTr("All history"), qsTr("Search"), qsTr("Navigation")]
+                delegate: QQC.ItemDelegate {
+                    required property int index
+                    required property var modelData
+                    objectName: "searchHistorySourceChoice-" + index
+                    width: ListView.view.width
+                    text: modelData
+                    highlighted: parent && index === historyState.sourceFilter
+                }
+                currentIndex: enabled ? historyState.sourceFilter
+                                      : (page.navigationHistory?.enabled ? 2 : page.history?.enabled ? 1 : 0)
+                onActivated: index => historyState.sourceFilter = index
+                Accessible.name: qsTr("History source")
             }
-            currentIndex: enabled ? historyState.sourceFilter
-                                  : (page.navigationHistory?.enabled ? 2 : page.history?.enabled ? 1 : 0)
-            onActivated: index => historyState.sourceFilter = index
-            Accessible.name: qsTr("History source")
-        }
-        QQC.ComboBox {
-            objectName: "searchHistorySort"
-            visible: page.showingHistory
-            model: [qsTr("Recent"), qsTr("My location"), qsTr("Map center")]
-            delegate: QQC.ItemDelegate {
-                required property int index
-                required property var modelData
-                objectName: "searchHistorySortChoice-" + index
-                width: ListView.view.width
-                text: modelData
+            QQC.ComboBox {
+                objectName: "searchHistorySort"
+                onActiveFocusChanged: if (activeFocus) results.currentIndex = -1
+                model: [qsTr("Recent"), qsTr("My location"), qsTr("Map center")]
+                delegate: QQC.ItemDelegate {
+                    required property int index
+                    required property var modelData
+                    objectName: "searchHistorySortChoice-" + index
+                    width: ListView.view.width
+                    text: modelData
+                }
+                currentIndex: historyState.sortMode
+                onActivated: index => historyState.sortMode = index
+                Accessible.name: qsTr("Sort history")
             }
-            currentIndex: historyState.sortMode
-            onActivated: index => historyState.sortMode = index
-            Accessible.name: qsTr("Sort history")
+            QQC.Button {
+                objectName: "openSearchHistorySettings"
+                text: qsTr("History settings")
+                icon.name: "settings-configure"
+                onClicked: historySettingsWorkflow.open()
+            }
         }
         Flow {
             objectName: "searchHistoryCategory"
-            visible: page.showingHistory && historyState.categories.length > 0
+            visible: historyState.categories.length > 0
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
             Repeater {
@@ -523,30 +596,10 @@ title: qsTr("Search offline maps")
                 }
             }
         }
-        QQC.Button {
-            objectName: "openSearchHistorySettings"
-            Layout.alignment: Qt.AlignRight
-            Layout.margins: Kirigami.Units.smallSpacing
-            visible: page.showingHistory
-            text: qsTr("History settings")
-            icon.name: "settings-configure"
-            onClicked: historySettingsWorkflow.open()
-        }
-
-        Kirigami.InlineMessage {
-            objectName: "searchFilterError"
-            Layout.fillWidth: true
-            visible: (page.choosingCategory || page.showingHistory) && !poiFilterWorkflow.filterEditor.visible && text.length > 0
-            type: Kirigami.MessageType.Error
-            text: page.search.filterError
-            Accessible.role: Accessible.AlertMessage
-            Accessible.name: text
-        }
-
         Kirigami.InlineMessage {
             objectName: "searchHistoryError"
             Layout.fillWidth: true
-            visible: page.showingHistory && text.length > 0
+            visible: text.length > 0
             type: Kirigami.MessageType.Error
             text: [page.history?.error, page.navigationHistory?.error].filter(error => error?.length).join("\n")
             Accessible.role: Accessible.AlertMessage
@@ -566,6 +619,7 @@ title: qsTr("Search offline maps")
     SearchResultsView {
         id: results
         search: page.search
+        historyHeader: page.historyControls
         historyState: historyState
         profiles: page.profiles
         deviceCoordinate: page.deviceCoordinate
