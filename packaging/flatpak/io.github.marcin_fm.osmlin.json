@@ -13,7 +13,6 @@
     "--share=network",
     "--socket=pulseaudio",
     "--system-talk-name=org.bluez",
-    "--system-talk-name=org.freedesktop.GeoClue2",
     "--system-talk-name=net.hadess.SensorProxy"
   ],
   "cleanup": [

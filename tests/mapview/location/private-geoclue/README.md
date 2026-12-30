@@ -1,7 +1,8 @@
 # Opt-in private GeoClue regression
 
-This standalone test sends fictional positions through Qt's real `geoclue2`
-plugin to `MapLocation`. It creates a new private D-Bus session, points Qt's
+This standalone test sends fictional positions through the native and portal
+`LinuxPositionSource` sessions and Qt's stock `geoclue2` plugin to `MapLocation`.
+It creates a new private D-Bus session, points Qt's
 system bus at that session, and verifies matching bus IDs and a fresh token
 from the mock before creating the source. It never uses the host GeoClue
 service. It uses a fresh private HOME, XDG data/cache/runtime and temporary
@@ -20,6 +21,7 @@ ctest --test-dir /path/to/private-build --output-on-failure
 ```
 
 The runner removes its private temporary directory and prints the mock log
-on failure. This is not part of the ordinary test gate. It establishes
-plugin-to-application behavior, not real provider,
-permission, physical device, accuracy or cache provenance.
+on failure. This is separate from the ordinary test gate. It covers denial and
+retry, permission revocation, cancellation, early portal updates, session
+filtering, timestamps, motion metadata and varying uncertainty. It cannot
+verify device hardware, real permission prompts or cache provenance.

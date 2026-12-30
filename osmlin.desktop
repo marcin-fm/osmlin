@@ -2,6 +2,7 @@
 Type=Application
 Name=osmlin
 Comment=Offline maps and navigation
+X-Geoclue-Reason=Show your position on the map, guide you along routes and record trips you start.
 Exec=osmlin %U
 Icon=osmlin
 Terminal=false
