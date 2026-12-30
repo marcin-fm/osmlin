@@ -117,6 +117,7 @@ Kirigami.Page {
     }
 
     CompactMapTopActions {
+        id: topActions
         actionsVisible: mapChromeLayout.topActionsVisible
             && mapChromeLayout.fitsAbovePlace(y + height)
         nightColors: map.nightColors
@@ -316,6 +317,8 @@ Kirigami.Page {
         statusMessageVisible: mapAvailability.statusMessageItem.visible
         statusMessageY: mapAvailability.y + mapAvailability.statusMessageItem.y
         statusMessageHeight: mapAvailability.statusMessageItem.height
+        topActionsBottom: topActions.visible ? topActions.y + topActions.height : 0
+        compassBottom: page.compactMapChrome && mapZoomPanel.compassVisible ? mapZoomPanel.compassBottom : 0
         onDismissPlaceRequested: placePanel.dismiss()
     }
 
