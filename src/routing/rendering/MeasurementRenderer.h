@@ -22,6 +22,7 @@ private:
     QList<QPointF> m_points;
     int m_selection = -1;
     bool m_pending = false;
+    int m_uploadFrames = 0;
     std::shared_ptr<OsmAnd::VectorLinesCollection> m_lines;
     std::shared_ptr<OsmAnd::MapMarkersCollection> m_pins;
 };

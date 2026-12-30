@@ -124,6 +124,7 @@ private slots:
     void recalculatesWrongDirectionIndependently();
     void plansRouteWithTouch();
     void clearsOrdinaryRoutePixels();
+    void measurementPinsRenderWithoutResize();
     void rejectsStaleRouteStopsWithTouch();
     void replacesRouteEndpointsWithTouch();
     void retainsRoutePointSearchAfterRejectedDuplicateStop();
