@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 import errno
+from itertools import groupby
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import xml.etree.ElementTree as ET
 
 
@@ -54,6 +56,29 @@ REVIEWED_PAIRS = (
     ("rendersTerrainOverlayWithTouch", "orientsMapWithTouchAndBearing"),
 )
 REVIEWED_CASES = frozenset(case for pair in REVIEWED_PAIRS for case in pair)
+# Only these exact rows may overlap. Review new rows for shared writable state,
+# services and timing dependencies before adding them. The map and track tests
+# use read-only maps and private temporary files; the place actions use no audio.
+PARALLEL_GUI_ROWS = {
+    ("map-view", "map"): {
+        "configuresCoordinateGridRendererState", "switchesMapAppearanceWithTouch",
+        "managesExternalMapStyles", "appliesExternalMapStyleWithTouch",
+        "rendersOfflineContourLines", "rendersTerrainOverlayWithTouch",
+        "readsGeoTiffElevation", "terrainZoomRangeModel",
+    },
+    ("map-view", "tracks"): {
+        "colorsTracksBySpeedWithTouch", "elevationGradientPersistence",
+        "rendersSlopeGradient", "selectsSlopeWithTouch:fixed",
+        "selectsSlopeWithTouch:relative", "slopeBatchAndFilter",
+        "rendersRaisedTrackAndRestoresFlatLine", "colorsTracksByElevationWithTouch",
+    },
+    ("media-gui", "media"): {
+        "placeActionsHeldGesture:drag-idle-open", "placeActionsHeldGesture:drag-move-open",
+        "placeActionsHeldGesture:drag-idle-dismissed", "placeActionsHeldGesture:drag-move-dismissed",
+        "placeActionsHeldGesture:pinch-idle-open", "placeActionsHeldGesture:pinch-move-open",
+        "placeActionsHeldGesture:pinch-idle-dismissed", "placeActionsHeldGesture:pinch-move-dismissed",
+    },
+}
 OAUTH_SKIP = "Qt NetworkAuth 6.9 or later is unavailable."
 OAUTH_CASES = {
     "signsInToOsmAndPublishesEdits", "publishesOsmPoiDrafts", "publishesOsmPoiWithTouch",
@@ -298,8 +323,24 @@ def groups(cases, order, batch_size=None, parallel_reviewed=False):
     return list(reversed(ordered)) if order == "reverse" else ordered
 
 
-def schedule_batches(batches, parallel_reviewed):
-    """Run only explicitly reviewed pairs concurrently, as singleton batches."""
+def independent_gui_batch(batch):
+    suite = batch[0].suite
+    if not {"gui", "qt-test", "launcher-unwrap"} <= suite.labels or "audio" in suite.labels:
+        return False
+    return all(case.selector in PARALLEL_GUI_ROWS.get((case.suite.name, case.feature), ())
+               and case.function not in AUDIO_CASES for case in batch)
+
+
+def schedule_batches(batches, parallel_reviewed, parallel_gui_batches=False):
+    """Keep exclusive batches as barriers between runs of independent batches."""
+    if parallel_gui_batches:
+        waves = []
+        for independent, consecutive in groupby(batches, independent_gui_batch):
+            if independent:
+                waves.append(list(consecutive))
+            else:
+                waves.extend([batch] for batch in consecutive)
+        return waves
     if parallel_reviewed:
         pairs = {}
         consumed = set()
@@ -373,11 +414,18 @@ def private_runtime():
                 time.sleep(0.1)
 
 
-def run_batch(build, directory, cases, allow_no_oauth, qml_cache=None):
+def run_batch(build, directory, cases, allow_no_oauth, qml_cache=None, concurrent=False):
     # Keep Unix socket paths independent of the depth of the artifact directory.
     with private_runtime() as runtime:
         if cases[0].function == RESTART_CASE:
             return run_restart_case(build, directory, cases[0], allow_no_oauth, runtime, qml_cache)
+        if concurrent:
+            temp = runtime / "tmp"
+            temp.mkdir(mode=0o700)
+            extra_env = dict.fromkeys(("TMPDIR", "TMP", "TEMP"), str(temp))
+            extra_env.update(LP_NUM_THREADS="1", OMP_NUM_THREADS="1")
+            return run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime,
+                                          qml_cache, extra_env)
         return run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime, qml_cache)
 
 
@@ -469,8 +517,11 @@ def main():
     parser.add_argument("--order", choices=("serial", "reverse", "isolated"), default="serial")
     parser.add_argument("--batch-size", type=int,
                         help="maximum cases per batch (positive integer)")
-    parser.add_argument("--parallel-reviewed", action="store_true",
-                        help="run reviewed independent GUI pairs concurrently")
+    parallel = parser.add_mutually_exclusive_group()
+    parallel.add_argument("--parallel-reviewed", action="store_true",
+                          help="run reviewed independent GUI pairs concurrently")
+    parallel.add_argument("--parallel-gui-batches", action="store_true",
+                          help="use two workers for independent GUI batches (requires --batch-size 1-4)")
     parser.add_argument("--shared-qml-cache", action="store_true",
                         help="reuse a private, per-invocation Qt QML compilation cache")
     parser.add_argument("--allow-no-oauth", action="store_true", help="allow named Qt NetworkAuth skips")
@@ -482,6 +533,11 @@ def main():
     args = parser.parse_args()
     if args.batch_size is not None and args.batch_size < 1:
         parser.error("--batch-size must be positive")
+    if args.parallel_gui_batches:
+        if not args.batch_size or args.batch_size > 4:
+            parser.error("--parallel-gui-batches requires --batch-size 1-4")
+        if args.shared_qml_cache or os.environ.get("QML_DISK_CACHE_PATH"):
+            parser.error("--parallel-gui-batches requires private QML caches")
     build = args.build_dir.resolve()
     if args.build_first:
         subprocess.run(["cmake", "--build", str(build)], check=True)
@@ -517,17 +573,31 @@ def main():
     report = []
     batches = groups(selected, args.order, args.batch_size, args.parallel_reviewed)
     index = 0
-    for wave in schedule_batches(batches, args.parallel_reviewed):
+    for wave in schedule_batches(batches, args.parallel_reviewed, args.parallel_gui_batches):
         tasks = []
         for batch in wave:
             index += 1
             name = batch[0].feature or batch[0].suite.name
             tasks.append((batch, name, artifacts / f"{index:03d}-{name}"))
-        with ThreadPoolExecutor(max_workers=len(tasks)) as pool:
-            futures = [pool.submit(run_batch, build, directory, batch, args.allow_no_oauth, qml_cache)
+        with ThreadPoolExecutor(max_workers=min(2, len(tasks))) as pool:
+            concurrent = args.parallel_gui_batches and len(tasks) > 1
+            futures = [pool.submit(run_batch, build, directory, batch, args.allow_no_oauth, qml_cache,
+                                   concurrent)
                        for batch, _, directory in tasks]
-            for (batch, name, _), future in zip(tasks, futures):
-                result = future.result()
+            for (batch, name, directory), future in zip(tasks, futures):
+                try:
+                    result = future.result()
+                except Exception:
+                    if not args.parallel_gui_batches:
+                        raise
+                    # Preserve the remaining reports even if a worker fails during
+                    # setup or cleanup. Never count an incomplete batch as passed.
+                    result = {
+                        "suite": batch[0].suite.name, "command": [], "wall_seconds": 0,
+                        "exit_code": None, "selected": [case.selector for case in batch],
+                        "results": {}, "ok": False, "artifacts": str(directory),
+                        "report_error": traceback.format_exc(),
+                    }
                 report.append(result)
                 state = "PASS" if result["ok"] else "FAIL"
                 print(f"{state} {name}: {len(batch)} selected, {result['wall_seconds']:.3f}s", flush=True)
