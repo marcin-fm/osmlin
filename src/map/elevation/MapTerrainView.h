@@ -1,14 +1,14 @@
 #pragma once
 
 #include "TerrainConfiguration.h"
-#include "map/viewport/MapViewportTelemetry.h"
+#include "map/poi/MapSelectionSignals.h"
 #include <QtQmlIntegration>
 #include <QVariantList>
 
 class MapViewRenderer;
 
 // Owns the terrain-facing API on the same Qt Quick item as MapView.
-class MapTerrainView : public MapViewportTelemetry
+class MapTerrainView : public MapSelectionSignals
 {
     Q_OBJECT
     QML_ANONYMOUS
@@ -23,7 +23,7 @@ class MapTerrainView : public MapViewportTelemetry
     Q_PROPERTY(int terrainMaximumZoom READ terrainMaximumZoom WRITE setTerrainMaximumZoom NOTIFY terrainZoomRangeChanged FINAL)
     Q_PROPERTY(bool topographyEnabled READ topographyEnabled WRITE setTopographyEnabled NOTIFY topographyEnabledChanged FINAL)
 public:
-    explicit MapTerrainView(QQuickItem *parent = nullptr) : MapViewportTelemetry(parent) {}
+    explicit MapTerrainView(QQuickItem *parent = nullptr) : MapSelectionSignals(parent) {}
     enum TerrainMode { NoTerrain, Hillshade, Slope, Altitude };
     Q_ENUM(TerrainMode)
     int contourZoom() const { return m_terrain.contourZoom(); }

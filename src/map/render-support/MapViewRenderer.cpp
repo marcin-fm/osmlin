@@ -12,6 +12,7 @@
 #include "PinLayerOwner.h"
 #include "MapPickController.h"
 #include "PendingReveal.h"
+#include "RevealPlace.h"
 #include "map/routing/LocationSimulation.h"
 #include "map/gestures/PinchActivationPolicy.h"
 #include "articles/WikiArticle.h"
@@ -323,7 +324,7 @@ public:
             m_pendingReveal.beginFrame(m_inputs);
             if (!m_holdPendingRevealForTest)
                 if (const auto *pending = m_pendingReveal.pending()) {
-                    revealPlace(*pending);
+                    revealPlace(*m_renderer, *pending, m_scale);
                     m_pendingReveal.finishConsumption();
                 }
             for (const auto &input : std::as_const(m_inputs))
@@ -675,21 +676,6 @@ private:
                 : std::max(16.0f, m_renderer->getZoom()));
         m_renderer->setTarget(location);
         m_pick.show(*m_renderer, location, input.caption, m_scale);
-    }
-
-    void revealPlace(const MapRenderInput &input)
-    {
-        const auto location = OsmAnd::Utilities::convertLatLonTo31({input.position.y(), input.position.x()});
-        OsmAnd::PointI screen;
-        if (!m_renderer->obtainScreenPointFromPosition(location, screen, true))
-            return;
-        const auto safe = input.safeRect;
-        const QPointF logical(screen.x / m_scale, screen.y / m_scale);
-        const QPointF desired(std::clamp(logical.x(), safe.left(), safe.right()),
-                              std::clamp(logical.y(), safe.top(), safe.bottom()));
-        if (desired == logical)
-            return;
-        m_renderer->setMapTarget(pixel(desired), location);
     }
 
     void fitBounds(const MapRenderInput &input)

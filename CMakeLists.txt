@@ -62,7 +62,9 @@ set(osmlin_shared_sources
     src/map/MapView.cpp src/map/routing/MapViewPlaceActions.cpp src/map/render-support/MapViewRenderer.cpp src/map/camera/AutoZoom.cpp
     src/map/render-support/FrameRateMonitor.cpp src/map/render-support/FrameRateMonitor.h
     src/map/viewport/MapViewportTelemetry.cpp src/map/viewport/MapViewportTelemetry.h
+src/map/poi/MapSelectionSignals.h
     src/map/render-support/MapViewRendererFactory.h
+src/map/render-support/RevealPlace.cpp src/map/render-support/RevealPlace.h
     src/map/render-support/PinLayerOwner.cpp src/map/render-support/PinLayerOwner.h
     src/map/render-support/SelectedPlacePin.cpp src/map/render-support/SelectedPlacePin.h
     src/map/render-support/MapPickController.cpp src/map/render-support/MapPickController.h
