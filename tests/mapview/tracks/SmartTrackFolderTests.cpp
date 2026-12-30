@@ -414,6 +414,8 @@ void SmartTrackFolderTest::localizedTrackResultCounts_data()
 {
     QTest::addColumn<QString>("localeName");
     QTest::addColumn<QStringList>("expected");
+    QTest::newRow("no-catalog") << QStringLiteral("C")
+        << QStringList{QStringLiteral("0 results"), QStringLiteral("1 result"), QStringLiteral("2 results")};
     QTest::newRow("english") << QStringLiteral("en_US")
         << QStringList{QStringLiteral("0 results"), QStringLiteral("1 result"), QStringLiteral("2 results")};
     QTest::newRow("french") << QStringLiteral("fr_FR")
@@ -444,9 +446,11 @@ void SmartTrackFolderTest::localizedTrackResultCounts()
             QGuiApplication::setLayoutDirection(direction);
         }
     } restore{previousLocale, previousDirection, &translator};
-    QVERIFY(translator.load(locale, QStringLiteral("osmlin"), QStringLiteral("_"),
-                            QStringLiteral(OSMLIN_TEST_TRANSLATIONS)));
-    QCoreApplication::installTranslator(&translator);
+    if (localeName != QStringLiteral("C")) {
+        QVERIFY(translator.load(locale, QStringLiteral("osmlin"), QStringLiteral("_"),
+                                QStringLiteral(OSMLIN_TEST_TRANSLATIONS)));
+        QCoreApplication::installTranslator(&translator);
+    }
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     Tracks tracks(directory.filePath("tracks"));
@@ -524,6 +528,10 @@ void SmartTrackFolderTest::boundsLongTrackFolderHeading()
             QTRY_VERIFY(heading->mapToScene(QPointF(heading->width(), heading->height())).x()
                         <= window->width());
             QCOMPARE(heading->property("elide").toInt(), int(Qt::ElideLeft));
+            auto *filter = sceneItem(window->contentItem(), QStringLiteral("filterTracks"));
+            QVERIFY(filter && filter->isVisible());
+            QTRY_VERIFY(!heading->mapRectToScene(heading->boundingRect())
+                         .intersects(filter->mapRectToScene(filter->boundingRect())));
         }
     }
 }

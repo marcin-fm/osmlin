@@ -466,9 +466,19 @@ Kirigami.ScrollablePage {
                     objectName: "trackResultsHeading"
                     width: page.filtering ? parent.width : Math.min(implicitWidth, parent.width)
                     visible: !page.libraryRoot
-                    text: files.groups.length > 0 ? qsTr("%L1 groups").arg(files.groups.length)
-                        : page.filtering ? qsTr("%Ln results", "", files.count)
-                        : page.folder ? qsTr("Tracks / %1").arg(page.folder) : qsTr("Tracks")
+                    text: {
+                        if (files.groups.length > 0)
+                            return qsTr("%L1 groups").arg(files.groups.length)
+                        if (page.filtering) {
+                            const count = files.count
+                            const translated = qsTr("%Ln results", "", count)
+                            // Without a catalog Qt returns the plural source unchanged.
+                            if (count === 1 && translated === "%L1 results".arg(count))
+                                return qsTr("%L1 result").arg(count)
+                            return translated
+                        }
+                        return page.folder ? qsTr("Tracks / %1").arg(page.folder) : qsTr("Tracks")
+                    }
                     textFormat: Text.PlainText
                     leftPadding: Kirigami.Units.largeSpacing
                     elide: Text.ElideLeft
