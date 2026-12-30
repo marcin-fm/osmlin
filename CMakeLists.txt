@@ -1455,6 +1455,8 @@ if(BUILD_TESTING)
         tests/mapview/routing/speech/SpeedWarningTests.cpp
         tests/mapview/routing/speech/AnnouncementTimingTests.cpp
         tests/mapview/routing/speech/SpokenManeuverTests.cpp
+        tests/mapview/routing/speech/SpeechArrivalExamples.cpp
+        tests/mapview/routing/speech/SpeechTurnExamples.cpp
         tests/mapview/routing/speech/SpokenManeuverTest.h
         tests/mapview/routing/TurnLaneTests.cpp
         tests/mapview/routing/RoadSpeedTests.cpp
