@@ -37,8 +37,8 @@ QtObject {
         title: qsTr("Split interval")
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(workflow.pageWidth - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        height: Math.min(implicitHeight, workflow.pageHeight - 2 * Kirigami.Units.largeSpacing)
         modal: true
-        standardButtons: QQC.Dialog.Cancel
         property var saved: ({})
         property var segmentChoice: null
         onAboutToShow: {
@@ -47,7 +47,11 @@ QtObject {
             splitInterval.currentIndex = Math.max(0, splitInterval.indexOfValue(saved.interval ?? 0))
         }
 
-        contentItem: ColumnLayout {
+        contentItem: QQC.ScrollView {
+          clip: true
+          contentWidth: availableWidth
+          ColumnLayout {
+            width: parent.width
             QQC.Label { text: qsTr("Split by") }
             QQC.ComboBox {
                 id: splitType
@@ -110,10 +114,18 @@ QtObject {
                 Accessible.role: Accessible.AlertMessage
                 Accessible.name: text
             }
+          }
+        }
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                objectName: "cancelTrackSplit"
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+            }
             QQC.Button {
                 objectName: "saveTrackSplit"
-                Layout.alignment: Qt.AlignRight
                 text: qsTr("Apply")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ActionRole
                 enabled: !splitDialog.segmentChoice || splitType.currentValue !== "no_split"
                 onClicked: {
                     const interval = splitInterval.visible ? splitInterval.currentValue : 0
