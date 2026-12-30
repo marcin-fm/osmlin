@@ -604,6 +604,87 @@ static bool previewTopo(QQuickWindow *window, QPointingDevice *touch, MapView *m
         && MapComboTouch::select(window, touch, u"mapTextScale"_s, u"mapTextScale-150"_s, 150);
 }
 
+void MapViewTest::mapAttributesSwipeShortLandscape()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("map.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings, &profiles);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {
+        {QStringLiteral("width"), 360}, {QStringLiteral("height"), 580},
+        {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+        {QStringLiteral("plugins"), QVariant::fromValue(&plugins)}
+    }, MainWindowReady::ActiveMaximized);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    MapSession session(*map, settings, &profiles);
+    auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(layersReady(window));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = MapComboTouch::makeTap(window, touch);
+    auto *list = sceneItem(window->contentItem(), QStringLiteral("mapConfigurationList"));
+    QVERIFY(list);
+    list->setProperty("contentY", list->property("originY").toReal()
+        + list->property("contentHeight").toReal() - list->height());
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("mapAttributes-details")));
+    QVERIFY(tap(QStringLiteral("mapAttributes-details")));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("mapRenderAttributesDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    window->showNormal();
+    window->resize(580, 258);
+    QTRY_COMPARE(window->size(), QSize(580, 258));
+    auto *scroll = sceneItem(window->contentItem(), QStringLiteral("mapRenderAttributesScroll"));
+    QVERIFY(scroll);
+    QTRY_VERIFY(scroll->height() >= 100);
+    auto *flick = scroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(flick);
+    auto *row = sceneItem(window->contentItem(), QStringLiteral("coloredBuildings"));
+    QVERIFY(row);
+    QTRY_VERIFY(row->isVisible());
+    auto sequence = QTest::touchEvent(window, touch, false);
+    const QPoint top = scroll->mapToScene({scroll->width() / 2, 8}).toPoint();
+    sequence.press(0, top, window).commit();
+    QTRY_VERIFY(row->property("pressed").toBool());
+    const bool before = row->property("checked").toBool();
+    for (int i = 1; i <= 16; ++i) {
+        sequence.move(0, top + QPoint(0, i * 5), window).commit();
+        QTest::qWait(20);
+    }
+    sequence.release(0, top + QPoint(0, 80), window).commit();
+    QTest::qWait(300);
+    QCOMPARE(row->property("checked").toBool(), before);
+    QCOMPARE(map->renderAttributes().value(QStringLiteral("coloredBuildings")).toString() == QStringLiteral("true"), before);
+    QTRY_VERIFY(!flick->property("moving").toBool());
+    auto *pressedRow = sceneItem(window->contentItem(), QStringLiteral("moreDetailed"));
+    QVERIFY(pressedRow);
+    QPointF visibleCenter;
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(pressedRow, visibleCenter));
+    const QPoint start = visibleCenter.toPoint();
+    qInfo() << "scroll target" << pressedRow->objectName() << "viewport"
+            << scroll->mapToScene({0, 0}) << scroll->size() << "start" << start
+            << "row" << pressedRow->mapToScene({0, 0}) << pressedRow->size();
+    const QPoint end = start - QPoint(0, 80);
+    sequence.press(0, start, window).commit();
+    QTRY_VERIFY(pressedRow->property("pressed").toBool());
+    const bool scrollBefore = pressedRow->property("checked").toBool();
+    for (int i = 1; i <= 16; ++i) {
+        sequence.move(0, start - QPoint(0, i * 5), window).commit();
+        QTest::qWait(20);
+    }
+    sequence.release(0, end, window).commit();
+    QTRY_VERIFY(flick->property("contentY").toReal() > 0);
+    QCOMPARE(pressedRow->property("checked").toBool(), scrollBefore);
+    flick->setProperty("contentY", 0);
+    QTest::qWait(500);
+    QVERIFY(CheckedTouch::tapControl(window, touch, row));
+    QTRY_COMPARE(row->property("checked").toBool(), !before);
+}
+
 void MapViewTest::mapAppearanceShortLandscape()
 {
     QTemporaryDir directory;

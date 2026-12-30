@@ -19,14 +19,16 @@ QQC.Dialog {
         : group === "transport" ? qsTr("Transport lines")
         : qsTr("Other map attributes")
     modal: true
+    parent: QQC.Overlay.overlay
     anchors.centerIn: QQC.Overlay.overlay
     width: Math.min((parent?.width ?? Kirigami.Units.gridUnit * 24) - 2 * Kirigami.Units.largeSpacing,
                     Kirigami.Units.gridUnit * 24)
-    height: Math.min(implicitHeight, (parent?.height ?? Kirigami.Units.gridUnit * 24)
+    height: Math.min(implicitHeight, (QQC.Overlay.overlay?.height ?? Kirigami.Units.gridUnit * 24)
                     - 2 * Kirigami.Units.largeSpacing)
     standardButtons: QQC.Dialog.Close
 
     contentItem: QQC.ScrollView {
+        objectName: "mapRenderAttributesScroll"
         clip: true
         contentWidth: availableWidth
         implicitHeight: choices.implicitHeight
@@ -49,13 +51,38 @@ QQC.Dialog {
                     spacing: 0
 
                     QQC.SwitchDelegate {
+                        id: attributeSwitch
                         objectName: row.attribute
                         Layout.fillWidth: true
                         visible: row.modelData.boolean
                         text: row.modelData.name
                         Accessible.description: row.modelData.description
                         checked: row.value === "true"
-                        onToggled: dialog.mapView.setRenderAttribute(row.attribute, checked ? "true" : "false")
+                        property bool verticalTouchSwipe: false
+                        PointHandler {
+                            acceptedDevices: PointerDevice.TouchScreen
+                            property point origin
+                            onActiveChanged: {
+                                if (active) {
+                                    origin = point.scenePosition
+                                    attributeSwitch.verticalTouchSwipe = false
+                                } else {
+                                    Qt.callLater(() => attributeSwitch.verticalTouchSwipe = false)
+                                }
+                            }
+                            onPointChanged: {
+                                if (active && Math.abs(point.scenePosition.y - origin.y) > Kirigami.Units.gridUnit
+                                        && Math.abs(point.scenePosition.y - origin.y) > Math.abs(point.scenePosition.x - origin.x))
+                                    attributeSwitch.verticalTouchSwipe = true
+                            }
+                        }
+                        onToggled: {
+                            if (verticalTouchSwipe) {
+                                checked = Qt.binding(() => row.value === "true")
+                                return
+                            }
+                            dialog.mapView.setRenderAttribute(row.attribute, checked ? "true" : "false")
+                        }
                     }
 
                     QQC.Label {
