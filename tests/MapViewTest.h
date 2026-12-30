@@ -351,6 +351,7 @@ private slots:
     void coordinateGridChangesOnlyOnAcceptedMutation();
     void configuresCoordinateGridRendererState();
     void switchesMapAppearanceWithTouch();
+    void mapAppearanceShortLandscape();
     void managesExternalMapStyles();
     void appliesExternalMapStyleWithTouch();
     void rendersOfflineContourLines();

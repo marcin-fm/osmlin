@@ -604,6 +604,80 @@ static bool previewTopo(QQuickWindow *window, QPointingDevice *touch, MapView *m
         && MapComboTouch::select(window, touch, u"mapTextScale"_s, u"mapTextScale-150"_s, 150);
 }
 
+void MapViewTest::mapAppearanceShortLandscape()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("map.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings, &profiles);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {
+        {QStringLiteral("width"), 360}, {QStringLiteral("height"), 580},
+        {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+        {QStringLiteral("plugins"), QVariant::fromValue(&plugins)}
+    }, MainWindowReady::ActiveMaximized);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    MapSession session(*map, settings, &profiles);
+    auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(layersReady(window));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = MapComboTouch::makeTap(window, touch);
+    QVERIFY(tap(QStringLiteral("mapAppearance")));
+    auto *scroll = MapComboTouch::waitForControl(window, QStringLiteral("mapAppearanceScroll"));
+    QVERIFY(scroll);
+    window->showNormal();
+    window->resize(580, 258);
+    QTRY_COMPARE(window->size(), QSize(580, 258));
+    QTRY_VERIFY(scroll->height() >= 70);
+    auto *last = sceneItem(window->contentItem(), QStringLiteral("mapTextScale"));
+    auto *apply = sceneItem(window->contentItem(), QStringLiteral("applyMapAppearance"));
+    QVERIFY(last && apply);
+    for (int attempt = 0; attempt < 20 && !scroll->contains(scroll->mapFromScene(sceneCenter(last))); ++attempt) {
+        const auto start = scroll->mapToScene({scroll->width() - 30, scroll->height() - 8}).toPoint();
+        const auto end = scroll->mapToScene({scroll->width() - 30, 8}).toPoint();
+        QTest::touchEvent(window, touch).press(0, start, window);
+        QTest::touchEvent(window, touch).move(0, end, window);
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTest::qWait(250);
+    }
+    QPointF center;
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(last, center));
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(apply, center));
+    auto *flick = scroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(flick);
+    QTRY_VERIFY(!flick->property("moving").toBool());
+    qInfo() << "appearance viewport" << scroll->mapToScene({0, 0}) << scroll->size()
+            << "contentY" << flick->property("contentY") << "choice" << sceneCenter(last)
+            << "moving" << flick->property("moving") << "end" << flick->property("atYEnd");
+    auto *popup = last->property("popup").value<QObject *>();
+    QVERIFY(popup);
+    auto sequence = QTest::touchEvent(window, touch, false);
+    const auto point = sceneCenter(last);
+    sequence.press(0, point, window).commit();
+    qInfo() << "press choice down" << last->property("down") << "pressed" << last->property("pressed")
+            << "flick dragging" << flick->property("dragging") << "moving" << flick->property("moving");
+    sequence.release(0, point, window).commit();
+    qInfo() << "release choice down" << last->property("down") << "pressed" << last->property("pressed")
+            << "flick dragging" << flick->property("dragging") << "moving" << flick->property("moving");
+    QTRY_VERIFY(popup->property("opened").toBool());
+    auto *option = MapComboTouch::waitForControl(window, QStringLiteral("mapTextScale-125"));
+    QVERIFY(option);
+    qInfo() << "option scene" << sceneCenter(option) << "size" << option->size()
+            << "visible through clips" << CheckedTouch::centerVisibleThroughClips(option, center);
+    QVERIFY(CheckedTouch::tapControl(window, touch, option));
+    QTRY_COMPARE(last->property("currentValue").toInt(), 125);
+    QVERIFY(CheckedTouch::tapControl(window, touch, apply));
+    QTRY_COMPARE(map->mapTextScale(), 125);
+    window->resize(360, 580);
+    QTRY_COMPARE(window->size(), QSize(360, 580));
+    QVERIFY(tap(QStringLiteral("mapAppearance")));
+    QTRY_COMPARE(last->property("currentValue").toInt(), 125);
+}
+
 void MapViewTest::switchesMapAppearanceWithTouch()
 {
     QTemporaryDir directory;
