@@ -69,6 +69,8 @@ QQC.Control {
         id: orientationMenu
         title: qsTranslate("Main", "Map orientation")
 
+        QQC.ButtonGroup { id: orientationGroup }
+
         Instantiator {
             model: compass.orientationModes
             delegate: QQC.MenuItem {
@@ -77,6 +79,7 @@ QQC.Control {
                 text: modelData.name
                 checkable: true
                 checked: compass.orientation === modelData.mode
+                QQC.ButtonGroup.group: orientationGroup
                 onTriggered: compass.orientationSelected(modelData.mode)
             }
             onObjectAdded: (index, object) => orientationMenu.insertItem(index, object)

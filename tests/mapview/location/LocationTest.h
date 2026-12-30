@@ -34,4 +34,5 @@ private slots:
     void orientsMapWithTouchAndBearing();
     void selectsMapOrientationOnDesktop();
     void showsWideDesktopCompass();
+    void retainsCompassSelectionOnReselect();
 };

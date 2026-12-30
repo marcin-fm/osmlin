@@ -226,6 +226,69 @@ void LocationTest::showsWideDesktopCompass()
                 && sceneItem(window->contentItem(), QStringLiteral("orientation0"))->isVisible());
 }
 
+void LocationTest::retainsCompassSelectionOnReselect()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("compass.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("map/orientation"), MapView::ManualRotation);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    MapSession session(*map, settings, &profiles);
+    auto *compass = sceneItem(window->contentItem(), QStringLiteral("mapCompass"));
+    QVERIFY(compass);
+    auto *touch = QTest::createTouchDevice();
+    auto openMenu = [&] {
+        const auto point = sceneCenter(compass);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 100);
+        QTest::touchEvent(window, touch).release(0, point, window);
+        QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("orientation0"))
+                    && sceneItem(window->contentItem(), QStringLiteral("orientation0"))->isVisible());
+    };
+    auto verifyMenu = [&](int expected) {
+        int checked = 0;
+        for (int mode = MapView::NorthUp; mode <= MapView::ManualRotation; ++mode) {
+            auto *choice = sceneItem(window->contentItem(), QStringLiteral("orientation%1").arg(mode));
+            QVERIFY(choice && choice->isVisible());
+            const bool selected = choice->property("checked").toBool();
+            QCOMPARE(selected, mode == expected);
+            checked += selected;
+        }
+        QCOMPARE(checked, 1);
+        QCOMPARE(int(map->orientation()), expected);
+        QTRY_COMPARE(settings.value(QStringLiteral("map/orientationByProfile/")
+                                    + profiles.active() + QStringLiteral("/mode"), -1).toInt(), expected);
+    };
+    for (int mode : {int(MapView::ManualRotation), int(MapView::NorthUp),
+                     int(MapView::NorthUp), int(MapView::ManualRotation),
+                     int(MapView::ManualRotation)}) {
+        openMenu();
+        if (QTest::currentTestFailed())
+            return;
+        auto *choice = sceneItem(window->contentItem(), QStringLiteral("orientation%1").arg(mode));
+        QVERIFY(choice && choice->isVisible());
+        QVERIFY(tapControl(window, touch, choice));
+        QTRY_COMPARE(int(map->orientation()), mode);
+        openMenu();
+        if (QTest::currentTestFailed())
+            return;
+        verifyMenu(mode);
+        if (QTest::currentTestFailed())
+            return;
+        QTest::keyClick(window, Qt::Key_Escape);
+    }
+}
+
 void LocationTest::locationSuspendDoesNotRestoreStaleFix()
 {
     auto *source = new TestPositionSource;
