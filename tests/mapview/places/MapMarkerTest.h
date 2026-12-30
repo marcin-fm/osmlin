@@ -41,4 +41,5 @@ private slots:
     void observesPlaceSelectionPublicationOrder();
     void observesReentrantPlaceReplacementDuringDismissal();
     void revealsSelectedPlaceAboveCompactSheet();
+    void chooserPreservesPendingRevealOnCancelAndReplacesItOnSelection();
 };

@@ -18,6 +18,8 @@ namespace NativeSymbolMatcher {
 struct Winner {
     std::shared_ptr<const OsmAnd::Amenity> amenity;
     std::shared_ptr<const OsmAnd::TransportStop> stop;
+    QList<std::shared_ptr<const OsmAnd::Amenity>> amenities;
+    QList<std::shared_ptr<const OsmAnd::TransportStop>> stops;
 };
 
 Winner nearest(OsmAnd::IMapRenderer &renderer, const OsmAnd::PointI &point, qreal scale,

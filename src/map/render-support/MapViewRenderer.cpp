@@ -10,6 +10,7 @@
 #include "MapViewRendererFactory.h"
 #include "PinLayerOwner.h"
 #include "MapPickController.h"
+#include "PendingReveal.h"
 #include "map/routing/LocationSimulation.h"
 #include "map/gestures/PinchActivationPolicy.h"
 #include "articles/WikiArticle.h"
@@ -316,16 +317,10 @@ public:
             m_pinLayers.updateMarkers(*m_renderer, m_scale);
             m_pinLayers.updateNotes(*m_renderer, m_scale);
             m_locationRenderer.update(*m_renderer, m_scale);
-            const bool supersedesReveal = std::any_of(m_inputs.cbegin(), m_inputs.cend(), [](const auto &input) {
-                return input.type == MapRenderInput::Begin || input.type == MapRenderInput::Move
-                    || input.type == MapRenderInput::Zoom || input.type == MapRenderInput::ShowPlace
-                    || input.type == MapRenderInput::HidePlace || input.type == MapRenderInput::RevealPlace;
-            });
-            if (supersedesReveal)
-                m_pendingReveal.reset();
-            if (m_pendingReveal) {
-                revealPlace(*m_pendingReveal);
-                m_pendingReveal.reset();
+            m_pendingReveal.beginFrame(m_inputs);
+            if (const auto *pending = m_pendingReveal.pending()) {
+                revealPlace(*pending);
+                m_pendingReveal.finishConsumption();
             }
             for (const auto &input : std::as_const(m_inputs))
                 handleInput(input);
@@ -751,7 +746,7 @@ private:
         const auto point = pixel(input.position);
         switch (input.type) {
         case MapRenderInput::Begin: {
-            m_pendingReveal.reset();
+            m_pendingReveal.ordered(input);
             OsmAnd::PointI location;
             if (m_renderer->getLocationFromScreenPoint(point, location)) {
                 m_anchor = location;
@@ -762,7 +757,7 @@ private:
             break;
         }
         case MapRenderInput::Move:
-            m_pendingReveal.reset();
+            m_pendingReveal.ordered(input);
             if (m_anchor) {
                 m_pinchActivation.update(input.zoomDelta, input.rotation,
                                          m_orientation == MapView::NorthUp);
@@ -805,7 +800,7 @@ private:
             m_renderer->setElevationAngle(input.elevation);
             break;
         case MapRenderInput::Zoom: {
-            m_pendingReveal.reset();
+            m_pendingReveal.ordered(input);
             OsmAnd::PointI location;
             if (m_renderer->getLocationFromScreenPoint(point, location))
                 m_renderer->setMapTarget(point, location);
@@ -846,8 +841,13 @@ private:
         }
         case MapRenderInput::ShowManeuver:
         case MapRenderInput::ShowPlace:
-            m_pendingReveal.reset();
+            m_pendingReveal.ordered(input);
             showLocation(input);
+            break;
+        case MapRenderInput::ShowSelectionPin:
+            m_pendingReveal.ordered(input);
+            m_pick.show(*m_renderer, OsmAnd::Utilities::convertLatLonTo31(
+                            {input.position.y(), input.position.x()}), {}, m_scale);
             break;
         case MapRenderInput::FitBounds:
             fitBounds(input);
@@ -855,14 +855,11 @@ private:
         case MapRenderInput::HidePlace:
             // Reconsider markers that were obscured by the selection pin.
             m_pick.hide(*m_renderer, true);
-            m_pendingReveal.reset();
+            m_pendingReveal.ordered(input);
             break;
         case MapRenderInput::RevealPlace:
             // Projection must use the completed frame after a preceding ShowPlace.
-            if (input.safeRect.isEmpty())
-                m_pendingReveal.reset();
-            else {
-                m_pendingReveal = input;
+            if (m_pendingReveal.ordered(input)) {
                 update();
             }
             break;
@@ -912,7 +909,7 @@ private:
     ViewportPublication::State m_viewportPublication;
     TrackRenderer m_trackRenderer;
     QList<MapRenderInput> m_inputs;
-    std::optional<MapRenderInput> m_pendingReveal;
+    PendingReveal m_pendingReveal;
     QSizeF m_logicalSize;
     MapOpenRequests::Snapshot m_openRequest;
     QString m_mapName;

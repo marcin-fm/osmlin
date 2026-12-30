@@ -36,7 +36,8 @@ for cases, variables in (
       "firstRunRestoresPendingNearby", RESTART_CASE),
      ("OSMLIN_TEST_REGIONS",)),
     (("readsOfflineArticleWithTouch",), ("OSMLIN_TEST_WIKIPEDIA", "OSMLIN_TEST_MONACO")),
-    (("groupsTracksByNearestCity", "opensNearestCityGroupWithTouch", "routesWithFastCoverage"),
+    (("groupsTracksByNearestCity", "opensNearestCityGroupWithTouch", "routesWithFastCoverage",
+      "selectsCrowdedMapPoisWithTouch"),
      ("OSMLIN_TEST_MONACO",)),
     (("rendersOfflineContourLines",), ("OSMLIN_TEST_MONACO", "OSMLIN_TEST_CONTOURS")),
 ):

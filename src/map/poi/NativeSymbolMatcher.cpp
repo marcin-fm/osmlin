@@ -9,6 +9,7 @@
 #include <OsmAndCore/Utilities.h>
 #include <QtMath>
 #include <algorithm>
+#include <limits>
 
 namespace NativeSymbolMatcher {
 
@@ -20,6 +21,7 @@ Winner nearest(OsmAnd::IMapRenderer &renderer, const OsmAnd::PointI &point, qrea
     const int radius = qRound((zoom <= 15 ? 10 : zoom <= 16 ? 14 : zoom <= 17 ? 16 : 18) * scale);
     const OsmAnd::AreaI area(point.y - radius, point.x - radius, point.y + radius, point.x + radius);
     Winner winner;
+    QList<std::pair<double, std::shared_ptr<const OsmAnd::Amenity>>> candidates;
     auto nearestDistance = double(radius) * radius;
     for (const auto &hit : renderer.getSymbolsIn(area)) {
         const auto symbols = hit.mapSymbol->group.lock();
@@ -33,6 +35,11 @@ Winner nearest(OsmAnd::IMapRenderer &renderer, const OsmAnd::PointI &point, qrea
                 continue;
             const auto delta = pixel - point;
             const double distance = double(delta.x) * delta.x + double(delta.y) * delta.y;
+            if (distance <= double(radius) * radius
+                && std::none_of(winner.stops.cbegin(), winner.stops.cend(), [&stop](const auto &candidate) {
+                    return candidate->id.id == stop->transportStop->id.id;
+                }))
+                winner.stops.append(stop->transportStop);
             if (distance <= nearestDistance) {
                 nearestDistance = distance;
                 winner.stop = stop->transportStop;
@@ -56,12 +63,25 @@ Winner nearest(OsmAnd::IMapRenderer &renderer, const OsmAnd::PointI &point, qrea
             continue;
         const auto delta = pixel - point;
         const double distance = double(delta.x) * delta.x + double(delta.y) * delta.y;
+        if (distance <= double(radius) * radius) {
+            const auto duplicate = std::any_of(candidates.cbegin(), candidates.cend(), [&poi](const auto &candidate) {
+                return candidate.second == poi
+                    || (poi->id.id != 0 && poi->id.id != std::numeric_limits<uint64_t>::max()
+                        && candidate.second->id.id == poi->id.id);
+            });
+            if (!duplicate)
+                candidates.append({distance, poi});
+        }
         if (distance < nearestDistance || (!winner.stop && distance == nearestDistance)) {
             nearestDistance = distance;
             winner.amenity = poi;
             winner.stop.reset();
         }
     }
+    std::stable_sort(candidates.begin(), candidates.end(),
+                     [](const auto &a, const auto &b) { return a.first < b.first; });
+    for (const auto &candidate : candidates)
+        winner.amenities.append(candidate.second);
     return winner;
 }
 

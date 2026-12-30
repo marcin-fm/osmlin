@@ -9,7 +9,7 @@
 struct MapRenderInput {
     enum Type { Begin, Move, End, Zoom, ShowPlace, HidePlace, CenterOnLocation, PickRoutePoint, PickMapPoint,
                 PickPoi, Rotate, FitBounds, PickMeasurementPoint, Elevate, Tilt, AutoZoom, CancelAutoZoom,
-                MeasureTap, MeasureTwoFingerTap, ShowManeuver, RevealPlace };
+                MeasureTap, MeasureTwoFingerTap, ShowManeuver, RevealPlace, ShowSelectionPin };
     Type type;
     QPointF position;
     qreal zoomDelta = 0;
