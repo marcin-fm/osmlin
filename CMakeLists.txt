@@ -1454,6 +1454,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/recovery/TrackNavigationRestoreTests.cpp
         tests/mapview/routing/recovery/NavigationResetTests.cpp
         tests/mapview/routing/recovery/RecoveryInterruptionTests.cpp
+        tests/mapview/routing/recovery/RecoveryReplanTests.cpp
         tests/mapview/routing/recovery/RecoverySessionTests.cpp
         tests/mapview/routing/GpsWarningTests.cpp
         tests/mapview/routing/TrackTargetTest.h
