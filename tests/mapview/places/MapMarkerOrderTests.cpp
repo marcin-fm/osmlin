@@ -68,8 +68,9 @@ void MapMarkerTest::sortsMapMarkersWithTouch()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     MapMarkers markers(directory.filePath(QStringLiteral("markers.json")));
-    QVERIFY(markers.add(QStringLiteral("alpha"), {25, 57}));
     QVERIFY(markers.add(QStringLiteral("Zulu"), {24, 56}));
+    QTest::qWait(10);
+    QVERIFY(markers.add(QStringLiteral("alpha"), {25, 57}));
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                           {QStringLiteral("markers"), QVariant::fromValue(&markers)}},
@@ -93,4 +94,60 @@ void MapMarkerTest::sortsMapMarkersWithTouch()
     QVERIFY(CheckedTouch::tapControl(window, touch, option()));
     QTRY_COMPARE(markers.activeMarkers().value(0).name, QStringLiteral("alpha"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
+    window->resize(580, 258);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *scroll = sceneItem(window->contentItem(), QStringLiteral("markerSortScroll"));
+    auto *cancel = sceneItem(window->contentItem(), QStringLiteral("cancelMarkerSort"));
+    QVERIFY(scroll && cancel);
+    QSet<int> reachable;
+    for (int order = 0; order < 5; ++order) {
+        auto *choice = sceneItem(window->contentItem(), QStringLiteral("markerSortOption%1").arg(order));
+        QVERIFY(choice);
+        const auto top = choice->mapToScene(QPointF(0, 0)).y();
+        const auto bottom = choice->mapToScene(QPointF(0, choice->height())).y();
+        if (top >= scroll->mapToScene(QPointF(0, 0)).y()
+                && bottom <= scroll->mapToScene(QPointF(0, scroll->height())).y())
+        {
+            QVERIFY(bottom <= cancel->mapToScene(QPointF(0, 0)).y());
+            reachable.insert(order);
+        }
+    }
+    const QPoint start = scroll->mapToScene(QPointF(scroll->width() / 2, scroll->height() - 8)).toPoint();
+    const QPoint end = scroll->mapToScene(QPointF(scroll->width() / 2, 8)).toPoint();
+    for (int step = 0; step < 3; ++step) {
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int i = 1; i <= 12; ++i) {
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * i / 12, window);
+            QTest::qWait(18);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTest::qWait(250);
+    }
+    QTest::qWait(500);
+    for (int order = 0; order < 5; ++order) {
+        auto *choice = sceneItem(window->contentItem(), QStringLiteral("markerSortOption%1").arg(order));
+        QVERIFY(choice);
+        const auto top = choice->mapToScene(QPointF(0, 0)).y();
+        const auto bottom = choice->mapToScene(QPointF(0, choice->height())).y();
+        if (top >= scroll->mapToScene(QPointF(0, 0)).y()
+                && bottom <= scroll->mapToScene(QPointF(0, scroll->height())).y())
+        {
+            QVERIFY(bottom <= cancel->mapToScene(QPointF(0, 0)).y());
+            reachable.insert(order);
+        }
+    }
+    QCOMPARE(reachable.size(), 5);
+    auto *oldest = sceneItem(window->contentItem(), QStringLiteral("markerSortOption4"));
+    QVERIFY(oldest && scroll->contains(scroll->mapFromScene(sceneCenter(oldest))));
+    QVERIFY(oldest->mapToScene(QPointF(0, oldest->height())).y()
+            <= cancel->mapToScene(QPointF(0, 0)).y());
+    QVERIFY(CheckedTouch::tapControl(window, touch, oldest));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(markers.activeMarkers().value(0).name, QStringLiteral("Zulu"));
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(CheckedTouch::tapControl(window, touch, cancel));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(markers.activeMarkers().value(0).name, QStringLiteral("Zulu"));
 }
