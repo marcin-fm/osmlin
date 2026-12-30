@@ -520,9 +520,22 @@ void SmartTrackFolderTest::boundsLongTrackFolderHeading()
     } restoreDirection{originalDirection};
     for (const auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
         QGuiApplication::setLayoutDirection(direction);
-        for (const int width : {320, 360, 640}) {
+        QTRY_COMPARE(QGuiApplication::layoutDirection(), direction);
+        for (const int width : {320, 360, 640, 320}) {
             window->resize(width, 720);
             QTRY_COMPARE(window->width(), width);
+            auto *flow = heading->parentItem();
+            QVERIFY(flow);
+            QTRY_VERIFY(qAbs(flow->width() - width) < 1);
+            QTRY_VERIFY(qAbs(heading->width() - flow->width()) < 1);
+            // Wait for a rendered frame and a second layout turn after the resize.
+            QVERIFY(!window->grabWindow().isNull());
+            QTest::qWait(100);
+            QVERIFY(!window->grabWindow().isNull());
+            QCOMPARE(QGuiApplication::layoutDirection(), direction);
+            QCOMPARE(window->width(), width);
+            QVERIFY(qAbs(flow->width() - width) < 1);
+            QVERIFY(qAbs(heading->width() - flow->width()) < 1);
             QTRY_VERIFY(heading->implicitWidth() > heading->width());
             QTRY_VERIFY(heading->mapToScene(QPointF(0, 0)).x() >= 0);
             QTRY_VERIFY(heading->mapToScene(QPointF(heading->width(), heading->height())).x()
@@ -530,8 +543,8 @@ void SmartTrackFolderTest::boundsLongTrackFolderHeading()
             QCOMPARE(heading->property("elide").toInt(), int(Qt::ElideLeft));
             auto *filter = sceneItem(window->contentItem(), QStringLiteral("filterTracks"));
             QVERIFY(filter && filter->isVisible());
-            QTRY_VERIFY(!heading->mapRectToScene(heading->boundingRect())
-                         .intersects(filter->mapRectToScene(filter->boundingRect())));
+            QVERIFY(!heading->mapRectToScene(heading->boundingRect())
+                        .intersects(filter->mapRectToScene(filter->boundingRect())));
         }
     }
 }
