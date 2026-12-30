@@ -10,6 +10,7 @@ private slots:
     void calculatesSkyAndEclipses();
     void restoresAndRemovesStarCatalog();
     void opensAstronomyWithTouch();
+    void scrollsSkyObjectsWithTouch();
     void calculatesSunriseAndSunset();
     void checksPolarDayAndNight();
     void calculatesLocalSolarEvents_data();
