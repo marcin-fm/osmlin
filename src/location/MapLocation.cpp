@@ -278,8 +278,10 @@ void MapLocation::connectSource()
         case QGeoPositionInfoSource::ClosedError:
         case QGeoPositionInfoSource::UnknownSourceError:
             m_started = false;
+            m_waitingForFreshFix = m_waitingForFreshFix || m_deviceFix.isValid();
             if (!m_simulating) {
                 unlink();
+                displayFix({});
                 setMessage(error == QGeoPositionInfoSource::AccessError
                     ? tr("Location access is unavailable. Check location permissions and services.")
                     : tr("The location service is unavailable."));
@@ -311,10 +313,10 @@ bool MapLocation::acceptFix(const QGeoPositionInfo &fix, const char *origin)
     const char *rejection = nullptr;
     if (ageMs < -deviceFixClockToleranceMs)
         rejection = "too_far_in_future";
-    else if (!m_deviceFix.isValid() && ageMs > deviceFixClockToleranceMs)
-        rejection = "stale_initial";
     else if (m_deviceFix.isValid() && fix.timestamp() < m_deviceFix.timestamp())
         rejection = "older";
+    else if (ageMs > deviceFixClockToleranceMs)
+        rejection = m_deviceFix.isValid() ? "stale" : "stale_initial";
     else if (m_waitingForFreshFix && m_deviceFix.isValid() && fix.timestamp() == m_deviceFix.timestamp())
         rejection = "same_after_wake";
     if (rejection) {
