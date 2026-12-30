@@ -350,24 +350,34 @@ Kirigami.ScrollablePage {
         onOpened: dimensionEdit.forceActiveFocus()
         onAccepted: {
             const value = dimensionEdit.text.trim()
+            const previousPosition = routeOptionsList.contentY
             optionsPage.mapView.routePlanner.setRoutingDimension(dimension.id,
                 value.length > 0 ? Number.fromLocaleString(Qt.locale(), value) : 0)
+            routeOptionsList.forceLayout()
+            routeOptionsList.contentY = previousPosition
         }
 
-        QQC.TextField {
-            id: dimensionEdit
-            objectName: "routingDimensionInput"
-            placeholderText: qsTranslate("Main", "None")
-            Accessible.name: dimensionDialog.title
-            Accessible.description: dimensionDialog.dimension.unit ?? ""
-            inputMethodHints: Qt.ImhFormattedNumbersOnly
-            validator: DoubleValidator { bottom: 0; decimals: 3; notation: DoubleValidator.StandardNotation }
-            onTextChanged: {
-                const save = dimensionDialog.standardButton(QQC.Dialog.Save)
-                if (save)
-                    save.enabled = acceptableInput || text.trim().length === 0
+        RowLayout {
+            QQC.TextField {
+                id: dimensionEdit
+                objectName: "routingDimensionInput"
+                Layout.fillWidth: true
+                placeholderText: qsTranslate("Main", "None")
+                Accessible.name: dimensionDialog.title
+                Accessible.description: dimensionDialog.dimension.unit ?? ""
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                validator: DoubleValidator { bottom: 0; decimals: 3; notation: DoubleValidator.StandardNotation }
+                onTextChanged: {
+                    const save = dimensionDialog.standardButton(QQC.Dialog.Save)
+                    if (save)
+                        save.enabled = acceptableInput || text.trim().length === 0
+                }
+                onAccepted: dimensionDialog.accept()
             }
-            onAccepted: dimensionDialog.accept()
+            QQC.Label {
+                objectName: "routingDimensionUnit"
+                text: dimensionDialog.dimension.unit ?? ""
+            }
         }
     }
 }

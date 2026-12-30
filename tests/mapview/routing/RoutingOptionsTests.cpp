@@ -712,11 +712,18 @@ static void enterBicycleWidth(QQuickWindow *window, QPointingDevice *touch, Rout
     QVERIFY(CheckedTouch::tapControl(window, touch, dimension()));
     const auto input = [window] { return sceneItem(window->contentItem(), QStringLiteral("routingDimensionInput")); };
     QTRY_VERIFY(input() && input()->hasActiveFocus());
+    auto *unit = sceneItem(window->contentItem(), QStringLiteral("routingDimensionUnit"));
+    QVERIFY(unit && unit->isVisible());
+    QCOMPARE(unit->property("text").toString(), QStringLiteral("m"));
+    const auto previousY = optionsList->property("contentY").toReal();
     const QString value = QLocale().toString(1.5, 'f', 1);
     for (const auto digit : value)
         QTest::keyClick(window, digit.toLatin1());
     saveScreenshot(window, QStringLiteral("phone-bicycle-width.png"));
     QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(dimension() && dimension()->isVisible() && optionsList->contains(
+        dimension()->mapToItem(optionsList, dimension()->boundingRect().center())));
+    QVERIFY(qAbs(optionsList->property("contentY").toReal() - previousY) < 2);
 }
 
 void MapViewTest::editsBicycleRoutingPreferencesWithTouch()
