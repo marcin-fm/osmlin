@@ -46,6 +46,82 @@ using namespace MapViewTestSupport;
 
 using CheckedTouch::tapControl;
 
+void MapViewTest::simulationSettingsKeyboardFocus()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls as Controls
+        import Osmlin
+        Controls.ApplicationWindow {
+            width: 580; height: 258; visible: true
+            MapView { id: map; objectName: "testMap" }
+            SimulationSettingsPage { anchors.fill: parent; mapView: map; speedUnit: 0 }
+        }
+    )", QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/")));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> root(component.create());
+    QVERIFY2(root, qPrintable(component.errorString()));
+    auto *window = qobject_cast<QQuickWindow *>(root.get());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("simulateNavigationOption"));
+    auto *toggle = item("simulateNavigationOption");
+    auto *view = toggle->parentItem();
+    while (view && !view->property("contentY").isValid())
+        view = view->parentItem();
+    QVERIFY(view);
+    const auto seek = [window, view](QQuickItem *target, bool reverse) {
+        for (int i = 0; i < 20 && window->activeFocusItem() != target; ++i) {
+            QTest::keyClick(window, reverse ? Qt::Key_Backtab : Qt::Key_Tab,
+                            reverse ? Qt::ShiftModifier : Qt::NoModifier);
+            QTest::qWait(50);
+        }
+        if (window->activeFocusItem() != target)
+            return false;
+        const auto bounds = target->mapRectToItem(view, target->boundingRect());
+        return bounds.top() >= -1 && bounds.bottom() <= view->height() + 1;
+    };
+    QVERIFY(seek(toggle, false));
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(toggle->property("checked").toBool());
+    QTRY_VERIFY(item("simulationSpeedMode-1"));
+    auto *fixed = item("simulationSpeedMode-1");
+    QVERIFY(seek(fixed, false));
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(fixed->property("checked").toBool());
+    QTRY_VERIFY(item("navigationSimulationSpeed") && item("navigationSimulationSpeed")->isVisible());
+    for (const auto size : {QSize(580, 258), QSize(360, 580)}) {
+        window->resize(size);
+        QTest::qWait(250);
+        for (const bool reverse : {false, true}) {
+            for (const auto *name : {"simulateNavigationOption", "simulationSpeedMode-0",
+                                      "simulationSpeedMode-1", "navigationSimulationSpeed",
+                                      "simulationSpeedMode-2"}) {
+                auto *control = item(name);
+                QVERIFY(control && seek(control, reverse));
+            }
+        }
+        auto *slider = item("navigationSimulationSpeed");
+        QVERIFY(seek(slider, false));
+        const auto value = slider->property("value").toReal();
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_VERIFY(slider->property("value").toReal() > value);
+    }
+    QVERIFY(seek(toggle, true));
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(!toggle->property("checked").toBool());
+    for (int i = 0; i < 12; ++i) {
+        QTest::keyClick(window, Qt::Key_Tab);
+        const auto *focus = window->activeFocusItem();
+        QVERIFY(!focus || (!focus->objectName().startsWith(QStringLiteral("simulationSpeedMode-"))
+                           && focus->objectName() != QStringLiteral("navigationSimulationSpeed")));
+    }
+}
+
 void MapViewTest::announcesDestinationAfterLastTurn()
 {
     for (const bool withStop : {false, true}) {

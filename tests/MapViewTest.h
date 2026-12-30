@@ -42,6 +42,7 @@ private slots:
     void managesAvoidedRoadWithTouch();
     void findsNearbyRoadAndRejectsUncoveredPoint();
     void simulatesNavigationWithTouch();
+    void simulationSettingsKeyboardFocus();
     void timedGpxSimulationUsesSeed();
     void findsSpeedAtMatchedRoadEdge();
     void warnsAboutSpeedLimitDuringGuidance();
