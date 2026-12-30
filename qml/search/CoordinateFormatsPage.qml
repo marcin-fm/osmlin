@@ -47,6 +47,8 @@ Kirigami.ScrollablePage {
     QQC.Dialog {
         id: discardDialog
         anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(QQC.Overlay.overlay.width - 2 * Kirigami.Units.largeSpacing,
+                        Math.max(implicitWidth, 14 * Kirigami.Units.gridUnit))
         modal: true
         title: qsTr("Discard changes?")
         standardButtons: QQC.Dialog.Discard | QQC.Dialog.Cancel
