@@ -149,6 +149,34 @@ void StartupSearchScenariosTest::browsesOfflineAddressesWithTouch()
     QVERIFY(search->rowCount() <= 15);
     saveScreenshot(window, QStringLiteral("phone-search-address.png"));
 
+    // A compact landscape viewport must let touch scroll the address choices
+    // away and expose a complete settlement before it can be selected.
+    window->resize(600, 320);
+    auto *results = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
+    QVERIFY(results);
+    QTRY_VERIFY(results->height() > 40);
+    const auto start = results->mapToScene(QPointF(results->width() / 2, results->height() - 12)).toPoint();
+    const auto end = results->mapToScene(QPointF(results->width() / 2, 12)).toPoint();
+    const auto before = results->property("contentY").toReal();
+    QTest::touchEvent(window, touch).press(0, start, window);
+    QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
+    QTest::qWait(30);
+    QTest::touchEvent(window, touch).move(0, end, window);
+    QTest::touchEvent(window, touch).release(0, end, window);
+    QTRY_VERIFY(results->property("contentY").toReal() > before);
+    const auto visibleRow = [window, results] {
+        auto *row = sceneItem(window->contentItem(), QStringLiteral("searchResult"));
+        if (!row || !row->isVisible())
+            return false;
+        return results->boundingRect().contains(row->mapRectToItem(results, row->boundingRect()));
+    };
+    QTRY_VERIFY(visibleRow());
+    QCOMPARE(search->addressScope(), QString());
+    saveScreenshot(window, QStringLiteral("landscape-search-settlements.png"));
+    window->resize(390, 720);
+    QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtBeginning"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchByCity")));
+
     auto *addressCoordinates = sceneItem(window->contentItem(), QStringLiteral("addressCoordinateSearch"));
     QTRY_VERIFY(addressCoordinates && addressCoordinates->isVisible());
     QVERIFY(QRectF(0, 0, window->width(), window->height()).contains(
