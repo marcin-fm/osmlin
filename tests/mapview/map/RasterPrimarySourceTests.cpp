@@ -101,6 +101,8 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
     });
     QVERIFY(qputenv("XDG_CACHE_HOME", directory.path().toUtf8()));
     QSettings settings(directory.filePath(QStringLiteral("map.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("map/source"), int(MapView::OfflineVector));
+    settings.sync();
     const QPointF location(24.159547, 56.92607);
     const int zoom = 16;
     const auto color = qRgb(205, 42, 166);
@@ -138,10 +140,41 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
             return sceneItem(window->contentItem(), QString::fromLatin1(name));
         };
         auto *touch = QTest::createTouchDevice();
+        QSignalSpy sourceChanges(map, &MapView::mapSourceChanged);
+        QVERIFY(sourceChanges.isValid());
         const auto closeConfigureMap = [window] {
             auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
             return close && QMetaObject::invokeMethod(close, "trigger");
         };
+        const auto checkSources = [&] {
+            auto *offline = item("mapSource0");
+            auto *local = item("localRasterSource");
+            QVERIFY(offline && local);
+            QVERIFY(offline->property("checked").toBool());
+            QVERIFY(!local->property("checked").toBool());
+            QCOMPARE(map->mapSource(), MapView::OfflineVector);
+            QVERIFY(settings.contains(QStringLiteral("map/source")));
+            QCOMPARE(settings.value(QStringLiteral("map/source")).toInt(), int(MapView::OfflineVector));
+            QCOMPARE(sourceChanges.size(), 0);
+        };
+        checkSources();
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            checkSources();
+            QVERIFY(CheckedTouch::tapControl(window, touch, item("localRasterSource")));
+            auto *dialog = window->findChild<QObject *>(QStringLiteral("rasterSourceDialog"));
+            QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+            if (attempt == 0)
+                QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+            else
+                QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+            checkSources();
+            QVERIFY(closeConfigureMap());
+            QVERIFY(layersReady(window));
+            QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+            QVERIFY(layersReady(window));
+            checkSources();
+        }
         QTRY_VERIFY(item("rasterOverlay") && item("rasterOverlay")->isVisible());
         window->grabWindow();
         QVERIFY(CheckedTouch::tapControl(window, touch, item("rasterOverlay")));
@@ -193,6 +226,7 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
         window->grabWindow();
         QVERIFY(CheckedTouch::tapControl(window, touch, item("mapSource1")));
         QTRY_COMPARE(map->mapSource(), MapView::OsmAndHd);
+        QCOMPARE(sourceChanges.size(), 1);
         QVERIFY(item("rasterOverlay")->isEnabled());
         QVERIFY(item("rasterUnderlay")->isEnabled());
         QVERIFY(closeConfigureMap());
