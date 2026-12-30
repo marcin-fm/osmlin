@@ -190,8 +190,7 @@ title: qsTr("Search offline maps")
                 text: qsTr("Clear search query")
                 Accessible.name: text
                 display: QQC.AbstractButton.IconOnly
-                icon.source: Qt.resolvedUrl(Kirigami.Theme.backgroundColor.hslLightness < 0.5
-                                            ? "drawer-close-dark.svg" : "drawer-close-light.svg")
+                icon.source: Qt.resolvedUrl(LayoutMirroring.enabled ? "clear-text-rtl.svg" : "clear-text.svg")
                 icon.color: Kirigami.Theme.textColor
                 onClicked: {
                     query.forceActiveFocus()
@@ -492,13 +491,14 @@ title: qsTr("Search offline maps")
     readonly property Component historyControls: ColumnLayout {
         width: results.width
 
-        QQC.TextField {
+        ClearableSearchField {
             id: historyFilter
             objectName: "searchHistoryFilter"
             Layout.fillWidth: true
             placeholderText: qsTr("Search history")
             text: historyState.filter
             onTextEdited: historyState.filter = text
+            onClearedByAction: historyState.filter = ""
             // The header shares ListView's focus scope with its current delegate.
             // Explicitly clear the current row while editing so model refreshes
             // cannot move focus from the filter to an automatically selected row.
