@@ -428,6 +428,7 @@ private slots:
     void storesOfflineTravelArticles();
     void browsesWikipediaContentsAndLinksWithTouch();
     void readsTravelGuideWithTouch();
+    void followsTravelSectionLinksWithTouch();
     void showsTravelArticleTrackWithTouch();
     void mapControlQuickActionWorkflow();
     void persistsKeyboardBindings();

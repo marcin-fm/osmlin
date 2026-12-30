@@ -721,6 +721,76 @@ static void verifyOfflineDocksTrack(TravelGuide &restarted, Tracks &tracks)
     QVERIFY(tracks.bounds(1).isValid());
 }
 
+void MapViewTest::followsTravelSectionLinksWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("travel.ini")), QSettings::IniFormat);
+    TravelGuide guide(settings);
+    QVariantList sections;
+    for (int i = 0; i < 16; ++i)
+        sections << QVariantMap{{"heading", i == 8 ? QStringLiteral("Café and food") : QStringLiteral("Room %1").arg(i)},
+                                {"level", 2}, {"body", QStringLiteral("A small glass sculpture stands among the paper flowers. ").repeated(4)}};
+    const auto article = [&](const QString &id, const QString &title, const QVariantList &parts,
+                             const QVariantList &links) {
+        const QVariantMap translation{{"title", title}, {"parent", QString()},
+                                      {"sections", parts}, {"links", links}};
+        return QVariantMap{{"id", id}, {"title", title}, {"languages", QStringList{"en"}},
+                           {"translations", QVariantMap{{"en", translation}}},
+                           {"location", QPointF()}};
+    };
+    const auto link = [](const QString &title, const QString &url) {
+        return QVariantMap{{"text", title}, {"url", url}};
+    };
+    guide.setSaved(article(QStringLiteral("destination"), QStringLiteral("Glass Garden"), sections,
+        {link(QStringLiteral("Same article"), QStringLiteral("https://en.wikivoyage.org/wiki/Glass_Garden#Room_12"))}), true);
+    guide.setSaved(article(QStringLiteral("source"), QStringLiteral("Pocket Guide"), {},
+        {link(QStringLiteral("Section"), QStringLiteral("https://en.wikivoyage.org/wiki/Glass_Garden#Caf%C3%A9_and_food")),
+         link(QStringLiteral("Missing"), QStringLiteral("https://en.wikivoyage.org/wiki/Glass_Garden#Missing"))}), true);
+
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 580},
+                                           {QStringLiteral("travelGuide"), QVariant::fromValue(&guide)}});
+    QVERIFY(window);
+    auto *open = window->findChild<QObject *>(QStringLiteral("travelGuideAction"));
+    QVERIFY(open && QMetaObject::invokeMethod(open, "trigger"));
+    const auto item = articleItemLookup(window);
+    auto *touch = QTest::createTouchDevice();
+    QTRY_VERIFY(item("travelSavedTab") && item("travelSavedTab")->isVisible());
+    QVERIFY(layersReady(window));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("travelSavedTab")));
+    QTRY_VERIFY(item("travelResult0") && item("travelResult0")->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("travelResult0")));
+    QTRY_VERIFY(item("travelArticleLink0") && item("travelArticleLink0")->isVisible());
+    QVERIFY(layersReady(window));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("travelArticleLink0")));
+    auto *layers = window->property("pageStack").value<QObject *>()->property("layers").value<QObject *>();
+    QTRY_COMPARE(layers->property("depth").toInt(), 4);
+    QVERIFY(layersReady(window));
+    auto *destination = layers->property("currentItem").value<QObject *>();
+    QCOMPARE(destination->property("title").toString(), QStringLiteral("Glass Garden"));
+    auto *scroll = destination->property("flickable").value<QObject *>();
+    QVERIFY(scroll);
+    QTRY_VERIFY(scroll->property("contentY").toReal() > 0);
+    auto *heading = sceneItem(qobject_cast<QQuickItem *>(destination), QStringLiteral("travelArticleSection8"));
+    QVERIFY(heading);
+    QTRY_VERIFY(qAbs(heading->mapToScene(QPointF()).y() -
+                      qobject_cast<QQuickItem *>(scroll)->mapToScene(QPointF()).y()) < 4);
+    QTest::qWait(500);
+    QVERIFY(qAbs(heading->mapToScene(QPointF()).y() -
+                 qobject_cast<QQuickItem *>(scroll)->mapToScene(QPointF()).y()) < 4);
+    QVERIFY(QMetaObject::invokeMethod(destination, "closeRequested"));
+    QTRY_COMPARE(layers->property("depth").toInt(), 3);
+    QVERIFY(layersReady(window));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("travelArticleLink1")));
+    QTRY_COMPARE(layers->property("depth").toInt(), 4);
+    QVERIFY(layersReady(window));
+    destination = layers->property("currentItem").value<QObject *>();
+    scroll = destination->property("flickable").value<QObject *>();
+    QVERIFY(scroll);
+    QTRY_VERIFY(qAbs(scroll->property("contentY").toReal() - scroll->property("originY").toReal()) < 2);
+}
+
 void MapViewTest::showsTravelArticleTrackWithTouch()
 {
     const QLocale previousLocale;

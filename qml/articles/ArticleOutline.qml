@@ -14,6 +14,15 @@ Kirigami.Dialog {
     required property string headingObjectNamePrefix
     readonly property int firstHeading: sections.length && !sections[0].heading ? 1 : 0
 
+    function showSection(index) {
+        const section = sectionRepeater.itemAt(index)
+        if (!section)
+            return
+        const y = section.mapToItem(scrollView.contentItem, 0, 0).y
+        scrollView.contentY = Math.max(scrollView.originY, Math.min(y,
+            scrollView.originY + scrollView.contentHeight - scrollView.height))
+    }
+
     standardButtons: Kirigami.Dialog.Close
     ColumnLayout {
         Repeater {
@@ -26,11 +35,7 @@ Kirigami.Dialog {
                 Layout.leftMargin: Math.max(0, modelData.level - 2) * Kirigami.Units.smallSpacing
                 text: modelData.heading
                 onClicked: {
-                    const scroll = outline.scrollView
-                    const section = outline.sectionRepeater.itemAt(index + outline.firstHeading)
-                    const y = section.mapToItem(scroll.contentItem, 0, 0).y
-                    scroll.contentY = Math.max(scroll.originY, Math.min(y,
-                        scroll.originY + scroll.contentHeight - scroll.height))
+                    outline.showSection(index + outline.firstHeading)
                     outline.close()
                 }
             }

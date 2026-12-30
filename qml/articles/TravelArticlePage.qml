@@ -14,6 +14,7 @@ Kirigami.ScrollablePage {
     property bool wikipediaDownloadsAvailable: false
     property string language: article.languages[0]
     property real restoredScrollY: -1
+    property string initialSection: ""
     readonly property var translation: article.translations[language]
     readonly property var sections: translation.sections || []
     readonly property bool saved: guide.saved.some(entry => entry.id === article.id)
@@ -23,7 +24,7 @@ Kirigami.ScrollablePage {
     signal closeRequested
     signal mapRequested(point location, string title, string detail)
     signal parentRequested(string title)
-    signal linkedArticleRequested(var article)
+    signal linkedArticleRequested(var article, string section, string language)
     signal linkedLocationRequested(var target)
     signal linkedWikipediaRequested(point location, string title, string reference)
     signal linkedTrackRequested(string title)
@@ -35,6 +36,36 @@ Kirigami.ScrollablePage {
     Component.onCompleted: {
         if (restoredScrollY >= 0)
             Qt.callLater(() => page.flickable.contentY = restoredScrollY)
+        else if (initialSection)
+            sectionScroll.restart()
+    }
+
+    Timer {
+        id: sectionScroll
+        interval: 100
+        onTriggered: {
+            page.showSection(page.initialSection)
+            page.initialSection = ""
+        }
+    }
+    Connections {
+        target: page.flickable
+        function onContentHeightChanged() {
+            if (page.initialSection && page.restoredScrollY < 0)
+                sectionScroll.restart()
+        }
+    }
+
+    function showSection(fragment) {
+        let heading = fragment.replace(/_/g, " ")
+        try {
+            heading = decodeURIComponent(heading).replace(/_/g, " ")
+        } catch (error) {
+            return
+        }
+        const index = sections.findIndex(section => section.heading === heading)
+        if (index >= 0)
+            contents.showSection(index)
     }
     actions: [
         Kirigami.Action {
@@ -57,8 +88,19 @@ Kirigami.ScrollablePage {
                 return
             page.resolvingLink = ""
             if (article.id !== undefined) {
+                const link = url.toString()
+                const separator = link.indexOf("#")
+                const section = separator < 0 ? "" : link.substring(separator + 1)
+                const host = link.match(/^https?:\/\/([^.]+)/i)
+                const targetLanguage = host && article.translations[host[1]]
+                    ? host[1] : article.languages[0]
                 if (article.id !== page.article.id)
-                    page.linkedArticleRequested(article)
+                    page.linkedArticleRequested(article, section, targetLanguage)
+                else if (section) {
+                    if (page.language !== targetLanguage)
+                        page.language = targetLanguage
+                    Qt.callLater(() => page.showSection(section))
+                }
             } else if (url.toString() !== "") {
                 externalLink.targetUrl = url
                 externalLink.open()

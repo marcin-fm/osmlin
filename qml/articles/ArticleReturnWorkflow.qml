@@ -110,8 +110,8 @@ Item {
                 workflow.downloads.selectStandardMapAt(location, title)
                 workflow.mapDownloadsRequested()
             }
-            onLinkedArticleRequested: entry => workflow.layers.push(workflow.articlePage,
-                {article: entry, guides: article.guides})
+            onLinkedArticleRequested: (entry, section, language) => workflow.layers.push(workflow.articlePage,
+                {article: entry, guides: article.guides, initialSection: section, language: language})
             onLinkedLocationRequested: target => {
                 workflow.rememberTravel()
                 workflow.geoLinkRequested(target)
