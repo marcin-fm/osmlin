@@ -1222,6 +1222,9 @@ if(BUILD_TESTING)
 
     add_qt_unit_test(osmlin-pinch-activation-policy-test pinch-activation-policy map
         tests/map/PinchActivationPolicyTest.cpp src/map/gestures/PinchActivationPolicy.h)
+    add_qt_unit_test(osmlin-pending-reveal-test pending-reveal map
+        tests/map/PendingRevealTest.cpp src/map/render-support/PendingReveal.h)
+    target_link_libraries(osmlin-pending-reveal-test PRIVATE Qt6::Positioning)
 
     add_qt_unit_test(osmlin-map-tap-ruler-test map-tap-ruler map
         tests/map/MapTapRulerTest.cpp src/map/ruler/MapTapRuler.cpp src/map/ruler/MapTapRuler.h
@@ -1650,7 +1653,9 @@ if(BUILD_TESTING)
         tests/mapview/search/SearchHistorySelectionTests.cpp
         tests/mapview/search/SearchHistoryDeletionTest.h
         tests/mapview/search/SearchHistoryDeletionTests.cpp
+        tests/mapview/places/favorites/FavoriteMapTouchTests.cpp
         tests/mapview/search/PoiModalTouchTests.cpp
+        tests/mapview/map/CrowdedPoiTouchTests.cpp
         tests/mapview/search/CoordinateSearchTests.cpp
         tests/mapview/search/SearchCollectionTests.cpp
         tests/mapview/search/AddressSearchTests.cpp

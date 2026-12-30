@@ -2,8 +2,7 @@
 #include <QObject>
 class MapViewTest : public QObject {
     Q_OBJECT
-    friend class SpokenManeuverTest;
-    struct SpeechExamples;
+    friend class SpokenManeuverTest; struct SpeechExamples;
 private slots:
     void cleanup();
     void effectiveAppTheme();
@@ -51,6 +50,7 @@ private slots:
     void recordsTypedRouteAddressWithTouch();
     void searchesOfflinePostcodes();
     void selectsMapPoiWithTouch();
+    void selectsCrowdedMapPoisWithTouch();
     void routesOffline();
     void resumesLoopRouteWithOrderedTrackTargets();
     void preservesGpxRouteExport();

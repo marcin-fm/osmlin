@@ -6,6 +6,7 @@
 #include "plugins/BundledPlugins.h"
 #include "marine/AisReceiver.h"
 #include "map/MapView.h"
+#include "places/Favorites.h"
 
 #include <QAccessible>
 #include <QDateTime>
@@ -195,6 +196,42 @@ void MapViewTest::selectsAisTargetWithTouch()
     if (aisDetails.contains(QStringLiteral("course")))
         expectedDescription += QStringLiteral("\nCourse: %1°").arg(aisDetails.value(QStringLiteral("course")).toString());
     QCOMPARE(placePanel->property("detail").toString(), expectedDescription);
+    QVERIFY(QMetaObject::invokeMethod(placePanel, "dismiss"));
+    QTRY_VERIFY(!placePanel->property("opened").toBool());
+    Favorites favorites(directory.filePath(QStringLiteral("ais-overlap.gpx")));
+    QVERIFY(favorites.addFavorite(QStringLiteral("Harbor favorite"), QStringLiteral("Marine"), target.location,
+                                  {}, {}, {}));
+    map->setFavorites(&favorites);
+    map->setShowFavorites(true);
+    QTest::qWait(1000);
+    selected.clear();
+    QSignalSpy choices(map, &MapView::multiplePoisSelected);
+    QTest::touchEvent(window, touch).press(0, center, window);
+    QTest::touchEvent(window, touch).release(0, center, window);
+    QTRY_COMPARE_WITH_TIMEOUT(choices.size(), 1, 5000);
+    const auto candidates = choices.first().first().toList();
+    bool foundFavorite = false;
+    bool foundAis = false;
+    for (const auto &candidate : candidates) {
+        const auto value = candidate.toMap();
+        foundFavorite |= value.value(QStringLiteral("name")).toString() == QStringLiteral("Harbor favorite")
+            && value.value(QStringLiteral("favorite")).toBool();
+        foundAis |= value.value(QStringLiteral("category")).toString() == QStringLiteral("AIS target");
+    }
+    QVERIFY(foundFavorite);
+    QVERIFY(foundAis);
+    QVERIFY(selected.isEmpty());
+    const auto targetLabel = (aisName.isEmpty() ? aisDetails.value(QStringLiteral("mmsi")).toString() : aisName)
+        + QStringLiteral(" — AIS target");
+    QQuickItem *aisChoice = nullptr;
+    QTRY_VERIFY((aisChoice = visibleItemWithText(window, targetLabel)));
+    const auto choicePoint = sceneCenter(aisChoice);
+    QTest::touchEvent(window, touch).press(0, choicePoint, window);
+    QTest::touchEvent(window, touch).release(0, choicePoint, window);
+    QTRY_COMPARE(selected.size(), 1);
+    QCOMPARE(selected.first().at(1).toMap().value(QStringLiteral("mmsi")),
+             target.details.value(QStringLiteral("mmsi")));
+    QTRY_VERIFY(placePanel->property("opened").toBool());
     QVERIFY(plugins.setEnabled(pluginId, false));
     QTRY_VERIFY(!receiver.enabled());
     QVERIFY(!action->property("visible").toBool());

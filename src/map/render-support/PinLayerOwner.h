@@ -24,6 +24,7 @@ public:
     void updateMedia(OsmAnd::IMapRenderer &renderer, qreal scale, bool visible);
     const QList<OsmNotes::Pin> &notes() const { return m_noteItems; }
     const QList<MediaNotes::Pin> &media() const { return m_mediaItems; }
+    const std::shared_ptr<const OsmAnd::IFavoriteLocationsCollection> &favorites() const { return m_favoriteLocations; }
 
 private:
     std::shared_ptr<const OsmAnd::IFavoriteLocationsCollection> m_favoriteLocations;

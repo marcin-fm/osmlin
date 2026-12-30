@@ -151,11 +151,10 @@ void TrackRenderer::update(OsmAnd::IMapRenderer &renderer, int zoom, qreal scale
     }
 }
 
-std::optional<Tracks::WaypointPin> TrackRenderer::waypointAt(OsmAnd::IMapRenderer &renderer,
+QList<Tracks::WaypointPin> TrackRenderer::waypointsAt(OsmAnd::IMapRenderer &renderer,
                                                              const OsmAnd::PointI &point, qreal scale) const
 {
     if (qRound(renderer.getZoom()) < WaypointMinimumZoom)
-        return std::nullopt;
-    const auto *pin = nearestPin(renderer, scale, point, m_waypoints);
-    return pin ? std::optional<Tracks::WaypointPin>(*pin) : std::nullopt;
+        return {};
+    return pinsAt(renderer, scale, point, m_waypoints);
 }

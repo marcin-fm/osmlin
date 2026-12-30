@@ -64,9 +64,12 @@ void StreetImageryRenderer::update(OsmAnd::IMapRenderer &renderer, int zoom, qre
     renderer.addSymbolsProvider(m_pins, true);
 }
 
-std::optional<QString> StreetImageryRenderer::pictureAt(OsmAnd::IMapRenderer &renderer,
+QList<QString> StreetImageryRenderer::picturesAt(OsmAnd::IMapRenderer &renderer,
                                                          const OsmAnd::PointI &point, qreal scale) const
 {
-    const auto *picture = m_pins ? nearestPin(renderer, scale, point, m_features.pictures, true) : nullptr;
-    return picture ? std::optional<QString>(picture->id) : std::nullopt;
+    QList<QString> result;
+    if (m_pins)
+        for (const auto &picture : pinsAt(renderer, scale, point, m_features.pictures, true))
+            result.append(picture.id);
+    return result;
 }

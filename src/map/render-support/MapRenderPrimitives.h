@@ -57,6 +57,21 @@ inline double pinHitDistanceSquared(const OsmAnd::PointI &position, const OsmAnd
 }
 
 template <typename Pin>
+QList<Pin> pinsAt(OsmAnd::IMapRenderer &renderer, qreal scale,
+                  const OsmAnd::PointI &point, const QList<Pin> &items, bool pointed = false)
+{
+    QList<Pin> matches;
+    for (const auto &pin : items) {
+        OsmAnd::PointI pixel;
+        if (renderer.obtainScreenPointFromPosition(
+                OsmAnd::Utilities::convertLatLonTo31(pinLocation(pin)), pixel, true)
+            && pinHitDistanceSquared(pixel, point, scale, pointed) < std::pow(18 * scale, 2))
+            matches.append(pin);
+    }
+    return matches;
+}
+
+template <typename Pin>
 const Pin *nearestPin(OsmAnd::IMapRenderer &renderer, qreal scale,
                       const OsmAnd::PointI &point, const QList<Pin> &items, bool pointed = false)
 {

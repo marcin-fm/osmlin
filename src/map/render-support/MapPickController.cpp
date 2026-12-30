@@ -12,6 +12,7 @@
 #include "search/poi-interpretation/PoiInterpretation.h"
 #include <OsmAndCore/Data/Amenity.h>
 #include <OsmAndCore/Data/TransportStop.h>
+#include <OsmAndCore/IFavoriteLocation.h>
 #include <OsmAndCore/Utilities.h>
 #include <QCoreApplication>
 #include <QLocale>
@@ -33,76 +34,139 @@ void MapPickController::pickSymbol(OsmAnd::IMapRenderer &renderer, const OsmAnd:
                                    TrackRenderer &tracks, StreetImageryRenderer &panoramax,
                                    StreetImageryRenderer &mapillary, MapPoiOverlayRenderer &poi)
 {
-    if (const auto target = ais.targetAt(renderer, point, scale)) {
-        queueSelection(generation, [target = *target, revision = ais.revision()](MapView *view) {
-            if (view->m_aisRevision == revision)
-                emit view->aisTargetSelected(target.location, target.details);
-        });
-        return;
+    using Action = std::function<void(MapView *)>;
+    QVariantList candidates;
+    QList<Action> actions;
+    auto add = [&](QVariantMap candidate, Action action) {
+        candidate.insert(QStringLiteral("actionIndex"), actions.size());
+        candidates.append(candidate);
+        actions.append(std::move(action));
+    };
+    for (const auto &target : ais.targetsAt(renderer, point, scale)) {
+        auto name = target.details.value(QStringLiteral("name")).toString();
+        if (name.isEmpty())
+            name = target.details.value(QStringLiteral("mmsi")).toString();
+        add({{QStringLiteral("name"), name},
+             {QStringLiteral("category"), QCoreApplication::translate("MapPickController", "AIS target")}},
+            [target, revision = ais.revision()](MapView *view) {
+                if (view->m_aisRevision == revision)
+                    emit view->aisTargetSelected(target.location, target.details);
+            });
     }
-    const auto *osmNote = MapRenderPrimitives::nearestPin(renderer, scale, point, pins.notes());
-    const auto *mediaNote = !osmNote && qRound(renderer.getZoom()) >= MediaNotes::MinimumZoom
-        ? MapRenderPrimitives::nearestPin(renderer, scale, point, pins.media(), true) : nullptr;
-    if (osmNote || mediaNote) {
-        queueSelection(generation, [id = osmNote ? osmNote->id : mediaNote->id, media = mediaNote != nullptr](MapView *view) {
-            if (media)
-                emit view->mediaNoteSelected(id);
-            else
-                emit view->osmNoteSelected(id);
-        });
-        return;
+    for (const auto &osmNote : MapRenderPrimitives::pinsAt(renderer, scale, point, pins.notes()))
+        add({{QStringLiteral("name"), osmNote.id},
+             {QStringLiteral("category"), QCoreApplication::translate("MapPickController", "OSM note")}},
+            [id = osmNote.id](MapView *view) { emit view->osmNoteSelected(id); });
+    if (qRound(renderer.getZoom()) >= MediaNotes::MinimumZoom)
+      for (const auto &mediaNote : MapRenderPrimitives::pinsAt(renderer, scale, point, pins.media(), true))
+        add({{QStringLiteral("name"), mediaNote.id},
+             {QStringLiteral("category"), QCoreApplication::translate("MapPickController", "Media note")}},
+            [id = mediaNote.id](MapView *view) { emit view->mediaNoteSelected(id); });
+    for (const auto &pin : tracks.waypointsAt(renderer, point, scale)) {
+        add({{QStringLiteral("name"), pin.waypoint.value(QStringLiteral("name"))},
+             {QStringLiteral("category"), QCoreApplication::translate("MapPickController", "Track waypoint")}},
+            [pin, revision = tracks.waypointRevision()](MapView *view) {
+                if (view->m_trackWaypointsRevision == revision)
+                    emit view->trackWaypointSelected(pin.fileName, pin.waypoint);
+            });
     }
-    if (const auto pin = tracks.waypointAt(renderer, point, scale)) {
-        queueSelection(generation, [pin = *pin, revision = tracks.waypointRevision()](MapView *view) {
-            if (view->m_trackWaypointsRevision == revision)
-                emit view->trackWaypointSelected(pin.fileName, pin.waypoint);
-        });
-        return;
-    }
-    auto picture = panoramax.pictureAt(renderer, point, scale);
-    auto selected = &MapView::panoramaxPictureSelected;
-    if (!picture) {
-        picture = mapillary.pictureAt(renderer, point, scale);
-        selected = &MapView::mapillaryPictureSelected;
-    }
-    if (picture) {
-        queueSelection(generation, [id = *picture, selected](MapView *view) {
-            emit (view->*selected)(id);
-        });
-        return;
-    }
-    const auto winner = poi.nearest(renderer, point, scale);
-    const auto &closest = winner.amenity;
-    const auto &closestStop = winner.stop;
-    if (closestStop) {
-        const auto location = closestStop->location;
-        const auto name = closestStop->getName(QLocale().name().section(QLatin1Char('_'), 0, 0), false);
-        const auto id = QString::number(closestStop->id.id);
-        queueSelection(generation, [location, name, id](MapView *view) {
-            emit view->transitStopSelected({location.longitude, location.latitude}, name, id);
-        });
-        return;
-    }
-    if (!closest)
-        return;
+    for (const auto &picture : panoramax.picturesAt(renderer, point, scale))
+        add({{QStringLiteral("name"), picture}, {QStringLiteral("category"), QStringLiteral("Panoramax")}},
+            [id = picture](MapView *view) { emit view->panoramaxPictureSelected(id); });
+    for (const auto &picture : mapillary.picturesAt(renderer, point, scale))
+        add({{QStringLiteral("name"), picture}, {QStringLiteral("category"), QStringLiteral("Mapillary")}},
+            [id = picture](MapView *view) { emit view->mapillaryPictureSelected(id); });
 
-    const auto location = OsmAnd::Utilities::convert31ToLatLon(closest->position31);
-    auto name = closest->getName(QLocale().name().section(QLatin1Char('_'), 0, 0), false);
-    const auto categories = closest->getDecodedCategories();
-    auto category = categories.first().subcategory;
-    const bool wikipedia = std::any_of(categories.cbegin(), categories.cend(), [](const auto &value) {
-        return value.category == QLatin1String("osmwiki");
-    }) || !closest->getDecodedValue(QStringLiteral("wikipedia")).isEmpty();
-    category.replace(QLatin1Char('_'), QLatin1Char(' '));
-    if (name.isEmpty() && !category.isEmpty()) {
-        name = category;
-        name[0] = name.at(0).toUpper();
-        category.clear();
+    const auto winner = poi.nearest(renderer, point, scale);
+    const auto favorites = pins.favorites();
+    QList<std::shared_ptr<OsmAnd::IFavoriteLocation>> favoriteChoices;
+    QVariantList favoriteDetails;
+    if (favorites) {
+        for (const auto &favorite : favorites->getFavoriteLocations()) {
+            if (favorite->isHidden())
+                continue;
+            OsmAnd::PointI pixel;
+            if (!renderer.obtainScreenPointFromPosition(favorite->getPosition31(), pixel, true))
+                continue;
+            const auto delta = pixel - point;
+            if (double(delta.x) * delta.x + double(delta.y) * delta.y >= std::pow(18 * scale, 2))
+                continue;
+            const auto location = favorite->getLatLon();
+            const QVariantMap details{
+                {QStringLiteral("location"), QPointF(location.longitude, location.latitude)},
+                {QStringLiteral("name"), favorite->getTitle()},
+                {QStringLiteral("description"), favorite->getDescription()},
+                {QStringLiteral("address"), favorite->getAddress()},
+                {QStringLiteral("group"), favorite->getGroup()},
+                {QStringLiteral("favorite"), true},
+                {QStringLiteral("favoriteIndex"), favoriteChoices.size()}
+            };
+            favoriteChoices.append(favorite);
+            favoriteDetails.append(details);
+            add(details, [favorites, favorite, details](MapView *view) {
+                if (!view->favoriteChoiceValid(favorites, favorite, details))
+                    return;
+                view->showSelectionPin(details.value(QStringLiteral("location")).toPointF());
+                emit view->favoriteSelected(details.value(QStringLiteral("location")).toPointF(),
+                                            details.value(QStringLiteral("name")).toString(),
+                                            details.value(QStringLiteral("description")).toString(),
+                                            details.value(QStringLiteral("address")).toString());
+            });
+        }
     }
-    m_pin.show(renderer, closest->position31, {}, scale);
-    const auto osmPoi = PoiInterpretation::details(*closest);
-    queueSelection(generation, [location, name, category, wikipedia, osmPoi](MapView *view) {
-        emit view->poiSelected({location.longitude, location.latitude}, name, category, wikipedia, osmPoi);
+    for (const auto &stop : winner.stops) {
+        const auto location = stop->location;
+        const auto name = stop->getName(QLocale().name().section(QLatin1Char('_'), 0, 0), false);
+        const auto id = QString::number(stop->id.id);
+        add({{QStringLiteral("name"), name},
+             {QStringLiteral("category"), QCoreApplication::translate("MapPickController", "Transit stop")}},
+            [location, name, id](MapView *view) {
+                emit view->transitStopSelected({location.longitude, location.latitude}, name, id);
+            });
+    }
+    auto details = [](const std::shared_ptr<const OsmAnd::Amenity> &amenity) {
+        const auto location = OsmAnd::Utilities::convert31ToLatLon(amenity->position31);
+        auto name = amenity->getName(QLocale().name().section(QLatin1Char('_'), 0, 0), false);
+        const auto categories = amenity->getDecodedCategories();
+        auto category = categories.isEmpty() ? QString() : categories.first().subcategory;
+        const bool wikipedia = std::any_of(categories.cbegin(), categories.cend(), [](const auto &value) {
+            return value.category == QLatin1String("osmwiki");
+        }) || !amenity->getDecodedValue(QStringLiteral("wikipedia")).isEmpty();
+        category.replace(QLatin1Char('_'), QLatin1Char(' '));
+        if (name.isEmpty() && !category.isEmpty()) {
+            name = category;
+            name[0] = name.at(0).toUpper();
+            category.clear();
+        }
+        return QVariantMap{{QStringLiteral("location"), QPointF(location.longitude, location.latitude)},
+                           {QStringLiteral("name"), name}, {QStringLiteral("category"), category},
+                           {QStringLiteral("wikipedia"), wikipedia},
+                           {QStringLiteral("osmPoi"), PoiInterpretation::details(*amenity)}};
+    };
+    for (const auto &amenity : winner.amenities) {
+        const auto selectedPoi = details(amenity);
+        add(selectedPoi, [selectedPoi](MapView *view) {
+            view->showSelectionPin(selectedPoi.value(QStringLiteral("location")).toPointF());
+            emit view->poiSelected(selectedPoi.value(QStringLiteral("location")).toPointF(),
+                                   selectedPoi.value(QStringLiteral("name")).toString(),
+                                   selectedPoi.value(QStringLiteral("category")).toString(),
+                                   selectedPoi.value(QStringLiteral("wikipedia")).toBool(),
+                                   selectedPoi.value(QStringLiteral("osmPoi")).toMap());
+        });
+    }
+    if (actions.isEmpty())
+        return;
+    if (actions.size() == 1) {
+        queueSelection(generation, actions.first());
+        return;
+    }
+    queueSelection(generation, [candidates, actions, favorites, favoriteChoices, favoriteDetails](MapView *view) {
+        view->clearFavoriteChoices();
+        view->m_mapChoices = actions;
+        view->m_choiceFavorites = favorites;
+        view->m_favoriteChoices = favoriteChoices;
+        view->m_favoriteChoiceDetails = favoriteDetails;
+        emit view->multiplePoisSelected(candidates);
     });
 }
 

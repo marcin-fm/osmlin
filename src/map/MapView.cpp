@@ -338,8 +338,58 @@ void MapView::setFavorites(Favorites *favorites)
 
 void MapView::refreshFavoriteLocations()
 {
+    clearFavoriteChoices();
     m_favoriteLocations = m_favorites ? m_favorites->mapLocations(m_showParking, m_showFavorites) : nullptr;
     update();
+}
+
+void MapView::clearFavoriteChoices()
+{
+    m_mapChoices.clear();
+    m_choiceFavorites.reset();
+    m_favoriteChoices.clear();
+    m_favoriteChoiceDetails.clear();
+}
+
+void MapView::activateMapChoice(int index)
+{
+    if (index < 0 || index >= m_mapChoices.size())
+        return;
+    const auto action = m_mapChoices.at(index);
+    action(this);
+}
+
+bool MapView::favoriteChoiceValid(const std::shared_ptr<const OsmAnd::IFavoriteLocationsCollection> &collection,
+                                  const std::shared_ptr<OsmAnd::IFavoriteLocation> &favorite,
+                                  const QVariantMap &details) const
+{
+    if (!collection || collection != m_favoriteLocations || !favorite
+        || !collection->getFavoriteLocations().contains(favorite) || favorite->isHidden()
+        || favorite->getTitle() != details.value(QStringLiteral("name")).toString()
+        || favorite->getGroup() != details.value(QStringLiteral("group")).toString()
+        || favorite->getAddress() != details.value(QStringLiteral("address")).toString()
+        || favorite->getDescription() != details.value(QStringLiteral("description")).toString())
+        return false;
+    const auto location = favorite->getLatLon();
+    return QPointF(location.longitude, location.latitude) == details.value(QStringLiteral("location")).toPointF();
+}
+
+bool MapView::activateFavoriteChoice(int index)
+{
+    if (!m_choiceFavorites || m_choiceFavorites != m_favoriteLocations
+        || index < 0 || index >= m_favoriteChoices.size())
+        return false;
+    const auto favorite = m_favoriteChoices.at(index);
+    const auto details = m_favoriteChoiceDetails.at(index).toMap();
+    if (!favoriteChoiceValid(m_choiceFavorites, favorite, details)) {
+        clearFavoriteChoices();
+        return false;
+    }
+    const auto location = favorite->getLatLon();
+    clearFavoriteChoices();
+    emit favoriteSelected(QPointF(location.longitude, location.latitude), favorite->getTitle(),
+                          favorite->getDescription(), favorite->getAddress());
+    return true;
 }
 
 void MapView::setShowFavorites(bool show)
@@ -451,6 +501,7 @@ void MapView::selectPoi(const QPointF &pixel)
     const bool mayHaveTrackWaypoints = qRound(m_zoom) >= TrackRenderer::WaypointMinimumZoom && (m_tracks || m_recorder);
     const bool mayHaveAisTargets = m_aisReceiver && m_aisReceiver->enabled() && qRound(m_zoom) >= AisRenderer::MinimumZoom;
     if (!hasSelectableOverlays()
+        && (!m_favoriteLocations || m_favoriteLocations->getVisibleFavoriteLocationsCount() == 0)
         && !mayHaveTrackWaypoints && !mayHaveAisTargets
         && (!m_osmNotes || m_osmNotes->pins().isEmpty())
         && (!m_mediaNotes || !m_mediaNotes->showOnMap() || qRound(m_zoom) < MediaNotes::MinimumZoom)
@@ -620,6 +671,12 @@ void MapView::chooseRoutePoint(const QPointF &pixel)
 void MapView::selectMapPoint(const QPointF &pixel)
 {
     m_inputs.append(Input{Input::PickMapPoint, pixel});
+    update();
+}
+
+void MapView::showSelectionPin(const QPointF &location)
+{
+    m_inputs.append(Input{Input::ShowSelectionPin, location});
     update();
 }
 

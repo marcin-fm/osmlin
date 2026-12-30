@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls as QQC
 import org.kde.kirigami as Kirigami
 import Osmlin
 
@@ -194,9 +195,15 @@ Kirigami.Page {
             measureCameraDistances: mapWidgetHud.measureCameraDistances
             onMediaNoteSelected: id => page.mediaNoteSelected(id)
             onOsmNoteSelected: id => page.osmNoteSelected(id)
+            onFavoriteSelected: (location, name, description, address) =>
+                placePanel.show(location, name, description, true, {address: address})
             onTransitStopSelected: (location, name, id) => {
                 placePanel.dismiss()
                 page.transitStopSelected(location, name, id)
+            }
+            onMultiplePoisSelected: pois => {
+                poiChooser.candidates = pois
+                poiChooser.open()
             }
             onMapsLoadingChanged: page.mapLoadingChanged()
             onMeasurementPointPicked: coordinates => measurementPanel.pickPoint(coordinates)
@@ -213,6 +220,64 @@ Kirigami.Page {
             }
         }
 
+    }
+
+    QQC.Dialog {
+        id: poiChooser
+        objectName: "multiplePoiChooser"
+        property var candidates: []
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 6 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        height: Math.min(parent.height - 2 * Kirigami.Units.largeSpacing,
+                         implicitHeaderHeight + implicitFooterHeight + topPadding + bottomPadding
+                         + poiList.contentHeight)
+        modal: true
+        title: qsTr("Select a place")
+        standardButtons: QQC.Dialog.Cancel
+        onAboutToHide: {
+            candidates = []
+            map.clearFavoriteChoices()
+        }
+
+        contentItem: ListView {
+            id: poiList
+            objectName: "multiplePoiList"
+            clip: true
+            interactive: contentHeight > height
+            model: poiChooser.candidates
+            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+            delegate: QQC.ItemDelegate {
+                required property var modelData
+                objectName: "multiplePoiChoice"
+                width: poiList.width
+                implicitHeight: Math.max(Kirigami.Units.gridUnit * 2, contentItem.implicitHeight + topPadding + bottomPadding)
+                text: modelData.favorite
+                      ? [modelData.name, qsTr("Favorite %1").arg(modelData.favoriteIndex + 1),
+                         modelData.group, modelData.address].filter(Boolean).join(" — ")
+                      : modelData.category ? modelData.name + " — " + modelData.category : modelData.name
+                Accessible.name: text
+                contentItem: QQC.Label {
+                    text: parent.text
+                    wrapMode: Text.Wrap
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    const candidate = modelData
+                    if (candidate.favorite) {
+                        if (map.activateFavoriteChoice(candidate.favoriteIndex))
+                            map.showSelectionPin(candidate.location)
+                    } else if (candidate.actionIndex !== undefined) {
+                        map.activateMapChoice(candidate.actionIndex)
+                    } else {
+                        map.showSelectionPin(candidate.location)
+                        placePanel.selectPoi(candidate.location, candidate.name, candidate.category,
+                                             candidate.wikipedia, candidate.osmPoi)
+                    }
+                    poiChooser.close()
+                }
+            }
+        }
     }
 
     TapDistanceRuler {

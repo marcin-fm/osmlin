@@ -1,5 +1,4 @@
 #pragma once
-
 #include "navigation/NavigationCamera.h"
 #include "gestures/TwoFingerGesturePolicy.h"
 #include "ruler/MapTapRuler.h"
@@ -23,6 +22,7 @@
 namespace OsmAnd {
 class IMapRenderer;
 class IFavoriteLocationsCollection;
+class IFavoriteLocation;
 }
 
 Q_MOC_INCLUDE("places/Favorites.h")
@@ -235,6 +235,10 @@ public:
     static void configureTerrainProjections();
     static void configureGraphics();
     Q_INVOKABLE void selectPoi(const QPointF &pixel);
+    Q_INVOKABLE bool activateFavoriteChoice(int index);
+    Q_INVOKABLE void activateMapChoice(int index);
+    Q_INVOKABLE void clearFavoriteChoices();
+    Q_INVOKABLE void showSelectionPin(const QPointF &location);
     Orientation orientation() const;
     void setOrientation(Orientation orientation);
     bool relativeBearingEnabled() const { return m_relativeBearingEnabled; }
@@ -323,8 +327,9 @@ signals:
     void trackWaypointSelected(const QString &fileName, const QVariantMap &waypoint);
     void aisTargetSelected(const QPointF &location, const QVariantMap &details);
     void measurementPointPicked(const QPointF &location);
-    void poiSelected(const QPointF &location, const QString &name, const QString &category, bool wikipedia,
-                     const QVariantMap &osmPoi);
+    void poiSelected(const QPointF &location, const QString &name, const QString &category, bool wikipedia, const QVariantMap &osmPoi);
+    void multiplePoisSelected(const QVariantList &pois);
+    void favoriteSelected(const QPointF &location, const QString &name, const QString &description, const QString &address);
     void transitStopSelected(const QPointF &location, const QString &name, const QString &id);
     void transitStopLoaded(const QString &name, const QVariantList &lines);
     void transitLineVisibleChanged();
@@ -372,6 +377,7 @@ private:
     friend class MapViewTest;
     friend class HelpTest;
     friend class MapMarkerTest;
+    friend class SavedPlaceSelectionTest;
     friend class PublicTransportTest;
     friend class TrackLibraryChangeTest;
     friend class PoiFilterTest;
@@ -407,6 +413,8 @@ private:
     void pauseAutoZoom();
     void resetAutoZoom();
     void refreshFavoriteLocations();
+    bool favoriteChoiceValid(const std::shared_ptr<const OsmAnd::IFavoriteLocationsCollection> &collection,
+                             const std::shared_ptr<OsmAnd::IFavoriteLocation> &favorite, const QVariantMap &details) const;
     void refreshTracks();
     void refreshTrackWaypoints();
     void setTransitLine(const RouteProvider::TransitLeg &leg, bool isLeg);
@@ -416,6 +424,8 @@ private:
     QList<QUrl> m_openedMaps;
     QList<Input> m_inputs;
     RenderObserver m_renderObserver;
+    bool m_holdPendingRevealForTest = false;
+    std::function<void(bool, QPointF)> m_pendingRevealObserverForTest;
     QList<QList<QPointF>> m_measurementPaths;
     QList<QPointF> m_measurementPoints;
     int m_measurementSelection = -1;
@@ -446,6 +456,10 @@ private:
     bool m_showParking = true;
     bool m_showFavorites = true;
     std::shared_ptr<const OsmAnd::IFavoriteLocationsCollection> m_favoriteLocations;
+    std::shared_ptr<const OsmAnd::IFavoriteLocationsCollection> m_choiceFavorites;
+    QList<std::shared_ptr<OsmAnd::IFavoriteLocation>> m_favoriteChoices;
+    QVariantList m_favoriteChoiceDetails;
+    QList<std::function<void(MapView *)>> m_mapChoices;
     QPointer<Tracks> m_tracks;
     quint64 m_tracksRevision = 0;
     quint64 m_trackWaypointsRevision = 0;

@@ -70,9 +70,8 @@ void AisRenderer::update(OsmAnd::IMapRenderer &renderer, int zoom, qreal scale,
     renderer.addSymbolsProvider(m_pins, true);
 }
 
-std::optional<AisReceiver::MapTarget> AisRenderer::targetAt(
+QList<AisReceiver::MapTarget> AisRenderer::targetsAt(
     OsmAnd::IMapRenderer &renderer, const OsmAnd::PointI &point, qreal scale) const
 {
-    const auto *target = m_pins ? nearestPin(renderer, scale, point, m_rendered) : nullptr;
-    return target ? std::optional<AisReceiver::MapTarget>(*target) : std::nullopt;
+    return m_pins ? pinsAt(renderer, scale, point, m_rendered) : QList<AisReceiver::MapTarget>{};
 }
