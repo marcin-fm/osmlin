@@ -11,6 +11,7 @@ private slots:
     void clearsNearbyOsmNotesWhenProviderIsDetached();
     void opensSelectedOsmNoteOnlyWhenAvailable();
     void draftsOsmNotesWithTouch();
+    void switchingOsmNoteDraftsPreservesEdits();
     void persistsAndExportsOsmPoiDrafts();
     void publishesOsmPoiDrafts();
     void publishesOsmPoiWithTouch();

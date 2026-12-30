@@ -113,6 +113,57 @@ void OsmEditingTest::opensSelectedOsmNoteOnlyWhenAvailable()
     QCOMPARE(page->property("noteId").toString(), QStringLiteral("-2"));
 }
 
+void OsmEditingTest::switchingOsmNoteDraftsPreservesEdits()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings);
+    QVERIFY(notes.saveDraft(QStringLiteral("-2"), QPointF(24.1, 56.9), QStringLiteral("CREATE"), QStringLiteral("Bench")));
+    QVERIFY(notes.saveDraft(QStringLiteral("-3"), QPointF(24.2, 56.8), QStringLiteral("CREATE"), QStringLiteral("Gate")));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 360}, {QStringLiteral("height"), 580},
+                                           {QStringLiteral("osmNotes"), QVariant::fromValue(&notes)}});
+    QVERIFY(window);
+    auto *action = window->findChild<QObject *>(QStringLiteral("osmNotesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(layersReady(window));
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) {
+        auto *control = item(name);
+        return control && control->isVisible() && control->isEnabled()
+            && CheckedTouch::tapControl(window, touch, control);
+    };
+    QTRY_VERIFY(item("osmNoteDraft-2"));
+    QVERIFY(tap("osmNoteDraft-2"));
+    QTRY_VERIFY(item("osmNoteMessage") && item("osmNoteMessage")->isVisible());
+    QVERIFY(item("osmNoteMessage")->setProperty("text", QStringLiteral("Bench near exit")));
+    QVERIFY(tap("allOsmNoteDrafts"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("discardOsmNoteChanges"));
+    QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+    QVERIFY(tap("keepEditingOsmNote"));
+    QCOMPARE(item("osmNoteMessage")->property("text").toString(), QStringLiteral("Bench near exit"));
+    QCOMPARE(notes.details(QStringLiteral("-2")).value(QStringLiteral("text")).toString(), QStringLiteral("Bench"));
+    QVERIFY(tap("saveOsmNoteComment"));
+    QTRY_COMPARE(notes.details(QStringLiteral("-2")).value(QStringLiteral("text")).toString(), QStringLiteral("Bench near exit"));
+    QVERIFY(tap("allOsmNoteDrafts"));
+    QTRY_VERIFY(item("osmNoteDraft-3"));
+    QVERIFY(tap("osmNoteDraft-3"));
+    QTRY_COMPARE(item("osmNoteMessage")->property("text").toString(), QStringLiteral("Gate"));
+    QVERIFY(tap("allOsmNoteDrafts"));
+    QTRY_VERIFY(item("osmNoteDraft-2"));
+    QVERIFY(tap("osmNoteDraft-2"));
+    QTRY_COMPARE(item("osmNoteMessage")->property("text").toString(), QStringLiteral("Bench near exit"));
+    QVERIFY(item("osmNoteMessage")->setProperty("text", QStringLiteral("Temporary edit")));
+    QVERIFY(tap("allOsmNoteDrafts"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(tap("discardOsmNoteChangesButton"));
+    QTRY_VERIFY(item("osmNoteDraft-2"));
+    QVERIFY(tap("osmNoteDraft-2"));
+    QTRY_COMPARE(item("osmNoteMessage")->property("text").toString(), QStringLiteral("Bench near exit"));
+}
+
 void OsmEditingTest::draftsOsmNotesWithTouch()
 {
     const QTemporaryDir directory;

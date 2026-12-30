@@ -244,13 +244,37 @@ Kirigami.ScrollablePage {
             }
         }
         QQC.Button {
+            objectName: "allOsmNoteDrafts"
             text: qsTr("All drafts")
             visible: page.noteId.length > 0
             onClicked: {
-                page.noteId = ""
-                page.reload()
+                if (message.text !== (page.note.text ?? ""))
+                    discardChanges.open()
+                else
+                    page.showAllDrafts()
             }
         }
+    }
+
+    function showAllDrafts() {
+        noteId = ""
+        reload()
+    }
+
+    QQC.Dialog {
+        id: discardChanges
+        objectName: "discardOsmNoteChanges"
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - Kirigami.Units.largeSpacing * 4, Kirigami.Units.gridUnit * 20)
+        title: qsTr("Discard changes?")
+        modal: true
+        standardButtons: QQC.Dialog.Discard | QQC.Dialog.Cancel
+        onOpened: {
+            standardButton(QQC.Dialog.Discard).objectName = "discardOsmNoteChangesButton"
+            standardButton(QQC.Dialog.Cancel).objectName = "keepEditingOsmNote"
+        }
+        onDiscarded: page.showAllDrafts()
     }
 
     QQC.Dialog {
