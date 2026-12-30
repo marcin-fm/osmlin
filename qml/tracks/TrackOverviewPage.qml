@@ -131,6 +131,7 @@ Kirigami.ScrollablePage {
         title: qsTr("Edit waypoint group")
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        height: Math.min(implicitHeight, Math.max(0, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing))
         modal: true
         standardButtons: QQC.Dialog.Cancel
         onAboutToShow: {
@@ -140,41 +141,68 @@ Kirigami.ScrollablePage {
             groupBackground.text = ""
             updateGroupPoints.checked = true
         }
-        contentItem: ColumnLayout {
-            QQC.Label { text: qsTr("Move waypoints to group") }
-            QQC.TextField { id: groupName; objectName: "waypointGroupName"; Layout.fillWidth: true; Accessible.name: qsTr("Waypoint group name") }
-            QQC.Label { text: qsTr("Appearance (leave blank to keep)") }
-            QQC.TextField { id: groupColor; objectName: "waypointGroupColor"; Layout.fillWidth: true; placeholderText: qsTr("Color, e.g. #e6a530"); Accessible.name: qsTr("Waypoint color, leave blank to keep") }
-            QQC.TextField { id: groupIcon; objectName: "waypointGroupIcon"; Layout.fillWidth: true; placeholderText: qsTr("Icon"); Accessible.name: qsTr("Waypoint icon, leave blank to keep") }
-            QQC.TextField { id: groupBackground; objectName: "waypointGroupBackground"; Layout.fillWidth: true; placeholderText: qsTr("Background"); Accessible.name: qsTr("Waypoint background, leave blank to keep") }
-            QQC.CheckBox {
-                id: updateGroupPoints
-                objectName: "updateWaypointGroupPoints"
-                Layout.fillWidth: true
-                text: qsTr("Apply appearance to existing waypoints")
-                checked: true
-            }
-            Kirigami.InlineMessage {
-                objectName: "waypointGroupError"
-                Layout.fillWidth: true
-                visible: page.tracks.error.length > 0
-                text: page.tracks.error
-                type: Kirigami.MessageType.Error
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
-            }
-            QQC.Button {
-                objectName: "applyWaypointGroupBatch"
-                text: qsTr("Apply")
-                onClicked: {
-                    const changes = { category: groupName.text }
-                    if (groupColor.text.length) changes.color = groupColor.text
-                    if (groupIcon.text.length) changes.icon = groupIcon.text
-                    if (groupBackground.text.length) changes.background = groupBackground.text
-                    changes.updatePointsAppearance = updateGroupPoints.checked
-                    if (page.tracks.updateWaypointGroup(page.tracks.fileName(page.trackRow), waypointGroupDialog.group, changes)) {
-                        ++page.overviewRevision
-                        waypointGroupDialog.close()
+        function reveal(item) {
+            Qt.callLater(() => {
+                if (!item.activeFocus)
+                    return
+                const top = item.mapToItem(groupContents, 0, 0).y
+                const bottom = top + item.height
+                groupScroll.contentY = Math.max(0, Math.min(
+                    top < groupScroll.contentY ? top
+                    : bottom > groupScroll.contentY + groupScroll.height ? bottom - groupScroll.height
+                    : groupScroll.contentY, Math.max(0, groupScroll.contentHeight - groupScroll.height)))
+            })
+        }
+        contentItem: Flickable {
+            id: groupScroll
+            objectName: "waypointGroupScroll"
+            clip: true
+            implicitHeight: groupContents.implicitHeight
+            contentWidth: width
+            contentHeight: groupContents.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+            ColumnLayout {
+                id: groupContents
+                width: groupScroll.width
+                QQC.Label { text: qsTr("Move waypoints to group") }
+                QQC.TextField { id: groupName; objectName: "waypointGroupName"; Layout.fillWidth: true; Accessible.name: qsTr("Waypoint group name"); onActiveFocusChanged: if (activeFocus) waypointGroupDialog.reveal(this) }
+                QQC.Label { text: qsTr("Appearance (leave blank to keep)") }
+                QQC.TextField { id: groupColor; objectName: "waypointGroupColor"; Layout.fillWidth: true; placeholderText: qsTr("Color, e.g. #e6a530"); Accessible.name: qsTr("Waypoint color, leave blank to keep"); onActiveFocusChanged: if (activeFocus) waypointGroupDialog.reveal(this) }
+                QQC.TextField { id: groupIcon; objectName: "waypointGroupIcon"; Layout.fillWidth: true; placeholderText: qsTr("Icon"); Accessible.name: qsTr("Waypoint icon, leave blank to keep"); onActiveFocusChanged: if (activeFocus) waypointGroupDialog.reveal(this) }
+                QQC.TextField { id: groupBackground; objectName: "waypointGroupBackground"; Layout.fillWidth: true; placeholderText: qsTr("Background"); Accessible.name: qsTr("Waypoint background, leave blank to keep"); onActiveFocusChanged: if (activeFocus) waypointGroupDialog.reveal(this) }
+                QQC.CheckBox {
+                    id: updateGroupPoints
+                    objectName: "updateWaypointGroupPoints"
+                    Layout.fillWidth: true
+                    text: qsTr("Apply appearance to existing waypoints")
+                    checked: true
+                    onActiveFocusChanged: if (activeFocus) waypointGroupDialog.reveal(this)
+                }
+                Kirigami.InlineMessage {
+                    objectName: "waypointGroupError"
+                    Layout.fillWidth: true
+                    visible: page.tracks.error.length > 0
+                    text: page.tracks.error
+                    type: Kirigami.MessageType.Error
+                    Accessible.role: Accessible.AlertMessage
+                    Accessible.name: text
+                }
+                QQC.Button {
+                    objectName: "applyWaypointGroupBatch"
+                    text: qsTr("Apply")
+                    onActiveFocusChanged: if (activeFocus) waypointGroupDialog.reveal(this)
+                    onClicked: {
+                        const changes = { category: groupName.text }
+                        if (groupColor.text.length) changes.color = groupColor.text
+                        if (groupIcon.text.length) changes.icon = groupIcon.text
+                        if (groupBackground.text.length) changes.background = groupBackground.text
+                        changes.updatePointsAppearance = updateGroupPoints.checked
+                        if (page.tracks.updateWaypointGroup(page.tracks.fileName(page.trackRow), waypointGroupDialog.group, changes)) {
+                            ++page.overviewRevision
+                            waypointGroupDialog.close()
+                        }
                     }
                 }
             }
