@@ -16,6 +16,8 @@ QQC.Dialog {
     modal: true
     anchors.centerIn: QQC.Overlay.overlay
     width: coordinateGrid.dialogWidth
+    height: Math.min(implicitHeight, (QQC.Overlay.overlay?.height ?? implicitHeight)
+                     - 2 * Kirigami.Units.largeSpacing)
     property color dayColor
     property color nightColor
     property string formatId
@@ -47,95 +49,113 @@ QQC.Dialog {
             }
         }
     }
-    ColumnLayout {
-        width: parent.width
-        QQC.Switch {
-            id: showGrid
-            objectName: "showCoordinateGrid"
-            text: qsTranslate("ConfigureMapPage", "Show on map")
-        }
-        QQC.Label { text: qsTranslate("ConfigureMapPage", "Coordinate format") }
-        QQC.ComboBox {
-            id: gridFormat
-            objectName: "coordinateGridFormat"
-            delegate: QQC.ItemDelegate {
-                required property int index
-                required property var modelData
-                objectName: "coordinateGridFormat" + modelData.id
-                width: gridFormat.width
-                text: modelData[gridFormat.textRole]
-                highlighted: false
-            }
-            Layout.fillWidth: true
-            model: coordinateGrid.pendingFormat
-                ? coordinateGrid.mapView.coordinateGridFormats.concat([coordinateGrid.pendingFormat])
-                : coordinateGrid.mapView.coordinateGridFormats
-            currentIndex: model.findIndex(choice => choice.id === coordinateGrid.formatId)
-            textRole: "title"
-            valueRole: "id"
-            onActivated: coordinateGrid.formatId = currentValue
-            Accessible.name: qsTranslate("ConfigureMapPage", "Coordinate format")
-        }
-        QQC.Button {
-            objectName: "browseProjectedGridFormats"
-            Layout.fillWidth: true
-            text: qsTranslate("ConfigureMapPage", "Projected coordinate systems…")
-            onClicked: projectedGridFormats.open()
-        }
-        QQC.Label { text: qsTranslate("ConfigureMapPage", "Zoom levels") }
-        RowLayout {
-            QQC.SpinBox {
-                id: minimumZoom
-                objectName: "coordinateGridMinimum"
-                from: 0
-                to: 22
-                editable: true
-                Accessible.name: qsTranslate("ConfigureMapPage", "Minimum zoom level")
-            }
-            QQC.Label { text: "–" }
-            QQC.SpinBox {
-                id: maximumZoom
-                objectName: "coordinateGridMaximum"
-                from: 0
-                to: 22
-                editable: true
-                Accessible.name: qsTranslate("ConfigureMapPage", "Maximum zoom level")
-            }
-        }
-        QQC.Label { text: qsTranslate("ConfigureMapPage", "Label position") }
-        QQC.ComboBox {
-            id: labelPosition
-            objectName: "coordinateGridLabelPosition"
-            Layout.fillWidth: true
-            model: [qsTranslate("ConfigureMapPage", "Map edges"), qsTranslate("ConfigureMapPage", "Center of the map")]
-            Accessible.name: qsTranslate("ConfigureMapPage", "Label position")
-        }
-        RowLayout {
-            QQC.Button {
-                text: qsTranslate("ConfigureMapPage", "Day color")
-                onClicked: {
-                    gridColor.day = true
-                    gridColor.selectedColor = coordinateGrid.dayColor
-                    gridColor.open()
+    contentItem: Item {
+        implicitHeight: gridSettings.implicitHeight + 2 * Kirigami.Units.largeSpacing
+        QQC.ScrollView {
+            anchors.fill: parent
+            anchors.margins: Kirigami.Units.largeSpacing
+            objectName: "coordinateGridScroll"
+            clip: true
+            contentWidth: availableWidth
+            Flickable {
+                objectName: "coordinateGridFlick"
+                contentWidth: width
+                contentHeight: gridSettings.implicitHeight
+                ColumnLayout {
+                    id: gridSettings
+                    width: parent.width
+                    QQC.Switch {
+                        id: showGrid
+                        objectName: "showCoordinateGrid"
+                        text: qsTranslate("ConfigureMapPage", "Show on map")
+                    }
+                    QQC.Label { text: qsTranslate("ConfigureMapPage", "Coordinate format") }
+                    QQC.ComboBox {
+                        id: gridFormat
+                        objectName: "coordinateGridFormat"
+                        delegate: QQC.ItemDelegate {
+                            required property int index
+                            required property var modelData
+                            objectName: "coordinateGridFormat" + modelData.id
+                            width: gridFormat.width
+                            text: modelData[gridFormat.textRole]
+                            highlighted: false
+                        }
+                        Layout.fillWidth: true
+                        model: coordinateGrid.pendingFormat
+                            ? coordinateGrid.mapView.coordinateGridFormats.concat([coordinateGrid.pendingFormat])
+                            : coordinateGrid.mapView.coordinateGridFormats
+                        currentIndex: model.findIndex(choice => choice.id === coordinateGrid.formatId)
+                        textRole: "title"
+                        valueRole: "id"
+                        onActivated: coordinateGrid.formatId = currentValue
+                        Accessible.name: qsTranslate("ConfigureMapPage", "Coordinate format")
+                    }
+                    QQC.Button {
+                        objectName: "browseProjectedGridFormats"
+                        Layout.fillWidth: true
+                        text: qsTranslate("ConfigureMapPage", "Projected coordinate systems…")
+                        onClicked: projectedGridFormats.open()
+                    }
+                    QQC.Label { text: qsTranslate("ConfigureMapPage", "Zoom levels") }
+                    RowLayout {
+                        QQC.SpinBox {
+                            id: minimumZoom
+                            objectName: "coordinateGridMinimum"
+                            from: 0
+                            to: 22
+                            editable: true
+                            Accessible.name: qsTranslate("ConfigureMapPage", "Minimum zoom level")
+                        }
+                        QQC.Label { text: "–" }
+                        QQC.SpinBox {
+                            id: maximumZoom
+                            objectName: "coordinateGridMaximum"
+                            from: 0
+                            to: 22
+                            editable: true
+                            Accessible.name: qsTranslate("ConfigureMapPage", "Maximum zoom level")
+                        }
+                    }
+                    QQC.Label { text: qsTranslate("ConfigureMapPage", "Label position") }
+                    QQC.ComboBox {
+                        id: labelPosition
+                        objectName: "coordinateGridLabelPosition"
+                        Layout.fillWidth: true
+                        model: [qsTranslate("ConfigureMapPage", "Map edges"), qsTranslate("ConfigureMapPage", "Center of the map")]
+                        Accessible.name: qsTranslate("ConfigureMapPage", "Label position")
+                    }
+                    RowLayout {
+                        QQC.Button {
+                            objectName: "coordinateGridDayColor"
+                            text: qsTranslate("ConfigureMapPage", "Day color")
+                            onClicked: {
+                                gridColor.day = true
+                                gridColor.selectedColor = coordinateGrid.dayColor
+                                gridColor.open()
+                            }
+                        }
+                        Rectangle {
+                            Layout.preferredWidth: Kirigami.Units.gridUnit
+                            Layout.preferredHeight: Kirigami.Units.gridUnit
+                            color: coordinateGrid.dayColor
+                        }
+                        QQC.Button {
+                            objectName: "coordinateGridNightColor"
+                            text: qsTranslate("ConfigureMapPage", "Night color")
+                            onClicked: {
+                                gridColor.day = false
+                                gridColor.selectedColor = coordinateGrid.nightColor
+                                gridColor.open()
+                            }
+                        }
+                        Rectangle {
+                            Layout.preferredWidth: Kirigami.Units.gridUnit
+                            Layout.preferredHeight: Kirigami.Units.gridUnit
+                            color: coordinateGrid.nightColor
+                        }
+                    }
                 }
-            }
-            Rectangle {
-                Layout.preferredWidth: Kirigami.Units.gridUnit
-                Layout.preferredHeight: Kirigami.Units.gridUnit
-                color: coordinateGrid.dayColor
-            }
-            QQC.Button {
-                text: qsTranslate("ConfigureMapPage", "Night color")
-                onClicked: {
-                    gridColor.day = false
-                    gridColor.selectedColor = coordinateGrid.nightColor
-                    gridColor.open()
-                }
-            }
-            Rectangle {
-                Layout.preferredWidth: Kirigami.Units.gridUnit
-                Layout.preferredHeight: Kirigami.Units.gridUnit
-                color: coordinateGrid.nightColor
             }
         }
     }

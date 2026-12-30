@@ -9,14 +9,62 @@
 #include "map/coordinate-grid/CoordinateGrid.h"
 #include "search/ProjectedCoordinates.h"
 #include "settings/ApplicationProfiles.h"
+#include "mapview/CheckedTouch.h"
+#include "mapview/MainWindow.h"
+#include "mapview/TestSupport.h"
 
 #include <QLineF>
+#include <QGuiApplication>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include <algorithm>
+
+void MapViewTest::scrollsCoordinateGridInLandscape()
+{
+    using namespace MapViewTestSupport;
+    const QFont oldFont = QGuiApplication::font();
+    QFont largeFont = oldFont;
+    largeFont.setPointSizeF(oldFont.pointSizeF() * 1.5);
+    QGuiApplication::setFont(largeFont);
+    const auto restoreFont = qScopeGuard([&] { QGuiApplication::setFont(oldFont); });
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 640}, {QStringLiteral("height"), 360}});
+    QVERIFY(window);
+    window->resize(640, 360);
+    QTRY_COMPARE(window->size(), QSize(640, 360));
+    auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(window->findChild<QObject *>(QStringLiteral("coordinateGridDialog")));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("coordinateGridDialog"));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *scroll = sceneItem(window->contentItem(), QStringLiteral("coordinateGridScroll"));
+    QVERIFY(scroll);
+    auto *flick = sceneItem(window->contentItem(), QStringLiteral("coordinateGridFlick"));
+    QVERIFY(flick);
+    QTRY_VERIFY(flick->property("contentHeight").toReal() > flick->height());
+    auto *touch = QTest::createTouchDevice();
+    const QPoint start = flick->mapToScene(QPointF(flick->width() * 0.8, flick->height() * 0.8)).toPoint();
+    const QPoint end = flick->mapToScene(QPointF(flick->width() * 0.8, flick->height() * 0.2)).toPoint();
+    auto gesture = QTest::touchEvent(window, touch, false);
+    gesture.press(0, start, window).commit();
+    for (int step = 1; step <= 8; ++step) {
+        QTest::qWait(20);
+        gesture.move(0, start + (end - start) * step / 8, window).commit();
+    }
+    gesture.release(0, end, window).commit();
+    QTRY_VERIFY(flick->property("contentY").toReal() > 0);
+    QTRY_VERIFY(!flick->property("moving").toBool());
+    auto *color = sceneItem(window->contentItem(), QStringLiteral("coordinateGridDayColor"));
+    QVERIFY(color);
+    QVERIFY(flick->contains(color->mapToItem(flick, color->boundingRect().center())));
+    QVERIFY(CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), QStringLiteral("applyCoordinateGrid"))));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+}
 
 void MapViewTest::configuresCoordinateGridRendererState()
 {
