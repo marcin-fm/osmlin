@@ -45,7 +45,13 @@ void MapMarkerTest::storesMapMarkers()
     QVERIFY(createdRole >= Qt::UserRole);
     QVERIFY(!markers.add(QStringLiteral("Invalid"), {181, 30}));
     QCOMPARE(markers.rowCount(), 0);
+    QVERIFY(markers.addPoi(QStringLiteral("Source"), {23, 55}, QStringLiteral("way/123")));
+    QCOMPARE(markers.activeMarkers().first().poiOrigin, QStringLiteral("way/123"));
+    MapMarkers sourceRestored(path);
+    QCOMPARE(sourceRestored.activeMarkers().first().poiOrigin, QStringLiteral("way/123"));
+    QVERIFY(markers.remove(0));
     QVERIFY(markers.add(QStringLiteral("First"), {24, 56}));
+    QVERIFY(markers.activeMarkers().first().poiOrigin.isEmpty());
     const auto createdAt = markers.data(markers.index(0), createdRole).toLongLong();
     QVERIFY(createdAt > 0);
     QVERIFY(markers.add(QStringLiteral("Second"), {25, 57}));

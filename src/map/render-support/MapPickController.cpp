@@ -115,6 +115,16 @@ void MapPickController::pickSymbol(OsmAnd::IMapRenderer &renderer, const OsmAnd:
             }
             if (duplicate)
                 continue;
+            if (!marker.poiOrigin.isEmpty()) {
+                for (const auto &amenity : winner.amenities) {
+                    if (PoiInterpretation::originId(*amenity) == marker.poiOrigin) {
+                        duplicate = true;
+                        break;
+                    }
+                }
+            }
+            if (duplicate)
+                continue;
             add({{QStringLiteral("name"), marker.name},
                  {QStringLiteral("category"), QCoreApplication::translate("MapPickController", "Map marker")}},
                 [marker, owner = pins.markerOwner()](MapView *view) {

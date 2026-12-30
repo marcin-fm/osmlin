@@ -10,6 +10,7 @@ namespace PoiInterpretation {
 QVariantList types();
 QVariantMap typeTags(const QString &type);
 QVariantMap describe(const OsmAnd::Amenity &poi);
+QString originId(const OsmAnd::Amenity &poi);
 QVariantMap details(const OsmAnd::Amenity &poi);
 QUrl contactUrl(const QString &kind, const QString &value);
 bool matchesName(const OsmAnd::Amenity &poi, const QString &query, const QString &typeName = {});

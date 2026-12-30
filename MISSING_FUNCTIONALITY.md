@@ -418,7 +418,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [x] Offer a chooser for overlapping visible favorites, POIs and supported map objects while preserving their selection actions.
 - [ ] Match Android's overlap behavior for layers whose objects are not independently rendered or selectable yet, including culled AIS targets.
 - [x] Include eligible standalone map markers in overlapping place selection, suppressing markers on visible favorites or waypoints.
-- [ ] Resolve markers to their original amenity and merge duplicate map objects; preserve marker source identity when adding it.
+- [ ] Resolve marker source amenities even when they are not among the touched POIs, and support other origins (including legacy markers and relations).
+  - [x] Preserve supported POI node and way identity for new markers and merge a matching touched amenity without merging unrelated standalone markers.
 - [ ] Add Android's map-marker visibility and select-on-single-tap settings and long-press object selection.
 - [x] Close an unchanged compact Add Favorite editor directly, including after reverting edits.
 - [x] Confirm exiting a changed draft with Exit, Save and Cancel; keep the draft open and explain when Save needs a name.

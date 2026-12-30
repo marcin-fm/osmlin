@@ -72,6 +72,18 @@ QVariantMap PoiInterpretation::typeTags(const QString &type)
     return catalog().types.value(type);
 }
 
+QString PoiInterpretation::originId(const OsmAnd::Amenity &poi)
+{
+    constexpr quint64 propagatedNode = 1ULL << 49;
+    const auto &id = poi.id;
+    if (!id.isOsmId() || (id.id & propagatedNode) || id.isIdFromRelation()
+        || id.isIdFromSplit() || id.makeAmenityRightShift() > (1LL << 41))
+        return {};
+    const auto osmId = id.makeAmenityRightShift();
+    return osmId > 0 ? (id.id & 1 ? QStringLiteral("way/") : QStringLiteral("node/"))
+        + QString::number(osmId) : QString();
+}
+
 QVariantMap PoiInterpretation::describe(const OsmAnd::Amenity &poi)
 {
     // ObfConstants.getOsmEntityType and getOsmIdFromMapObjectId for amenities.
@@ -105,6 +117,9 @@ QVariantMap PoiInterpretation::describe(const OsmAnd::Amenity &poi)
 QVariantMap PoiInterpretation::details(const OsmAnd::Amenity &poi)
 {
     auto result = describe(poi);
+    const auto origin = originId(poi);
+    if (!origin.isEmpty())
+        result.insert(QStringLiteral("markerOrigin"), origin);
     QVariantMap names;
     if (!poi.nativeName.isEmpty())
         names.insert(QString(), poi.nativeName);

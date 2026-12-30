@@ -53,7 +53,7 @@ bool MapMarkers::Marker::operator==(const Marker &other) const
         && fromFavorite == other.fromFavorite && favoriteGroup == other.favoriteGroup
         && trackFile == other.trackFile && waypoint == other.waypoint
         && createdAt == other.createdAt && visitedAt == other.visitedAt && favoriteId == other.favoriteId
-        && id == other.id;
+        && id == other.id && poiOrigin == other.poiOrigin;
 }
 
 MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks, QObject *parent)
@@ -178,7 +178,8 @@ void MapMarkers::restoreMarkers()
                                 entry.value(QStringLiteral("createdAt")).toInteger(),
                                  entry.value(QStringLiteral("visitedAt")).toInteger(),
                                  entry.value(QStringLiteral("favoriteId")).toString(),
-                                 entry.value(QStringLiteral("id")).toString()});
+                                  entry.value(QStringLiteral("id")).toString(),
+                                  entry.value(QStringLiteral("poiOrigin")).toString()});
             if (m_markers.last().id.isEmpty())
                 m_markers.last().id = QUuid::createUuid().toString(QUuid::WithoutBraces);
         }
@@ -429,6 +430,20 @@ QString MapMarkers::sideMarkerEta(int index, const QPointF &origin, double speed
 
 bool MapMarkers::add(const QString &name, const QPointF &location)
 {
+    return addMarker(name, location, {});
+}
+
+bool MapMarkers::addPoi(const QString &name, const QPointF &location, const QString &origin)
+{
+    const auto parts = origin.split(QLatin1Char('/'));
+    bool valid = false;
+    const auto id = parts.size() == 2 ? parts.at(1).toLongLong(&valid) : 0;
+    return addMarker(name, location, valid && id > 0 && QString::number(id) == parts.at(1)
+        && (parts.at(0) == QLatin1String("node") || parts.at(0) == QLatin1String("way")) ? origin : QString());
+}
+
+bool MapMarkers::addMarker(const QString &name, const QPointF &location, const QString &poiOrigin)
+{
     if (!QGeoCoordinate(location.y(), location.x()).isValid())
         return fail(tr("Invalid marker location."));
     auto markers = m_markers;
@@ -436,6 +451,7 @@ bool MapMarkers::add(const QString &name, const QPointF &location)
     markers.prepend({name.trimmed(), location, color, false, false, {}, {}, -1,
                      QDateTime::currentMSecsSinceEpoch()});
     markers.first().id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    markers.first().poiOrigin = poiOrigin;
     return save(std::move(markers));
 }
 
@@ -731,6 +747,8 @@ bool MapMarkers::save(QList<Marker> markers, QStringList groups, TrackGroups tra
             {QStringLiteral("visitedAt"), marker.visitedAt}
         };
         entry.insert(QStringLiteral("id"), marker.id);
+        if (!marker.poiOrigin.isEmpty())
+            entry.insert(QStringLiteral("poiOrigin"), marker.poiOrigin);
         if (marker.fromFavorite)
             entry.insert(QStringLiteral("favoriteGroup"), marker.favoriteGroup);
         if (!marker.favoriteId.isEmpty())

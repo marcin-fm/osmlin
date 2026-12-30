@@ -60,7 +60,7 @@ PlaceSelectionSession {
         notificationRequested(qsTranslate("Main", "Copied to clipboard"))
     }
     onMarkerRequested: {
-        if (markers.add(placeName, location))
+        if (markers.addPoi(placeName, location, osmPoi.markerOrigin ?? ""))
             dismiss()
         else
             notificationRequested(markers.error)

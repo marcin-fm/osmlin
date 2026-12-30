@@ -179,9 +179,22 @@ void SavedPlaceSelectionTest::selectsVisibleFavoritesWithTouch()
 
     auto *markerClose = sceneItem(panel, QStringLiteral("closePlace"));
     QVERIFY(markerClose);
+    const auto poiOrigin = poiSelected.first().at(4).toMap().value(QStringLiteral("markerOrigin")).toString();
+    QVERIFY(!poiOrigin.isEmpty());
     timedTap(sceneCenter(markerClose));
     QTRY_VERIFY(!panel->property("opened").toBool());
     MapMarkers markers(directory.filePath(QStringLiteral("markers.json")));
+    QVERIFY(markers.addPoi(QStringLiteral("Source marker"), location, poiOrigin));
+    map->setMarkers(&markers);
+    QTest::qWait(1000);
+    poiSelected.clear();
+    timedTap(tapPoint);
+    QTRY_COMPARE_WITH_TIMEOUT(poiSelected.size(), 1, 5000);
+    QVERIFY(multiplePoisSelected.isEmpty());
+    QTRY_VERIFY(panel->property("opened").toBool());
+    timedTap(sceneCenter(markerClose));
+    QTRY_VERIFY(!panel->property("opened").toBool());
+    QVERIFY(markers.remove(0));
     const QPointF markerLocation = location + QPointF(0.00001, 0);
     QVERIFY(markers.add(QStringLiteral("Touch marker"), markerLocation));
     map->setMarkers(&markers);
