@@ -13,6 +13,8 @@ private slots:
     void rendersAndRespondsToInput();
     void tiltsMapWithTouchAndRestoresProfile();
     void zoomControlRejectsMapPinch();
+    void controlsRemainUsableAfterBrowsing_data();
+    void controlsRemainUsableAfterBrowsing();
     void restoresMapAndCamera();
     void searchesOfflineMapsOnPhone();
     void selectsInitialSearchOriginWithDeviceFix();

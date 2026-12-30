@@ -60,3 +60,75 @@ void StartupSearchScenariosTest::zoomControlRejectsMapPinch()
     QTRY_VERIFY(activation.size() >= 2);
     QTRY_VERIFY(map->zoom() > zoomBefore);
 }
+void StartupSearchScenariosTest::controlsRemainUsableAfterBrowsing_data()
+{
+    QTest::addColumn<int>("remainingMovement");
+    QTest::newRow("without-pinch") << -1;
+    QTest::newRow("pinch-zero-pixel") << 0;
+    QTest::newRow("pinch-one-pixel") << 1;
+    QTest::newRow("pinch-45-pixels") << 45;
+}
+
+void StartupSearchScenariosTest::controlsRemainUsableAfterBrowsing()
+{
+    QFETCH(int, remainingMovement);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 360}, {QStringLiteral("height"), 620}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    auto *tilt = sceneItem(window->contentItem(), QStringLiteral("mapTilt"));
+    auto *menu = sceneItem(window->contentItem(), QStringLiteral("compactMapMenu"));
+    auto *drag = window->findChild<QObject *>(QStringLiteral("testMapDragHandler"));
+    auto *pinch = window->findChild<QObject *>(QStringLiteral("testMapPinchHandler"));
+    QVERIFY(map && tilt && menu && drag && pinch);
+    map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
+    QTRY_VERIFY(map->mapAvailable() && tilt->isVisible() && menu->isVisible());
+    QSignalSpy tiltClicks(tilt, SIGNAL(clicked()));
+    QSignalSpy menuClicks(menu, SIGNAL(clicked()));
+    QVERIFY(tiltClicks.isValid() && menuClicks.isValid());
+    auto *touch = QTest::createTouchDevice();
+    const QPoint center = sceneCenter(map);
+    auto tap = [&](QQuickItem *item) {
+        const auto point = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, point, window).commit();
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).release(0, point, window).commit();
+        QTest::qWait(200);
+    };
+    if (remainingMovement >= 0) {
+        const QPoint left = center - QPoint(30, 0), right = center + QPoint(30, 0);
+        auto pair = QTest::touchEvent(window, touch, false);
+        pair.press(0, left, window).press(1, right, window).commit();
+        for (int step = 1; step <= 8; ++step) {
+            pair.move(0, left - QPoint(step * 6, 0), window)
+                .move(1, right + QPoint(step * 6, 0), window).commit();
+            QTest::qWait(30);
+        }
+        const QPoint spreadLeft = left - QPoint(48, 0), spreadRight = right + QPoint(48, 0);
+        pair.release(0, spreadLeft, window).stationary(1).commit();
+        const int steps = remainingMovement == 45 ? 5 : remainingMovement;
+        for (int step = 1; step <= steps; ++step) {
+            pair.move(1, spreadRight + QPoint(0, step * remainingMovement / steps), window).commit();
+            QTest::qWait(30);
+        }
+        pair.release(1, spreadRight + QPoint(0, remainingMovement), window).commit();
+    }
+    for (int iteration = 0; iteration < 4; ++iteration) {
+        const int direction = iteration % 2 ? -1 : 1;
+        const QPoint end = center + QPoint(direction * 50, 0);
+        QTest::touchEvent(window, touch).press(0, center, window).commit();
+        for (int step = 1; step <= 5; ++step) {
+            QTest::touchEvent(window, touch).move(0, center + QPoint(direction * step * 10, 0), window).commit();
+            QTest::qWait(15);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window).commit();
+        QTRY_VERIFY(!drag->property("active").toBool());
+        QTRY_VERIFY(!pinch->property("active").toBool());
+    }
+    tap(tilt);
+    tap(tilt);
+    tap(menu);
+    QCOMPARE(tiltClicks.size(), 2);
+    QCOMPARE(menuClicks.size(), 1);
+}
