@@ -58,7 +58,7 @@ const std::initializer_list<PlannerSignal> profileSettings{
 
 }
 
-RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent),
+RoutePlanner::RoutePlanner(QObject *parent) : TrackFollowingView(parent),
     m_recalculationPreferences(std::make_unique<RecalculationPreferences>()),
     m_displayPreferences(std::make_unique<NavigationDisplayPreferences>()),
     m_avoidedRoads(this, avoidedRoadsContext())

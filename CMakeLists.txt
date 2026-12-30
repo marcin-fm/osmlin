@@ -377,6 +377,7 @@ set(osmlin_shared_sources
     src/routing/provider/TrackApproachState.h
     src/routing/provider/TrackFollowingState.cpp
     src/routing/provider/TrackFollowingState.h
+    src/routing/provider/TrackFollowingView.h
     src/routing/options/SettingsProfileFlags.h
     src/routing/options/RecalculationPreferences.cpp
     src/routing/options/RouteRecalculationPreferences.cpp
@@ -402,6 +403,7 @@ set(osmlin_shared_sources
     src/routing/options/OnlineRoutingSettings.cpp
     src/routing/options/OnlineRoutingConfiguration.cpp
     src/routing/RoutePlanner.h
+    src/routing/announcements/NavigationVoiceView.h
     src/routing/calculation/RouteCalculationScheduler.h
     src/routing/calculation/ArrivalRecalculation.h
     src/routing/calculation/RouteAlternatives.cpp
