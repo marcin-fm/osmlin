@@ -459,14 +459,15 @@ Kirigami.ScrollablePage {
                     onClicked: selectionMenu.open()
                 }
             }
-            RowLayout {
+            Flow {
                 width: parent.width
                 visible: !page.selecting
                 QQC.Label {
-                    Layout.fillWidth: true
+                    objectName: "trackResultsHeading"
+                    width: page.filtering ? parent.width : implicitWidth
                     visible: !page.libraryRoot
                     text: files.groups.length > 0 ? qsTr("%L1 groups").arg(files.groups.length)
-                        : page.filtering ? qsTr("%L1 results").arg(files.count)
+                        : page.filtering ? files.count === 1 ? qsTr("1 result") : qsTr("%Ln results", "", files.count)
                         : page.folder ? qsTr("Tracks / %1").arg(page.folder) : qsTr("Tracks")
                     textFormat: Text.PlainText
                     leftPadding: Kirigami.Units.largeSpacing

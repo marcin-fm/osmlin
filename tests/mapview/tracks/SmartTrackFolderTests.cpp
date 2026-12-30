@@ -350,6 +350,31 @@ void SmartTrackFolderTest::positionsCompactSmartFolderSortSheet()
     auto *page = item("tracksPage");
     QVERIFY(page);
     QTRY_COMPARE(page->property("smartFolder").toString(), QStringLiteral("Outdoors"));
+    auto *heading = item("trackResultsHeading");
+    QVERIFY(heading);
+    QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("0 results"));
+    const auto first = directory.filePath("first.gpx");
+    const auto second = directory.filePath("second.gpx");
+    const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.001"/></trkseg></trk></gpx>)";
+    QVERIFY(MapDownloadFixtures::writeFile(first, gpx));
+    QVERIFY(MapDownloadFixtures::writeFile(second, gpx));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(first)));
+    QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("1 result"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(second)));
+    QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("2 results"));
+    for (const int width : {320, 360, 640}) {
+        window->resize(width, 720);
+        QTRY_COMPARE(window->width(), width);
+        for (const char *name : {"trackResultsHeading", "filterTracks", "closeTrackResults",
+                                 "deleteSmartTrackFolder", "showFilteredTracks"}) {
+            auto *control = item(name);
+            QVERIFY(control && control->isVisible());
+            const auto left = control->mapToScene(QPointF(0, 0));
+            const auto right = control->mapToScene(QPointF(control->width(), control->height()));
+            QVERIFY(left.x() >= 0);
+            QVERIFY(right.x() <= window->width());
+        }
+    }
     auto *sort = window->findChild<QObject *>(QStringLiteral("sortTracksAction"));
     QVERIFY(sort && QMetaObject::invokeMethod(sort, "trigger"));
     auto *sheet = window->findChild<QObject *>(QStringLiteral("trackSortDialog"));
