@@ -28,7 +28,38 @@ Kirigami.SearchField {
         visible: root.text.length > 0
         text: qsTr("Clear search")
         display: QQC.AbstractButton.IconOnly
-        icon.source: Qt.resolvedUrl(root.LayoutMirroring.enabled ? "clear-text-rtl.svg" : "clear-text.svg")
+        contentItem: Canvas {
+            id: clearIcon
+            implicitWidth: Kirigami.Units.iconSizes.smallMedium
+            implicitHeight: implicitWidth
+            readonly property color foreground: Kirigami.Theme.textColor
+            onForegroundChanged: requestPaint()
+            Connections {
+                target: root
+                function onMirroredChanged() { clearIcon.requestPaint() }
+            }
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.reset()
+                const scale = Math.min(width, height) / 24
+                ctx.translate((width - 24 * scale) / 2, (height - 24 * scale) / 2)
+                ctx.scale(scale, scale)
+                if (root.mirrored) {
+                    ctx.translate(24, 0)
+                    ctx.scale(-1, 1)
+                }
+                ctx.strokeStyle = foreground
+                ctx.lineWidth = 2
+                ctx.lineCap = "round"
+                ctx.lineJoin = "round"
+                ctx.beginPath()
+                ctx.moveTo(9, 5); ctx.lineTo(20, 5); ctx.lineTo(20, 19)
+                ctx.lineTo(9, 19); ctx.lineTo(3, 12); ctx.closePath()
+                ctx.moveTo(12, 9); ctx.lineTo(17, 15)
+                ctx.moveTo(17, 9); ctx.lineTo(12, 15)
+                ctx.stroke()
+            }
+        }
         Accessible.name: text
         onClicked: {
             root.clear()
