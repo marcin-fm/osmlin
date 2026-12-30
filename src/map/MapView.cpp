@@ -470,6 +470,7 @@ void MapView::selectPoi(const QPointF &pixel)
     const bool mayHaveAisTargets = m_aisReceiver && m_aisReceiver->enabled() && qRound(m_zoom) >= AisRenderer::MinimumZoom;
     if (!hasSelectableOverlays()
         && (!m_favoriteLocations || m_favoriteLocations->getVisibleFavoriteLocationsCount() == 0)
+        && (!m_markers || !m_markers->hasActive())
         && !mayHaveTrackWaypoints && !mayHaveAisTargets
         && (!m_osmNotes || m_osmNotes->pins().isEmpty())
         && (!m_mediaNotes || !m_mediaNotes->showOnMap() || qRound(m_zoom) < MediaNotes::MinimumZoom)

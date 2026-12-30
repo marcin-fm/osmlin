@@ -219,7 +219,7 @@ public:
                 view->m_transitLine ? QList<RouteProvider::TransitLeg>{*view->m_transitLine}
                     : itinerary ? itinerary->legs : QList<RouteProvider::TransitLeg>());
         }
-        m_pinLayers.synchronize(view->m_favoriteLocations,
+        m_pinLayers.synchronize(view->m_favoriteLocations, view->m_markers,
             view->m_markers ? view->m_markers->activeMarkers() : QList<MapMarkers::Marker>(),
             view->m_notesRevision, [&] {
                 return view->m_osmNotes ? view->m_osmNotes->pins() : QList<OsmNotes::Pin>();

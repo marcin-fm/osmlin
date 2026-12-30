@@ -103,6 +103,7 @@ MapView {
     Accessible.description: map.navigationInfo?.enabled
                             ? qsTranslate("Main", "Activate to announce navigation information.") : ""
     onMapPointSelected: location => map.placeActionsPanel.show(location, "", "", false)
+    onMapMarkerSelected: (location, name) => map.placeActionsPanel.selectSavedPlace(location, name, "", false)
     onAisTargetSelected: (location, details) => map.placeActionsPanel.selectAisTarget(location, details)
     onTrackWaypointSelected: (fileName, waypoint) =>
         map.placeActionsPanel.selectTrackWaypoint(fileName, waypoint)

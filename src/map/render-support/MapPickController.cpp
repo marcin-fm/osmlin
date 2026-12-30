@@ -79,6 +79,52 @@ void MapPickController::pickSymbol(OsmAnd::IMapRenderer &renderer, const OsmAnd:
 
     const auto winner = poi.nearest(renderer, point, scale);
     const auto favorites = pins.favorites();
+    const int zoom = qRound(renderer.getZoom());
+    if (zoom >= 3) {
+        const qreal radius = (zoom <= 15 ? 10 : zoom <= 16 ? 14 : zoom <= 17 ? 16 : 18) * 1.5 * scale;
+        for (const auto &marker : pins.markers()) {
+            if (marker.fromFavorite || !marker.trackFile.isEmpty())
+                continue;
+            const auto position = OsmAnd::Utilities::convertLatLonTo31({marker.location.y(), marker.location.x()});
+            OsmAnd::PointI pixel;
+            if (!renderer.obtainScreenPointFromPosition(position, pixel, true)
+                || pixel.x < point.x - radius || pixel.x > point.x + radius
+                || pixel.y < point.y - radius / 2 || pixel.y > point.y + radius * 4)
+                continue;
+            bool duplicate = false;
+            const auto sameLocation = [&marker](const QPointF &location) {
+                return std::abs(marker.location.x() - location.x()) < 0.00001
+                    && std::abs(marker.location.y() - location.y()) < 0.00001;
+            };
+            if (favorites) {
+                for (const auto &favorite : favorites->getFavoriteLocations()) {
+                    const auto location = favorite->getLatLon();
+                    if (!favorite->isHidden() && sameLocation({location.longitude, location.latitude})) {
+                        duplicate = true;
+                        break;
+                    }
+                }
+            }
+            if (!duplicate && zoom >= TrackRenderer::WaypointMinimumZoom) {
+                for (const auto &waypoint : tracks.visibleWaypoints()) {
+                    if (sameLocation(waypoint.location)) {
+                        duplicate = true;
+                        break;
+                    }
+                }
+            }
+            if (duplicate)
+                continue;
+            add({{QStringLiteral("name"), marker.name},
+                 {QStringLiteral("category"), QCoreApplication::translate("MapPickController", "Map marker")}},
+                [marker, owner = pins.markerOwner()](MapView *view) {
+                    if (!owner || view->m_markers != owner || !owner->activeMarkers().contains(marker))
+                        return;
+                    view->showSelectionPin(marker.location);
+                    emit view->mapMarkerSelected(marker.location, marker.name);
+                });
+        }
+    }
     QList<std::shared_ptr<OsmAnd::IFavoriteLocation>> favoriteChoices;
     QVariantList favoriteDetails;
     if (favorites) {

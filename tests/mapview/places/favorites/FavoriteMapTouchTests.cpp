@@ -8,6 +8,7 @@
 #include "search/MapSearch.h"
 #include "map/MapSession.h"
 #include "places/Favorites.h"
+#include "places/MapMarkers.h"
 #include "editing/OsmNotes.h"
 #include "search/poi-interpretation/PoiInterpretation.h"
 
@@ -176,6 +177,52 @@ void SavedPlaceSelectionTest::selectsVisibleFavoritesWithTouch()
     QVERIFY(QLineF(panel->property("location").toPointF(), location).length() < 0.00005);
     saveScreenshot(window, QStringLiteral("phone-map-poi.png"));
 
+    auto *markerClose = sceneItem(panel, QStringLiteral("closePlace"));
+    QVERIFY(markerClose);
+    timedTap(sceneCenter(markerClose));
+    QTRY_VERIFY(!panel->property("opened").toBool());
+    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")));
+    const QPointF markerLocation = location + QPointF(0.00001, 0);
+    QVERIFY(markers.add(QStringLiteral("Touch marker"), markerLocation));
+    map->setMarkers(&markers);
+    QTest::qWait(1000);
+    multiplePoisSelected.clear();
+    QSignalSpy markerSelected(map, &MapView::mapMarkerSelected);
+    timedTap(tapPoint);
+    QTRY_COMPARE_WITH_TIMEOUT(multiplePoisSelected.size(), 1, 5000);
+    const auto markerChoices = multiplePoisSelected.constFirst().constFirst().toList();
+    int markerAction = -1;
+    for (const auto &choice : markerChoices) {
+        const auto candidate = choice.toMap();
+        if (candidate.value(QStringLiteral("name")).toString() == QStringLiteral("Touch marker"))
+            markerAction = candidate.value(QStringLiteral("actionIndex")).toInt();
+    }
+    QVERIFY(markerAction >= 0);
+    QTRY_VERIFY(visibleItemWithText(window, QStringLiteral("Touch marker — Map marker")));
+    QVERIFY(markers.remove(0));
+    map->activateMapChoice(markerAction);
+    QVERIFY(markerSelected.isEmpty());
+    auto *markerChooser = window->findChild<QObject *>(QStringLiteral("multiplePoiChooser"));
+    QVERIFY(markerChooser);
+    QVERIFY(QMetaObject::invokeMethod(markerChooser, "reject"));
+    QTRY_VERIFY(!markerChooser->property("visible").toBool());
+    QVERIFY(markers.add(QStringLiteral("Touch marker"), markerLocation));
+    QTest::qWait(1000);
+    multiplePoisSelected.clear();
+    timedTap(tapPoint);
+    QTRY_COMPARE_WITH_TIMEOUT(multiplePoisSelected.size(), 1, 5000);
+    auto *markerChoice = visibleItemWithText(window, QStringLiteral("Touch marker — Map marker"));
+    QVERIFY(markerChoice);
+    timedTap(sceneCenter(markerChoice));
+    QTRY_COMPARE(markerSelected.size(), 1);
+    QCOMPARE(markerSelected.constFirst().at(1).toString(), QStringLiteral("Touch marker"));
+    QTRY_VERIFY(panel->property("opened").toBool());
+    markerClose = sceneItem(panel, QStringLiteral("closePlace"));
+    QVERIFY(markerClose);
+    timedTap(sceneCenter(markerClose));
+    QTRY_VERIFY(!panel->property("opened").toBool());
+    map->setMarkers(nullptr);
+
     const auto duplicatePath = directory.filePath(QStringLiteral("favorite-duplicates.gpx"));
     QFile duplicateFile(duplicatePath);
     QVERIFY(duplicateFile.open(QIODevice::WriteOnly));
@@ -280,6 +327,8 @@ void SavedPlaceSelectionTest::selectsVisibleFavoritesWithTouch()
                                   QStringLiteral("Second description"), QStringLiteral("Second address"), {}));
     map->setFavorites(&favorites);
     map->setShowFavorites(true);
+    QVERIFY(markers.add(QStringLiteral("On favorite"), location + QPointF(0.000005, 0)));
+    map->setMarkers(&markers);
     auto *duplicateClose = static_cast<QQuickItem *>(nullptr);
     QTest::qWait(1000);
     multiplePoisSelected.clear();
@@ -287,6 +336,9 @@ void SavedPlaceSelectionTest::selectsVisibleFavoritesWithTouch()
     QTRY_COMPARE_WITH_TIMEOUT(multiplePoisSelected.size(), 1, 5000);
     const auto duplicateChoices = multiplePoisSelected.first().first().toList();
     QCOMPARE(duplicateChoices.size(), 3);
+    for (const auto &candidate : duplicateChoices)
+        QVERIFY(candidate.toMap().value(QStringLiteral("name")).toString() != QStringLiteral("On favorite"));
+    map->setMarkers(nullptr);
     QVariantMap firstDetails;
     QVariantMap secondDetails;
     for (const auto &candidate : duplicateChoices) {

@@ -357,7 +357,6 @@ private:
     void setRasterLayers(const RasterLayers &layers);
 
     using Input = MapRenderInput;
-
     void requestMaps(const QList<QUrl> &urls, float restoredZoom, bool discardPrevious = false);
     void startMapLoad();
     void reportMap(const QString &name, const QString &error, const QList<QUrl> &openedMaps,
