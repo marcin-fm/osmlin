@@ -1632,6 +1632,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/online/EngineSettingsTests.cpp
         tests/mapview/routing/OnlineRoutingProviderTests.cpp
         tests/mapview/routing/RoutingOptionsTests.cpp
+        tests/mapview/routing/options/AvoidedRoadTests.cpp
         tests/mapview/routing/RoutingProfileSelectionTests.cpp
         tests/mapview/routing/VoicePreferencesTests.cpp
         tests/mapview/routing/OnlineRoutingControlsTests.cpp
