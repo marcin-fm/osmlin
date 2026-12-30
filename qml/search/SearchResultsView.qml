@@ -21,6 +21,7 @@ ListView {
     required property bool choosingCategory
     required property bool showingHistory
     required property Item queryField
+    property var offlineMapsAction: null
 
     signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi, bool historical, string address, bool favorite, var historyPoi, bool coordinateResult, string navigationAddress, int zoom)
     signal historySourceRequested(string file)
@@ -194,6 +195,7 @@ ListView {
                          || (list.historyState.navigationHistory?.enabled && list.historyState.sourceFilter === 2
                              && list.historyState.history?.enabled) ? qsTr("No navigation history")
                        : qsTr("No history"))
+                    : list.search.category.length && !list.search.hasOfflineMap ? qsTr("No offline map open")
                     : list.search.category.length ? qsTr("No places in this category nearby")
                     : list.search.addressScope.length ? qsTr("No matching addresses")
                     : list.search.addressMode === MapSearch.Postcode && !list.search.query.trim().length
@@ -206,6 +208,8 @@ ListView {
                                                        ? qsTr("Try a different search.")
                                                        : qsTr("Places you open from search or navigation will appear here."))
                                                    : qsTr("Turn on recording in History settings to see past places."))
+                    : list.search.category.length && !list.search.hasOfflineMap
+                        ? qsTr("Open an offline map to search for places in this category.")
                     : list.search.category.length ? qsTr("Move the map closer to where you want to search.")
                     : list.search.addressMode === MapSearch.Postcode && !list.search.query.trim().length ? ""
                     : list.search.query.trim().length < 2 && list.search.addressMode === MapSearch.Everywhere
@@ -236,15 +240,23 @@ ListView {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                 }
-                QQC.Label {
-                    objectName: "searchPlaceholderExplanation"
-                    text: placeholder.explanation
+            QQC.Label {
+                objectName: "searchPlaceholderExplanation"
+                text: placeholder.explanation
                     visible: text.length > 0
                     opacity: 0.75
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                }
+                wrapMode: Text.Wrap
+            }
+            QQC.Button {
+                objectName: "searchOfflineMaps"
+                visible: list.search.category.length > 0 && !list.search.hasOfflineMap
+                         && list.offlineMapsAction !== null
+                text: qsTr("Offline maps")
+                Layout.alignment: Qt.AlignHCenter
+                onClicked: list.offlineMapsAction.trigger()
+            }
             }
         }
 

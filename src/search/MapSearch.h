@@ -38,6 +38,7 @@ class MapSearch : public QAbstractListModel
     QML_UNCREATABLE("Owned by the map view")
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged FINAL)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged FINAL)
+    Q_PROPERTY(bool hasOfflineMap READ hasOfflineMap NOTIFY collectionChanged FINAL)
     Q_PROPERTY(int searchRadius READ searchRadius NOTIFY searchRadiusChanged FINAL)
     Q_PROPERTY(bool canSearchMore READ canSearchMore NOTIFY searchRadiusChanged FINAL)
     Q_PROPERTY(QVariantList categories READ categories NOTIFY categoriesChanged FINAL)
@@ -111,6 +112,7 @@ public:
     QString query() const;
     void setQuery(const QString &query);
     bool busy() const;
+    bool hasOfflineMap() const { return bool(m_collection); }
     int searchRadius() const;
     bool canSearchMore() const;
     Q_INVOKABLE void searchMore();

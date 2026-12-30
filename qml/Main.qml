@@ -142,6 +142,7 @@ Kirigami.ApplicationWindow {
     }
     MapSearchWorkflow {
         id: mapSearchWorkflow
+        offlineMapsAction: offlineNavigation.drawerAction
         mapView: map
         profiles: root.profiles
         history: root.searchHistory
@@ -585,6 +586,7 @@ Kirigami.ApplicationWindow {
 
     DirectionsWorkflow {
         id: directionsWorkflow
+        offlineMapsAction: offlineNavigation.drawerAction
         pageStack: root.pageStack.layers
         mapView: map
         dialogParent: root.contentItem

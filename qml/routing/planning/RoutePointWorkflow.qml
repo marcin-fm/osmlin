@@ -16,6 +16,7 @@ QtObject {
     required property point historyMapCenter
     required property var historyLocation
     required property bool compactLayout
+    property var offlineMapsAction: null
     signal sortRequested()
 
     function openChooser(point: string, fromPlanner: bool) {
@@ -52,6 +53,7 @@ QtObject {
 
     property Component stopSearchPage: Component {
         RoutePointSearchPage {
+            offlineMapsAction: workflow.offlineMapsAction
             planner: workflow.planner
             search: workflow.search
             compactLayout: workflow.compactLayout
