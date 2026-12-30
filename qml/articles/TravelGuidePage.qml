@@ -110,7 +110,7 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             visible: !page.compactLayout
         }
-        Kirigami.SearchField {
+        ClearableSearchField {
             id: searchField
             objectName: "travelQuery"
             Layout.fillWidth: true

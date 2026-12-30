@@ -51,6 +51,7 @@ Item {
                 const text = UnitFormatter.distance(ruler.roundedDistance * radius / ruler.spacing,
                     ruler.profiles?.distanceUnit ?? UnitFormatter.KilometersMeters)
                 ctx.lineWidth = 3
+                ctx.strokeStyle = ruler.halo
                 ctx.strokeText(text, x, y - radius)
                 ctx.fillStyle = ruler.ink
                 ctx.fillText(text, x, y - radius)

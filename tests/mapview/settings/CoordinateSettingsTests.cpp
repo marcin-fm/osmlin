@@ -5,6 +5,7 @@
 #include "mapview/FramePresentation.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
+#include "mapview/search/ClearActionGeometry.h"
 #include "search/CoordinateFormats.h"
 #include "search/MapSearch.h"
 #include "search/ProjectedCoordinates.h"
@@ -17,6 +18,7 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -191,6 +193,52 @@ void addWebMercator(QQuickWindow *window, QPointingDevice *touch)
     QVERIFY(revealAndTap(window, touch, item("addProjectedFormat")));
     QTRY_VERIFY(item("projectedFormatQuery") && item("projectedFormatQuery")->isVisible());
     QVERIFY(item("projectedFormatQuery")->setProperty("text", QStringLiteral("3857")));
+    auto *query = item("projectedFormatQuery");
+    QQuickItem *clear = nullptr;
+    QTRY_VERIFY((clear = item("clearSearchAction")) && clear->isVisible());
+    auto *accessible = QAccessible::queryAccessibleInterface(clear);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->role(), QAccessible::Button);
+    QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Clear search"));
+    QVERIFY(accessible->actionInterface());
+    QVERIFY(accessible->actionInterface()->actionNames().contains(QAccessibleActionInterface::pressAction()));
+    query->forceActiveFocus();
+    QTRY_VERIFY(query->hasActiveFocus());
+    accessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+    QTRY_COMPARE(query->property("text").toString(), QString());
+    QVERIFY(query->hasActiveFocus());
+    QVERIFY(!clear->isVisible());
+    QVERIFY(query->isVisible());
+    QVERIFY(query->setProperty("text", QStringLiteral("3857")));
+    QTRY_VERIFY(clear->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, clear));
+    QTRY_COMPARE(query->property("text").toString(), QString());
+    QVERIFY(query->hasActiveFocus());
+    {
+        const auto direction = QGuiApplication::layoutDirection();
+        QVERIFY(query->setProperty("text", QStringLiteral("a long coordinate system query that fills the field")));
+        qInfo() << "application layout direction" << direction;
+        saveScreenshot(window, direction == Qt::RightToLeft ? QStringLiteral("epsg-clear-rtl.png")
+                                                           : QStringLiteral("epsg-clear-ltr.png"));
+        for (const bool right : {false, true}) {
+            QVERIFY(query->setProperty("text", QStringLiteral("a long coordinate system query that fills the field")));
+            QTRY_VERIFY(clear->isVisible());
+            ClearActionGeometry::tapEdge(window, touch, clear, right);
+            QVERIFY(!QTest::currentTestFailed());
+            QTRY_COMPARE(query->property("text").toString(), QString());
+            QTRY_VERIFY(query->hasActiveFocus());
+            ClearActionGeometry::verifyInsetAfterClear(query, clear, direction == Qt::RightToLeft);
+            QTest::qWait(300);
+            ClearActionGeometry::verifyInsetAfterClear(query, clear, direction == Qt::RightToLeft);
+        }
+        QVERIFY(query->setProperty("text", QStringLiteral("a long coordinate system query that fills the field")));
+        QTRY_VERIFY(clear->isVisible());
+        ClearActionGeometry::verify(window, query, clear, true, direction == Qt::RightToLeft);
+        QTest::qWait(300);
+        ClearActionGeometry::verify(window, query, clear, true, direction == Qt::RightToLeft);
+        QVERIFY(!QTest::currentTestFailed());
+    }
+    QVERIFY(query->setProperty("text", QStringLiteral("3857")));
     QTRY_VERIFY(item("projectedFormat-3857") && item("projectedFormat-3857")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-projected-format-picker.png"));
     QVERIFY(revealAndTap(window, touch, item("projectedFormat-3857")));

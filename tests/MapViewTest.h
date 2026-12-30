@@ -267,6 +267,7 @@ private slots:
     void trackRemovedDuringPlaceDismissalDoesNotShowNextTrack();
     void trackOverviewClosedDuringPlaceDismissal();
     void trackAppearanceKeyboardFocusAndCancel();
+    void trackAppearanceShortLandscape();
     void batchTrackAppearanceKeyboardFocusAndCancel();
     void retainsTrack3dLinePositionWithTouch();
     void sortsSavedTracksWithTouch();
@@ -342,6 +343,7 @@ private slots:
     void scrollsCoordinateGridInLandscape();
     void measuresDistanceByTap();
     void radiusRulerTouchAndState();
+    void radiusRulerLabelContrast();
     void projectsNativeCoordinateGrids();
     void invalidProfileGridClearsPreviousSelection_data();
     void invalidProfileGridClearsPreviousSelection();

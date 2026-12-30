@@ -265,6 +265,15 @@ static void chooseSegmentTimeInterval(QQuickWindow *window, const Find &item, co
     QCOMPARE(accessibleInterval->text(QAccessible::Name), QStringLiteral("Time interval"));
     tap(sceneCenter(item("saveTrackSplit")));
     QTRY_VERIFY(item("trackInterval-1") && item("trackInterval-1")->isVisible());
+    if (!window->findChild<MapView *>()->mapAvailable()) {
+        auto *result = item("trackInterval-1");
+        auto *accessibleResult = QAccessible::queryAccessibleInterface(result);
+        QVERIFY(accessibleResult);
+        QCOMPARE(accessibleResult->role(), QAccessible::StaticText);
+        QCOMPARE(accessibleResult->text(QAccessible::Name), result->property("text").toString());
+        tap(sceneCenter(result));
+        QVERIFY(result->isVisible());
+    }
     saveScreenshot(window, QStringLiteral("phone-track-segment-intervals.png"));
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!item("trackInterval-1") || !item("trackInterval-1")->isVisible());
@@ -293,9 +302,6 @@ void MapViewTest::selectsTrackIntervalWithTouch()
     QTRY_VERIFY(window->visibility() == QWindow::Maximized || window->visibility() == QWindow::FullScreen);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
-    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
-    QTRY_VERIFY(map->mapAvailable());
-
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -313,10 +319,13 @@ void MapViewTest::selectsTrackIntervalWithTouch()
     QTRY_VERIFY(item("trackSplit") && item("trackSplit")->isVisible());
     QVERIFY(layersReady(window));
     QVERIFY(!window->grabWindow().isNull());
+    QVERIFY(!map->mapAvailable());
     QAccessibleInterface *accessibleInterval = nullptr;
     chooseSegmentTimeInterval(window, item, tap, accessibleInterval);
     if (QTest::currentTestFailed())
         return;
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(map->mapAvailable());
     tap(sceneCenter(item("trackSplit")));
     QTRY_VERIFY(item("trackSplitType") && item("trackSplitType")->isVisible());
     auto *type = item("trackSplitType");

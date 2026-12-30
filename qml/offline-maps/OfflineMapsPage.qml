@@ -270,12 +270,13 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.smallSpacing
 
-            QQC.TextField {
+            ClearableSearchField {
                 objectName: "regionFilter"
                 Layout.fillWidth: true
                 placeholderText: qsTr("Filter regions")
                 Accessible.name: placeholderText
                 text: page.downloads.filter
+                onClearedByAction: page.downloads.filter = ""
                 onTextEdited: {
                     const editedText = text
                     if (page.firstRun && (page.nearbyOffer || page.nearbyFallback))
