@@ -589,6 +589,30 @@ void HelpTest::browsesHelpWithTouch()
     QTRY_VERIFY(item("helpError")->isVisible());
     QVERIFY(item("helpPage")->property("articleCached").toBool());
 
+    // Resizing the visible reader must retain the passage, without navigating.
+    const qreal originalY = helpList->property("contentY").toReal();
+    QVERIFY(helpList->setProperty("contentY", originalY + 200));
+    QVariant beforeRotation;
+    QVERIFY(QMetaObject::invokeMethod(helpPage, "capturePassage", Q_RETURN_ARG(QVariant, beforeRotation)));
+    const int rotationPosition = beforeRotation.value<QJSValue>().property(QStringLiteral("position")).toInt();
+    const qreal rotationOffset = beforeRotation.value<QJSValue>().property(QStringLiteral("offset")).toNumber();
+    QVERIFY(rotationPosition > 0);
+    const QSize portrait = window->size();
+    window->resize(720, 390);
+    QVariant rotated;
+    QTRY_VERIFY(qAbs(helpList->width() - 720) < 2);
+    QTRY_VERIFY(helpPage->property("pendingPosition").isNull());
+    QTRY_VERIFY(QMetaObject::invokeMethod(helpPage, "capturePassage", Q_RETURN_ARG(QVariant, rotated))
+                && rotated.value<QJSValue>().property(QStringLiteral("position")).toInt() == rotationPosition
+                && qAbs(rotated.value<QJSValue>().property(QStringLiteral("offset")).toNumber() - rotationOffset) <= 1);
+    window->resize(portrait);
+    QTRY_VERIFY(qAbs(helpList->width() - portrait.width()) < 2);
+    QTRY_VERIFY(helpPage->property("pendingPosition").isNull());
+    QTRY_VERIFY(QMetaObject::invokeMethod(helpPage, "capturePassage", Q_RETURN_ARG(QVariant, rotated))
+                && rotated.value<QJSValue>().property(QStringLiteral("position")).toInt() == rotationPosition
+                && qAbs(rotated.value<QJSValue>().property(QStringLiteral("offset")).toNumber() - rotationOffset) <= 1);
+    QVERIFY(helpList->setProperty("contentY", originalY));
+
     const auto tapLink = [&](const QString &label) {
         auto *article = item("helpArticle");
         if (!article || !article->isVisible())
