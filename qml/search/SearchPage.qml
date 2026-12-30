@@ -495,6 +495,8 @@ title: qsTr("Search offline maps")
             id: historyFilter
             objectName: "searchHistoryFilter"
             Layout.fillWidth: true
+            // Leave the overlay scrollbar's touch target clear of the action.
+            Layout.rightMargin: Kirigami.Units.gridUnit * 2
             placeholderText: qsTr("Search history")
             text: historyState.filter
             onTextEdited: historyState.filter = text
