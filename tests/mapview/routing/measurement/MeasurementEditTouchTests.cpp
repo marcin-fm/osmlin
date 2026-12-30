@@ -43,10 +43,22 @@ void MapViewTest::preventsMeasurementEditDialogMapDrag()
     startMeasurement(engine, window, map, measurement);
     if (QTest::currentTestFailed())
         return;
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("measureRoutePanel"));
+    QVERIFY(panel && panel->isVisible());
+    auto *touch = QTest::createTouchDevice();
+    const auto panelStart = panel->mapToScene({panel->width() * 0.35, panel->height() * 0.75}).toPoint();
+    const auto beforePanelSwipe = map->center();
+    QTest::touchEvent(window, touch).press(0, panelStart, window);
+    for (int step = 1; step <= 8; ++step) {
+        QTest::touchEvent(window, touch).move(0, panelStart - QPoint(0, step * 15), window);
+        QTest::qWait(20);
+    }
+    QTest::touchEvent(window, touch).release(0, panelStart - QPoint(0, 120), window);
+    QTest::qWait(300);
+    QCOMPARE(map->center(), beforePanelSwipe);
     for (int i = 0; i < 32; ++i)
         QVERIFY(measurement->append({24.159 + i * .001, 56.926}));
     measurement->setSelectedIndex(0);
-    auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
