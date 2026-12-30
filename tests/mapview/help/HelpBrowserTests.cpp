@@ -262,6 +262,67 @@ void HelpTest::preservesOfflineIndexError()
     QCOMPARE(query->property("text").toString(), QStringLiteral("map"));
 }
 
+void HelpTest::preservesHelpPassageAcrossRotation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray url("https://osmand.net/docs/user/map/");
+    QByteArray article("<article><h1>Trail map</h1>");
+    for (int section = 1; section <= 21; ++section)
+        article += "<p>Trail section " + QByteArray::number(section) + "</p>";
+    article += "<p><a href='../tracks/'>Read the track guide</a></p></article>";
+    QFile file(directory.filePath(QString::fromLatin1(QCryptographicHash::hash(url, QCryptographicHash::Sha256).toHex())));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(article), qint64(article.size()));
+    file.close();
+    HelpIndexServer server;
+    QVERIFY(server.listen());
+    server.failRefresh();
+    HelpContent help(directory.path(), nullptr, server.url());
+    server.proxyRequests(help);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 320}, {QStringLiteral("height"), 530},
+                                           {QStringLiteral("helpContent"), QVariant::fromValue(&help)}});
+    QVERIFY(window);
+    auto *action = window->findChild<QObject *>(QStringLiteral("helpAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QQuickItem *helpPage = nullptr;
+    QTRY_VERIFY((helpPage = sceneItem(window->contentItem(), QStringLiteral("helpPage"))));
+    QVERIFY(QMetaObject::invokeMethod(helpPage, "readArticle", Q_ARG(QVariant, QString::fromLatin1(url)),
+                                      Q_ARG(QVariant, QStringLiteral("Trail map")), Q_ARG(QVariant, false)));
+    QTRY_VERIFY(helpPage->property("articleCached").toBool());
+    QTRY_VERIFY(!helpPage->property("loading").toBool());
+    auto *helpList = helpPage->property("flickable").value<QQuickItem *>();
+    QVERIFY(helpList);
+    window->resize(320, 530);
+    QTRY_VERIFY(qAbs(helpList->width() - 320) < 2);
+    QTRY_VERIFY(helpPage->property("pendingPosition").isNull());
+    QVERIFY(helpList->setProperty("contentY", helpList->property("originY").toReal()
+                                  + helpList->property("contentHeight").toReal()
+                                  - helpList->height() + helpList->property("bottomMargin").toReal()));
+    QTRY_VERIFY(helpList->property("atYEnd").toBool());
+    QVariant beforeRotation;
+    QVERIFY(QMetaObject::invokeMethod(helpPage, "capturePassage", Q_RETURN_ARG(QVariant, beforeRotation)));
+    const int rotationPosition = beforeRotation.value<QJSValue>().property(QStringLiteral("position")).toInt();
+    const qreal rotationOffset = beforeRotation.value<QJSValue>().property(QStringLiteral("offset")).toNumber();
+    QVERIFY(rotationPosition > 0);
+    window->resize(580, 258);
+    QVariant rotated;
+    QTRY_VERIFY(qAbs(helpList->width() - 580) < 2);
+    QTRY_VERIFY(helpPage->property("pendingPosition").isNull());
+    QTest::qWait(300);
+    QTRY_VERIFY(QMetaObject::invokeMethod(helpPage, "capturePassage", Q_RETURN_ARG(QVariant, rotated))
+                && rotated.value<QJSValue>().property(QStringLiteral("position")).toInt() == rotationPosition
+                && qAbs(rotated.value<QJSValue>().property(QStringLiteral("offset")).toNumber() - rotationOffset) <= 1);
+    window->resize(320, 530);
+    QTRY_VERIFY(qAbs(helpList->width() - 320) < 2);
+    QTRY_VERIFY(helpPage->property("pendingPosition").isNull());
+    QTest::qWait(300);
+    QTRY_VERIFY(QMetaObject::invokeMethod(helpPage, "capturePassage", Q_RETURN_ARG(QVariant, rotated))
+                && rotated.value<QJSValue>().property(QStringLiteral("position")).toInt() == rotationPosition
+                && qAbs(rotated.value<QJSValue>().property(QStringLiteral("offset")).toNumber() - rotationOffset) <= 1);
+}
+
 void HelpTest::browsesHelpWithTouch()
 {
     QTest::failOnWarning(QRegularExpression(QStringLiteral("HelpPage\\.qml:.*Binding loop detected.*implicitWidth")));
@@ -588,30 +649,6 @@ void HelpTest::browsesHelpWithTouch()
     QTRY_COMPARE(helpFooter->height(), 0.0);
     QTRY_VERIFY(item("helpError")->isVisible());
     QVERIFY(item("helpPage")->property("articleCached").toBool());
-
-    // Resizing the visible reader must retain the passage, without navigating.
-    const qreal originalY = helpList->property("contentY").toReal();
-    QVERIFY(helpList->setProperty("contentY", originalY + 200));
-    QVariant beforeRotation;
-    QVERIFY(QMetaObject::invokeMethod(helpPage, "capturePassage", Q_RETURN_ARG(QVariant, beforeRotation)));
-    const int rotationPosition = beforeRotation.value<QJSValue>().property(QStringLiteral("position")).toInt();
-    const qreal rotationOffset = beforeRotation.value<QJSValue>().property(QStringLiteral("offset")).toNumber();
-    QVERIFY(rotationPosition > 0);
-    const QSize portrait = window->size();
-    window->resize(720, 390);
-    QVariant rotated;
-    QTRY_VERIFY(qAbs(helpList->width() - 720) < 2);
-    QTRY_VERIFY(helpPage->property("pendingPosition").isNull());
-    QTRY_VERIFY(QMetaObject::invokeMethod(helpPage, "capturePassage", Q_RETURN_ARG(QVariant, rotated))
-                && rotated.value<QJSValue>().property(QStringLiteral("position")).toInt() == rotationPosition
-                && qAbs(rotated.value<QJSValue>().property(QStringLiteral("offset")).toNumber() - rotationOffset) <= 1);
-    window->resize(portrait);
-    QTRY_VERIFY(qAbs(helpList->width() - portrait.width()) < 2);
-    QTRY_VERIFY(helpPage->property("pendingPosition").isNull());
-    QTRY_VERIFY(QMetaObject::invokeMethod(helpPage, "capturePassage", Q_RETURN_ARG(QVariant, rotated))
-                && rotated.value<QJSValue>().property(QStringLiteral("position")).toInt() == rotationPosition
-                && qAbs(rotated.value<QJSValue>().property(QStringLiteral("offset")).toNumber() - rotationOffset) <= 1);
-    QVERIFY(helpList->setProperty("contentY", originalY));
 
     const auto tapLink = [&](const QString &label) {
         auto *article = item("helpArticle");

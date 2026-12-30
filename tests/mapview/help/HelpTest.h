@@ -8,6 +8,7 @@ class HelpTest : public QObject
 
 private slots:
     void browsesHelpWithTouch();
+    void preservesHelpPassageAcrossRotation();
     void preservesOfflineIndexError();
     void opensDirectionsOverRenderedMap();
     void dismissesDrawerOverSearchWithTouch();
