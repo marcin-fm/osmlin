@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -475,6 +476,85 @@ class BatchTest(unittest.TestCase):
         self.assertEqual({case.function for batch in audio_batches for case in batch}, runner.AUDIO_CASES)
         self.assertTrue(all(case.function in runner.AUDIO_CASES for batch in audio_batches for case in batch))
 
+    def test_parallel_gui_batches_preserve_partitions_and_exclusive_barriers(self):
+        labels = {"qt-test", "gui", "launcher-unwrap"}
+        suite = runner.Suite("map-view", [], labels)
+        cases = [runner.Case(suite, "tracks", selector)
+                 for selector in sorted(runner.PARALLEL_GUI_ROWS[("map-view", "tracks")])]
+        for order in ("serial", "reverse", "isolated"):
+            batches = runner.groups(cases, order, 2)
+            for other, selector in (
+                (runner.Suite("unknown", [], labels), cases[0].selector),
+                (runner.Suite(suite.name, [], labels - {"launcher-unwrap"}), cases[0].selector),
+                (runner.Suite(suite.name, [], labels | {"audio"}), cases[0].selector),
+                (suite, runner.RESTART_CASE),
+                (suite, "adjustsScreenControlWithTouch:row"),
+                (suite, "orientsMapWithTouchAndBearing"),
+                (suite, sorted(runner.AUDIO_CASES)[0]),
+            ):
+                exclusive = [runner.Case(other, "tracks", selector)]
+                plan = batches[:2] + [exclusive] + batches[2:]
+                self.assertEqual(runner.schedule_batches(plan, False, True),
+                                 [batches[:2], [exclusive], batches[2:]])
+                self.assertEqual(runner.schedule_batches(plan, False), [[b] for b in plan])
+
+    def test_parallel_gui_checks_all_rows_before_overlapping_a_batch(self):
+        for name, feature, allowed, exclusive in (
+            ("map-view", "map", "switchesMapAppearanceWithTouch", runner.PORTAL_CASE),
+            ("map-view", "map", "readsGeoTiffElevation", "newMapTest"),
+            ("map-view", "tracks", "selectsSlopeWithTouch:fixed", "selectsSlopeWithTouch:new"),
+            ("media-gui", "media", "placeActionsHeldGesture:drag-idle-open", "recordsAudioNoteWithTouch"),
+            ("media-gui", "media", "placeActionsHeldGesture:drag-idle-open", "placeActionsHeldGesture:new"),
+        ):
+            suite = runner.Suite(name, [], {"gui", "qt-test", "launcher-unwrap"})
+            batch = [runner.Case(suite, feature, allowed)]
+            self.assertTrue(runner.independent_gui_batch(batch))
+            self.assertFalse(runner.independent_gui_batch(batch + [runner.Case(suite, feature, exclusive)]))
+        suite = runner.Suite("map-view", [], {"gui", "qt-test", "launcher-unwrap"})
+        for feature in ("map", "unknown"):
+            self.assertFalse(runner.independent_gui_batch([runner.Case(suite, feature, "rendersSlopeGradient")]))
+
+    def test_parallel_workers_keep_private_paths_and_audit_worker_errors(self):
+        suite = runner.Suite("media-gui", [], {"gui", "qt-test", "launcher-unwrap"})
+        cases = [runner.Case(suite, "media", f"placeActionsHeldGesture:{tag}")
+                 for tag in ("drag-idle-open", "drag-move-open", "drag-idle-dismissed")]
+        rendezvous = threading.Barrier(2, timeout=5)
+        paths = {}
+
+        def fake_batch(build, directory, batch, allow_skip, runtime, cache, extra_env):
+            env = runner.private_environment(directory, runtime, cache)
+            env.update(extra_env)
+            name = batch[0].selector
+            paths[name] = (env["HOME"], env["XDG_RUNTIME_DIR"], env["XDG_CACHE_HOME"], env["TMPDIR"])
+            self.assertTrue(Path(env["TMPDIR"]).is_dir())
+            self.assertEqual(env["LP_NUM_THREADS"], "1")
+            self.assertEqual(env["OMP_NUM_THREADS"], "1")
+            if name != cases[2].selector:
+                rendezvous.wait()
+            if name == cases[1].selector:
+                raise OSError("worker failed")
+            return {"ok": True, "selected": [name], "results": {name: {"status": "pass"}},
+                    "wall_seconds": 1, "suite": suite.name, "report_error": None}
+
+        with tempfile.TemporaryDirectory() as root, \
+             patch.dict(os.environ, {"QML_DISK_CACHE_PATH": ""}), \
+             patch.object(sys, "argv", [str(script), "--build-dir", root, "--batch-size", "1",
+                                        "--parallel-gui-batches", "suite", suite.name]), \
+             patch.object(runner, "registered_suites", return_value=[suite]), \
+             patch.object(runner, "discover", return_value=cases), \
+             patch.object(runner, "preflight"), \
+             patch.object(runner, "run_batch_with_runtime", side_effect=fake_batch):
+            self.assertEqual(runner.main(), 1)
+            audit = json.loads(next(Path(root).glob("test-artifacts/suite-*/audit.json")).read_text())
+            self.assertEqual([r["selected"] for r in audit["runs"]], [[c.selector] for c in cases])
+            self.assertEqual(audit["outcomes"], {"pass": 2})
+            self.assertEqual(audit["missing"], 1)
+            self.assertIn("OSError: worker failed", audit["runs"][1]["report_error"])
+            self.assertFalse(audit["runs"][1]["ok"])
+            self.assertTrue(all(not Path(p[-1]).exists() for p in paths.values()))
+            for column in zip(*paths.values()):
+                self.assertEqual(len(set(column)), 3)
+
 
 class SuiteSelectionTest(unittest.TestCase):
     def setUp(self):
@@ -508,6 +588,15 @@ else:
     def launch(self, *args, env=None):
         return subprocess.run([sys.executable, str(script), "--build-dir", str(self.build), *args],
                               text=True, capture_output=True, env=env)
+
+    def test_parallel_gui_batches_require_bounded_private_workers(self):
+        for extra in ([], ["--batch-size", "5"], ["--batch-size", "4", "--parallel-reviewed"],
+                      ["--batch-size", "4", "--shared-qml-cache"]):
+            self.assertEqual(self.launch("--parallel-gui-batches", *extra,
+                                         "suite", "selected").returncode, 2)
+        result = self.launch("--parallel-gui-batches", "--batch-size", "4", "suite", "selected",
+                             env={**os.environ, "QML_DISK_CACHE_PATH": "/outside"})
+        self.assertIn("requires private QML caches", result.stderr)
 
     def test_selected_suite_ignores_missing_unrelated_binaries_and_audits_rows(self):
         result = self.launch("suite", "selected")

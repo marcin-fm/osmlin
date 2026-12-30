@@ -213,6 +213,25 @@ case in its own process for diagnosis.
 GUI case pairs, each with its own display and writable environment. All other
 cases, including synthetic audio and process tests, remain exclusive. Use it
 with `--batch-size 4` to bound the remaining GUI batches on constrained hosts.
+
+For an experimental two-worker run, use
+`scripts/test --parallel-gui-batches --batch-size 4 feature tracks`.
+The same option works with `suite` and `gate`. The default remains serial.
+Workers take consecutive eligible GUI batches in order. Only rows explicitly
+listed in `PARALLEL_GUI_ROWS` in `scripts/test` can overlap. These cover map
+appearance and terrain, track rendering and place actions. A single unlisted
+row, including a new data tag, makes the whole batch exclusive. Both workers
+finish before an exclusive batch starts.
+Batch contents, artifact numbering and audit order match the serial run.
+Concurrent batches use separate temporary directories as well as private
+displays and settings. Concurrent workers set `LP_NUM_THREADS=1` and
+`OMP_NUM_THREADS=1` to limit software rendering and OpenMP threads.
+A worker exception fails the run and is recorded in
+the audit along with results from the other batches.
+This option requires a batch size of 1–4, private QML caches (unset
+`QML_DISK_CACHE_PATH`) and enough memory for two headless displays.
+It cannot be combined with `--parallel-reviewed` or `--shared-qml-cache`.
+
 `--shared-qml-cache` reuses Qt's compiled QML cache between batches within
 one invocation. The cache starts empty and remains in that invocation's
 artifact directory; application home, data, config, and other caches remain
