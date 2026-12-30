@@ -429,6 +429,19 @@ Kirigami.ScrollablePage {
         anchors.centerIn: QQC.Overlay.overlay
         modal: true
         standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        function revealFocusedControl(control): void {
+            const viewport = optionsScroll.contentItem
+            if (!control.activeFocus || !viewport || !viewport.contentItem)
+                return
+            const top = control.mapToItem(viewport.contentItem, 0, 0).y
+            const bottom = top + control.height
+            let target = viewport.contentY
+            if (top < target)
+                target = top
+            else if (bottom > target + viewport.height)
+                target = bottom - viewport.height
+            viewport.contentY = Math.max(0, Math.min(target, Math.max(0, viewport.contentHeight - viewport.height)))
+        }
         onOpened: {
             routeEnabled.checked = page.options.route
             waypointsEnabled.checked = page.options.waypoints
@@ -451,17 +464,24 @@ Kirigami.ScrollablePage {
             contentWidth: availableWidth
             contentHeight: optionsFields.implicitHeight
             clip: true
+            onHeightChanged: {
+                for (const control of [routeEnabled, waypointsEnabled, historyEnabled, historyRows,
+                                       favoritesEnabled, favoriteRows, pluginsEnabled]) {
+                    if (control.activeFocus)
+                        Qt.callLater(optionsDialog.revealFocusedControl, control)
+                }
+            }
             QQC.ScrollBar.horizontal.policy: QQC.ScrollBar.AlwaysOff
             ColumnLayout {
                 id: optionsFields
                 width: optionsScroll.availableWidth
-                QQC.CheckBox { id: routeEnabled; objectName: "dashboardRouteEnabled"; text: qsTr("Current route") }
-                QQC.CheckBox { id: waypointsEnabled; objectName: "dashboardWaypointsEnabled"; text: qsTr("Waypoints") }
-                QQC.CheckBox { id: historyEnabled; objectName: "dashboardHistoryEnabled"; text: qsTr("History") }
-                QQC.SpinBox { id: historyRows; objectName: "dashboardHistoryRows"; from: 1; to: 10; enabled: historyEnabled.checked; Accessible.name: qsTr("History rows") }
-                QQC.CheckBox { id: favoritesEnabled; objectName: "dashboardFavoritesEnabled"; text: qsTr("Favorites") }
-                QQC.SpinBox { id: favoriteRows; objectName: "dashboardFavoriteRows"; from: 1; to: 10; enabled: favoritesEnabled.checked; Accessible.name: qsTr("Favorites rows") }
-                QQC.CheckBox { id: pluginsEnabled; objectName: "dashboardPluginsEnabled"; text: qsTr("Plugins") }
+                QQC.CheckBox { id: routeEnabled; objectName: "dashboardRouteEnabled"; text: qsTr("Current route"); onActiveFocusChanged: if (activeFocus) optionsDialog.revealFocusedControl(this) }
+                QQC.CheckBox { id: waypointsEnabled; objectName: "dashboardWaypointsEnabled"; text: qsTr("Waypoints"); onActiveFocusChanged: if (activeFocus) optionsDialog.revealFocusedControl(this) }
+                QQC.CheckBox { id: historyEnabled; objectName: "dashboardHistoryEnabled"; text: qsTr("History"); onActiveFocusChanged: if (activeFocus) optionsDialog.revealFocusedControl(this) }
+                QQC.SpinBox { id: historyRows; objectName: "dashboardHistoryRows"; from: 1; to: 10; enabled: historyEnabled.checked; Accessible.name: qsTr("History rows"); onActiveFocusChanged: if (activeFocus) optionsDialog.revealFocusedControl(this) }
+                QQC.CheckBox { id: favoritesEnabled; objectName: "dashboardFavoritesEnabled"; text: qsTr("Favorites"); onActiveFocusChanged: if (activeFocus) optionsDialog.revealFocusedControl(this) }
+                QQC.SpinBox { id: favoriteRows; objectName: "dashboardFavoriteRows"; from: 1; to: 10; enabled: favoritesEnabled.checked; Accessible.name: qsTr("Favorites rows"); onActiveFocusChanged: if (activeFocus) optionsDialog.revealFocusedControl(this) }
+                QQC.CheckBox { id: pluginsEnabled; objectName: "dashboardPluginsEnabled"; text: qsTr("Plugins"); onActiveFocusChanged: if (activeFocus) optionsDialog.revealFocusedControl(this) }
             }
         }
     }
