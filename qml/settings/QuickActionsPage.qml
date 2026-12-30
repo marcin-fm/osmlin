@@ -35,6 +35,7 @@ Kirigami.ScrollablePage {
     required property var quickActionChoices
     required property var quickActionName
     required property var mapActionOptions
+    property bool showActions: false
     signal closeRequested
     signal chooseSimulationTrackRequested
     function updateMapQuickActionChoice(actionId: string, choiceId: string, checked: bool): void {
@@ -44,6 +45,16 @@ Kirigami.ScrollablePage {
         quickSettings.profiles.setMapQuickActionChoices(actionId, choices)
     }
     title: qsTranslate("Main", "Quick actions")
+    Component.onCompleted: {
+        if (showActions) {
+            Qt.callLater(() => {
+                const y = addActionLabel.mapToItem(quickSettings.flickable.contentItem, 0, 0).y
+                quickSettings.flickable.contentY = Math.max(quickSettings.flickable.originY,
+                    Math.min(y, quickSettings.flickable.originY
+                             + quickSettings.flickable.contentHeight - quickSettings.flickable.height))
+            })
+        }
+    }
     actions: Kirigami.Action {
         text: qsTranslate("Main", "Back")
         icon.name: "go-previous"
@@ -446,7 +457,10 @@ Kirigami.ScrollablePage {
                 }
             }
         }
-        QQC.Label { text: qsTranslate("Main", "Add action") }
+        QQC.Label {
+            id: addActionLabel
+            text: qsTranslate("Main", "Add action")
+        }
         Repeater {
             model: quickSettings.quickActionChoices
             delegate: QQC.Button {

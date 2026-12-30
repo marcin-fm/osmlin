@@ -65,6 +65,10 @@ Item {
         pageStack.push(profilesPage, {configureOnly})
     }
 
+    function openQuickActions(showActions: bool): void {
+        pageStack.push(quickActionsPage, {showActions})
+    }
+
     Component {
         id: settingsLandingPage
         SettingsLandingPage {

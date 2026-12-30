@@ -693,6 +693,7 @@ Kirigami.ApplicationWindow {
         onKeyboardActionRequested: (action) => root.runKeyboardAction(action)
         onQuickActionRequested: (type, confirmStop, manualLocation, simulation) =>
             root.runQuickAction(type, confirmStop, manualLocation, simulation)
+        onAddQuickActionRequested: settingsNavigation.openQuickActions(true)
         onNotificationRequested: (message) => root.showPassiveNotification(message)
         onAccessibleLocationRequested: navigationAccessibility.openAccessibleLocation()
         onRecordingRequested: recordingWorkflow.open()

@@ -107,6 +107,62 @@ void checkSavedWaypoint(const QTemporaryDir &directory, Tracks &tracks, Applicat
 }
 }
 
+void MapViewTest::addsFirstQuickActionWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("profiles.ini"), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setQuickActionsEnabled(true);
+    QVERIFY(profiles.quickActions().isEmpty());
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{"width", 390}, {"height", 720},
+                                           {"startupMaps", QVariantList{testMap()}},
+                                           {"profiles", QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_VERIFY(map->mapAvailable());
+    waitForLayers(window);
+    QVERIFY(!QTest::currentTestFailed());
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *button = item("quickActionsButton");
+    QTRY_VERIFY(button && button->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, button));
+    auto *menu = item("quickActionsMenu");
+    QTRY_VERIFY(menu && menu->property("opened").toBool());
+    auto *add = item("quickActionAddFirst");
+    QTRY_VERIFY(add && add->isVisible() && add->height() > 0);
+    QVERIFY(CheckedTouch::tapControl(window, touch, add));
+    QTRY_VERIFY(!menu->property("opened").toBool());
+    QTRY_VERIFY(item("quickActionsPage"));
+    waitForLayers(window);
+    QVERIFY(!QTest::currentTestFailed());
+    auto *choice = item("quickActionAdd-orientation");
+    QTRY_VERIFY(choice && choice->isVisible());
+    auto *scroll = item("quickActionsPage")->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll);
+    QTRY_VERIFY(scroll->property("contentY").toReal() > 0);
+    QTRY_VERIFY(scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(choice)));
+    QVERIFY(CheckedTouch::tapControl(window, touch, choice));
+    QTRY_VERIFY(profiles.quickActions().contains("orientation"));
+    ApplicationProfiles reloaded(settings);
+    QVERIFY(reloaded.quickActions().contains("orientation"));
+    auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(stack);
+    auto *layers = stack->property("layers").value<QObject *>();
+    QVERIFY(layers && QMetaObject::invokeMethod(layers, "clear"));
+    waitForLayers(window);
+    QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(CheckedTouch::tapControl(window, touch, button));
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QTRY_VERIFY(item("quickActionRun-orientation") && item("quickActionRun-orientation")->isVisible());
+    QVERIFY(!add->isVisible());
+}
+
 void MapViewTest::overlayQuickActionsWithTouch()
 {
     QTemporaryDir directory;

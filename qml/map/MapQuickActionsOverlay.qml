@@ -16,10 +16,13 @@ QQC.ToolButton {
     required property var actionEnabled
 
     signal actionSelected(var type, var confirmStop, var manualLocation, var simulation)
+    signal addActionRequested()
 
     objectName: "quickActionsButton"
     readonly property bool available: (profiles?.quickActionsEnabled ?? false)
         || (pluginPackages?.quickActions.length ?? 0) > 0
+    readonly property var actions: (profiles?.quickActionsEnabled ? profiles.quickActions : [])
+        .map(id => ({key: id, type: id, name: ""})).concat(pluginPackages?.quickActions ?? [])
     visible: available
     Layout.fillWidth: true
     Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
@@ -63,8 +66,7 @@ QQC.ToolButton {
                 id: actionList
                 width: parent.width
                 Repeater {
-                    model: (quickActionsButton.profiles?.quickActionsEnabled ? quickActionsButton.profiles.quickActions : [])
-                        .map(id => ({key: id, type: id, name: ""})).concat(quickActionsButton.pluginPackages?.quickActions ?? [])
+                    model: quickActionsButton.actions
                     delegate: QQC.ItemDelegate {
                         required property var modelData
                         width: actionList.width
@@ -76,6 +78,16 @@ QQC.ToolButton {
                             quickActionsButton.actionSelected(modelData.type, modelData.confirmStop,
                                                               modelData.manualLocation, modelData.simulation)
                         }
+                    }
+                }
+                QQC.ItemDelegate {
+                    objectName: "quickActionAddFirst"
+                    width: actionList.width
+                    visible: quickActionsButton.actions.length === 0
+                    text: qsTranslate("Main", "Add action")
+                    onClicked: {
+                        quickActionsMenu.visible = false
+                        quickActionsButton.addActionRequested()
                     }
                 }
             }

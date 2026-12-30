@@ -435,6 +435,7 @@ private slots:
     void quickActionsWithTouch();
     void mapModeQuickActionWithTouch();
     void overlayQuickActionsWithTouch();
+    void addsFirstQuickActionWithTouch();
     void quickMapActions();
     void cyclesOrientationWithQuickAction();
     void decodesDeviceBattery();
