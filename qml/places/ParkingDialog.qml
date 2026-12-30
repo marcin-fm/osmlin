@@ -24,6 +24,7 @@ QQC.Dialog {
     anchors.centerIn: parent
     width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2,
                     Kirigami.Units.gridUnit * 22)
+    height: Math.min(implicitHeight, parent.height - Kirigami.Units.largeSpacing * 2)
     modal: true
     title: removing ? qsTranslate("Main", "Remove parking position?")
                     : qsTranslate("Main", "Set parking position")
@@ -73,7 +74,15 @@ QQC.Dialog {
         }
     }
 
-    contentItem: ColumnLayout {
+    contentItem: QQC.ScrollView {
+      id: scroll
+      objectName: "parkingScroll"
+      contentWidth: availableWidth
+      implicitHeight: parkingContent.implicitHeight
+      clip: true
+      ColumnLayout {
+        id: parkingContent
+        width: scroll.availableWidth
         QQC.Label {
             Layout.fillWidth: true
             visible: !dialog.removing && dialog.favorites?.parking.location !== undefined
@@ -140,5 +149,6 @@ QQC.Dialog {
                 dialog.close()
             }
         }
+      }
     }
 }
