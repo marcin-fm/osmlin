@@ -15,6 +15,8 @@ private slots:
     void zoomControlRejectsMapPinch();
     void controlsRemainUsableAfterBrowsing_data();
     void controlsRemainUsableAfterBrowsing();
+    void slidingOffMapControls_data();
+    void slidingOffMapControls();
     void restoresMapAndCamera();
     void searchesOfflineMapsOnPhone();
     void selectsInitialSearchOriginWithDeviceFix();

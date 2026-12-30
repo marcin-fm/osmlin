@@ -110,6 +110,7 @@ Kirigami.Page {
     }
 
     CompactMapActions {
+        id: compactMapActions
         actionsVisible: mapChromeLayout.compactActionsVisible
         nightColors: map.nightColors
         routeAction: page.routeAction
@@ -117,6 +118,7 @@ Kirigami.Page {
     }
 
     CompactMapTopActions {
+        id: compactMapTopActions
         actionsVisible: mapChromeLayout.topActionsVisible
             && mapChromeLayout.fitsAbovePlace(y + height)
         nightColors: map.nightColors
@@ -164,7 +166,9 @@ Kirigami.Page {
                         && (!placePanel.visible || !placePanel.contains(placePanel.mapFromItem(map, position)))
                         && (!routePanel.visible || !routePanel.contains(routePanel.mapFromItem(map, position)))
                         && (!measurementPanel.visible || !measurementPanel.contains(measurementPanel.mapFromItem(map, position)))
-                        && (!mapZoomPanel.visible || !mapZoomPanel.containsZoomControl(mapZoomPanel.mapFromItem(map, position)))
+                        && (!mapZoomPanel.visible || !mapZoomPanel.containsMapControl(mapZoomPanel.mapFromItem(map, position)))
+                        && (!compactMapActions.visible || !compactMapActions.containsControl(compactMapActions.mapFromItem(map, position)))
+                        && (!compactMapTopActions.visible || !compactMapTopActions.containsControl(compactMapTopActions.mapFromItem(map, position)))
                 }
             }
             placeActionsPanel: placePanel

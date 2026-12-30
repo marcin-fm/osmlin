@@ -27,7 +27,9 @@ Rectangle {
     signal orientationHintRequested()
     signal accessibleLocationRequested()
 
-    function containsZoomControl(point: point): bool {
+    function containsMapControl(point: point): bool {
+        if (tiltButton.visible && tiltButton.contains(tiltButton.mapFromItem(panel, point)))
+            return true
         for (let index = 0; index < zoomButtons.count; ++index) {
             const button = zoomButtons.itemAt(index)
             if (button && button.visible && button.contains(button.mapFromItem(panel, point)))
@@ -106,6 +108,7 @@ Rectangle {
                 visible: !panel.placeVisible || panel.navigationInfoEnabled
                 spacing: 16
                 MapHudButton {
+                    id: tiltButton
                     nightColors: panel.mapView.nightColors
                     objectName: "mapTilt"
                     visible: !panel.placeVisible

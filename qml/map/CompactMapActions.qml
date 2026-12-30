@@ -6,11 +6,17 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
 RowLayout {
+    id: controls
     required property bool actionsVisible
     required property bool nightColors
     required property var routeAction
 
     signal menuRequested()
+
+    function containsControl(point: point): bool {
+        return (menu.visible && menu.contains(menu.mapFromItem(controls, point)))
+            || (route.visible && route.contains(route.mapFromItem(controls, point)))
+    }
 
     objectName: "compactMapActions"
     anchors.left: parent.left
@@ -21,6 +27,7 @@ RowLayout {
     z: 40
 
     QQC.ToolButton {
+        id: menu
         objectName: "compactMapMenu"
         text: "☰"
         Accessible.name: qsTranslate("Main", "Menu")
@@ -43,6 +50,7 @@ RowLayout {
     }
 
     QQC.ToolButton {
+        id: route
         objectName: "compactAction-" + parent.routeAction.objectName
         action: parent.routeAction
         display: QQC.AbstractButton.IconOnly
