@@ -62,6 +62,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Reopen cached help topics when the network is unavailable.
     - [x] Resolve local topic anchors and reject unsafe links in the cached reader.
     - [x] Verify topic-link navigation and offline fallback from the help screen.
+    - [ ] Restore the visible passage and selected topic after navigating back. If a changed article no longer has a unique matching passage, start at the top rather than guessing.
 
 ## Navigation
 

@@ -53,6 +53,13 @@ QByteArray readCache(const QString &path)
 }
 }
 
+QString HelpContent::plainArticleText(const QString &html)
+{
+    SafeDocument document;
+    document.setHtml(html);
+    return document.toRawText();
+}
+
 HelpContent::HelpContent(const QString &cacheDirectory, QObject *parent, const QUrl &indexUrl)
     : QObject(parent), m_network(new QNetworkAccessManager(this)), m_cacheDirectory(cacheDirectory), m_indexUrl(indexUrl)
 {

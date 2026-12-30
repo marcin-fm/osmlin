@@ -22,6 +22,7 @@ public:
     Q_INVOKABLE static QUrl resolveLink(const QUrl &base, const QString &link);
     Q_INVOKABLE static QUrl supportEmail();
     Q_INVOKABLE static int anchorPosition(const QString &html, const QString &anchor);
+    Q_INVOKABLE static QString plainArticleText(const QString &html);
     static QString safeArticle(const QByteArray &html, const QUrl &base);
 
 signals:
@@ -29,6 +30,7 @@ signals:
     void articleReady(const QUrl &url, const QString &html, bool cached, const QString &error);
 
 private:
+    friend class HelpTest;
     QString cachePath(const QString &key) const;
     void fetch(const QUrl &url, const QString &key, bool index);
     QNetworkAccessManager *m_network;
