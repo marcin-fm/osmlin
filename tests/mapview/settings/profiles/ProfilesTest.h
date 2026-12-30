@@ -24,4 +24,5 @@ private slots:
     void opensDashboardAndMyPlacesWithTouch();
     void scrollsDashboardOptionsInLandscape();
     void persistsMainMenuDashboardEntry();
+    void profileRowSwipeDoesNotChangeAvailability();
 };

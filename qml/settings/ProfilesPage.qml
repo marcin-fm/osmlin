@@ -211,6 +211,7 @@ Kirigami.ScrollablePage {
     Kirigami.FormLayout {
         RowLayout {
             Kirigami.FormData.label: qsTr("Current profile:")
+            Layout.fillWidth: true
             Kirigami.Icon {
                 objectName: "activeProfileIcon"
                 Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
@@ -221,6 +222,8 @@ Kirigami.ScrollablePage {
             }
             AvailableProfileCombo {
                 objectName: "activeApplicationProfile"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 profileOptions: page.availableProfileOptions
                 currentValue: page.profiles.active
                 onActivated: page.profiles.active = currentValue
@@ -543,10 +546,39 @@ Kirigami.ScrollablePage {
                     checked: modelData.available
                     Layout.minimumHeight: page.compactLayout ? 72 : implicitHeight
                     Accessible.description: page.compactLayout ? subtitle : ""
-                    onToggled: page.profiles.setAvailable(modelData.id, checked)
+                    property bool horizontalRowSwipe: false
+                    PointHandler {
+                        acceptedDevices: PointerDevice.TouchScreen
+                        property point origin
+                        property bool startedOnIndicator: false
+                        onActiveChanged: {
+                            if (active) {
+                                origin = point.scenePosition
+                                const local = profileSwitch.mapFromItem(null, origin.x, origin.y)
+                                startedOnIndicator = local.x >= profileSwitch.indicator.x
+                                    && local.x <= profileSwitch.indicator.x + profileSwitch.indicator.width
+                                profileSwitch.horizontalRowSwipe = false
+                            } else {
+                                Qt.callLater(() => profileSwitch.horizontalRowSwipe = false)
+                            }
+                        }
+                        onPointChanged: {
+                            if (active && !startedOnIndicator
+                                    && Math.abs(point.scenePosition.x - origin.x) > Kirigami.Units.gridUnit
+                                    && Math.abs(point.scenePosition.x - origin.x) > Math.abs(point.scenePosition.y - origin.y))
+                                profileSwitch.horizontalRowSwipe = true
+                        }
+                    }
+                    onToggled: {
+                        if (horizontalRowSwipe) {
+                            checked = Qt.binding(() => modelData.available)
+                            return
+                        }
+                        page.profiles.setAvailable(modelData.id, checked)
+                    }
                     contentItem: Item {
                         readonly property real switchSpace: profileSwitch.indicator.width + profileSwitch.spacing
-                        implicitWidth: profileContent.implicitWidth + switchSpace
+                        implicitWidth: page.compactLayout ? 0 : profileContent.implicitWidth + switchSpace
                         implicitHeight: profileContent.implicitHeight
 
                         RowLayout {
@@ -567,6 +599,7 @@ Kirigami.ScrollablePage {
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 spacing: 0
                                 QQC.Label {
                                     text: profileSwitch.text

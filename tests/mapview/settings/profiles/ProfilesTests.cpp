@@ -42,6 +42,94 @@
 
 using namespace MapViewTestSupport;
 
+void ProfilesTest::profileRowSwipeDoesNotChangeAvailability()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 320}, {QStringLiteral("height"), 530},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
+    QVERIFY(triggerProfilesAction(window));
+    auto row = [window] { return sceneItem(window->contentItem(), QStringLiteral("enableProfile-ski")); };
+    QTRY_VERIFY(row());
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("profilesPage"));
+    QVERIFY(page);
+    auto *scroll = qobject_cast<QQuickItem *>(page->property("flickable").value<QObject *>());
+    QVERIFY(scroll);
+    QTRY_VERIFY(scroll->property("contentHeight").toReal() > scroll->height());
+    auto *touch = QTest::createTouchDevice();
+    QSignalSpy changes(&profiles, &ApplicationProfiles::availabilityChanged);
+    for (int attempt = 0; attempt < 12 && !controlInViewport(window, row()); ++attempt) {
+        auto gesture = QTest::touchEvent(window, touch, false);
+        const QPoint start(8, 420), end(8, 120);
+        gesture.press(0, start, window).commit();
+        for (int step = 1; step <= 20; ++step) {
+            gesture.move(0, start + (end - start) * step / 20, window).commit();
+            QTest::qWait(15);
+        }
+        gesture.release(0, end, window).commit();
+        QTRY_VERIFY(!scroll->property("moving").toBool());
+    }
+    QTRY_VERIFY(row() && controlInViewport(window, row()));
+    QCOMPARE(changes.count(), 0);
+    for (int direction : {-1, 1}) {
+        QTRY_VERIFY(!scroll->property("moving").toBool());
+        QVERIFY(row() && controlInViewport(window, row()));
+        auto *current = row();
+        QVERIFY(current);
+        const auto center = current->mapToScene(current->boundingRect().center()).toPoint();
+        const auto beforeY = scroll->property("contentY").toReal();
+        const QPoint start = center - QPoint(direction * 80, 0);
+        const QPoint end = center + QPoint(direction * 80, 0);
+        auto sequence = QTest::touchEvent(window, touch, false);
+        sequence.press(0, start, window).commit();
+        QVERIFY(row() == current && current->property("pressed").toBool());
+        for (int step = 1; step <= 16; ++step) {
+            sequence.move(0, start + (end - start) * step / 16, window).commit();
+            QTest::qWait(20);
+        }
+        sequence.release(0, end, window).commit();
+        QTest::qWait(200);
+        QCOMPARE(changes.count(), 0);
+        QVERIFY(row() && !row()->property("checked").toBool());
+        QCOMPARE(scroll->property("contentY").toReal(), beforeY);
+    }
+    QVERIFY(row() && controlInViewport(window, row()));
+    QTRY_VERIFY(!scroll->property("moving").toBool());
+    QVERIFY(CheckedTouch::tapControl(window, touch, row()));
+    QTRY_COMPARE(changes.count(), 1);
+    QTRY_VERIFY(row() && row()->property("checked").toBool());
+    row()->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(changes.count(), 2);
+    QTRY_VERIFY(row() && !row()->property("checked").toBool());
+    auto *accessible = QAccessible::queryAccessibleInterface(row());
+    QVERIFY(accessible && accessible->actionInterface());
+    accessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+    QTRY_COMPARE(changes.count(), 3);
+    QTRY_VERIFY(row() && row()->property("checked").toBool());
+    QTRY_VERIFY(row()->width() > 200 && row()->height() >= 72 && controlInViewport(window, row()));
+    QTRY_VERIFY(!scroll->property("moving").toBool());
+    auto *indicator = row()->property("indicator").value<QQuickItem *>();
+    QVERIFY(indicator);
+    auto *thumb = sceneItem(indicator, QStringLiteral("switchThumb"));
+    QVERIFY(thumb);
+    const auto thumbCenter = thumb->mapToScene(thumb->boundingRect().center()).toPoint();
+    auto drag = QTest::touchEvent(window, touch, false);
+    drag.press(0, thumbCenter, window).commit();
+    QVERIFY(row()->property("pressed").toBool());
+    for (int step = 1; step <= 8; ++step) {
+        drag.move(0, thumbCenter - QPoint(step * 3, 0), window).commit();
+        QTest::qWait(20);
+    }
+    drag.release(0, thumbCenter - QPoint(24, 0), window).commit();
+    QTRY_COMPARE(changes.count(), 4);
+    QTRY_VERIFY(row() && !row()->property("checked").toBool());
+}
+
 void ProfilesTest::narrowDrawerFitsProfileAndUploadLabels()
 {
     QTemporaryDir directory;
