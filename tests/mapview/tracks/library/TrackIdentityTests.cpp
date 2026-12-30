@@ -78,9 +78,9 @@ static void staleTrackConfirmationDoesNotChangeNextTrack(bool rename, bool remov
     survivor.close();
     QVERIFY(CheckedTouch::tapControl(window, touch, button));
     const auto unavailable = QStringLiteral("The saved GPX track is no longer available.");
-    QTRY_COMPARE(tracks.error(), unavailable);
     QTRY_VERIFY(error->isVisible());
     QCOMPARE(error->property("text").toString(), unavailable);
+    QCOMPARE(tracks.error(), rename ? QString() : unavailable);
     QVERIFY(dialog->property("visible").toBool());
     QCOMPARE(tracks.rowForFile("b.gpx"), 0);
     QCOMPARE(tracks.appearance(0), appearance);

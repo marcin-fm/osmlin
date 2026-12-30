@@ -29,6 +29,12 @@ QString Tracks::renameTrackForIdentity(const QString &identity, const QString &n
     return renameTrack(row, name);
 }
 
+void Tracks::restoreErrorIfUnchanged(const QString &expected, const QString &previous)
+{
+    if (m_error == expected)
+        setError(previous);
+}
+
 bool Tracks::removeTrackForIdentity(const QString &identity)
 {
     const int row = rowForIdentity(identity);

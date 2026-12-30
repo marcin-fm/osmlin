@@ -271,6 +271,7 @@ Kirigami.ScrollablePage {
         id: renameDialog
         objectName: "renameTrackDialog"
         property string entryIdentity: ""
+        property string renameError: ""
         title: qsTr("Rename track")
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
@@ -279,6 +280,7 @@ Kirigami.ScrollablePage {
 
         onAboutToShow: {
             entryIdentity = page.entryIdentity
+            renameError = ""
             newName.text = page.title
         }
         onOpened: {
@@ -292,6 +294,7 @@ Kirigami.ScrollablePage {
                 objectName: "newTrackName"
                 Layout.fillWidth: true
                 Accessible.name: qsTr("New track name")
+                onTextEdited: renameDialog.renameError = ""
                 onAccepted: renameButton.clicked()
             }
             Kirigami.InlineMessage {
@@ -299,7 +302,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 visible: text.length > 0
                 type: Kirigami.MessageType.Error
-                text: page.tracks.error
+                text: renameDialog.renameError
                 Accessible.role: Accessible.AlertMessage
                 Accessible.name: text
             }
@@ -309,7 +312,12 @@ Kirigami.ScrollablePage {
                 Layout.alignment: Qt.AlignRight
                 text: qsTr("Rename")
                 onClicked: {
+                    const previousError = page.tracks.error
                     const name = page.tracks.renameTrackForIdentity(renameDialog.entryIdentity, newName.text)
+                    const operationError = page.tracks.error
+                    renameDialog.renameError = name.length === 0 ? operationError : ""
+                    if (name.length === 0 || operationError.length === 0)
+                        page.tracks.restoreErrorIfUnchanged(operationError, previousError)
                     if (name.length > 0) {
                         page.title = name
                         renameDialog.close()
