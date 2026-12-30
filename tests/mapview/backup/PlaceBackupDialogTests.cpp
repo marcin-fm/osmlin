@@ -12,6 +12,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
+#include <QScopeGuard>
 #include <QQmlApplicationEngine>
 #include <QPointer>
 #include <QQuickWindow>
@@ -20,6 +22,116 @@
 #include <QUrl>
 
 using namespace MapViewTestSupport;
+
+static void checkBackupGroupEdges(bool rtl, int height)
+{
+    const auto oldDirection = QGuiApplication::layoutDirection();
+    const auto restore = qScopeGuard([oldDirection] { QGuiApplication::setLayoutDirection(oldDirection); });
+    QGuiApplication::setLayoutDirection(rtl ? Qt::RightToLeft : Qt::LeftToRight);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    PlaceBackup backup(favorites, tracks);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("placeBackup"), QVariant::fromValue(&backup)},
+                                           {QStringLiteral("width"), 960}, {QStringLiteral("height"), height}});
+    QVERIFY(window);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("placeBackupDialog"));
+    QVERIFY(dialog);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "openManual"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    waitForLayers(window);
+    auto *heading = sceneItem(window->contentItem(), QStringLiteral("backupPlacesGroup"));
+    auto *selection = sceneItem(window->contentItem(), QStringLiteral("backupPlacesGroupSelection"));
+    auto *category = sceneItem(window->contentItem(), QStringLiteral("backupFavorites"));
+    QVERIFY(heading && selection && category);
+    revealControl(selection);
+    QTRY_VERIFY(selection->isVisible());
+    auto *bar = qobject_cast<QQuickItem *>(dialog->property("verticalScrollBar").value<QObject *>());
+    QVERIFY(bar);
+    qInfo() << "Backup edge geometry" << "Qt" << qVersion() << "rtl" << rtl << "height" << height
+            << "selection" << selection->mapToScene(QPointF(0, 0)) << selection->size()
+            << "heading" << heading->mapToScene(QPointF(0, 0)) << heading->size()
+            << "scrollbar" << bar->mapToScene(QPointF(0, 0)) << bar->size()
+            << "visible" << bar->isVisible();
+    QCOMPARE(sceneCenter(selection).x() < sceneCenter(heading).x(), rtl);
+    if (bar->isVisible()) {
+        const auto barLeft = bar->mapToScene(QPointF(0, 0)).x();
+        const auto selectionLeft = selection->mapToScene(QPointF(0, 0)).x();
+        QVERIFY2(selectionLeft >= barLeft + bar->width()
+                     || selectionLeft + selection->width() <= barLeft,
+                 "Scrollbar overlaps the selection target");
+        const auto headingLeft = heading->mapToScene(QPointF(0, 0)).x();
+        QVERIFY2(headingLeft >= barLeft + bar->width()
+                     || headingLeft + heading->width() <= barLeft,
+                 "Scrollbar overlaps the heading target");
+    }
+    const bool expanded = category->isVisible();
+    auto *touch = QTest::createTouchDevice();
+    QCOMPARE(selection->property("checkState").toInt(), int(Qt::Checked));
+    window->grabWindow();
+    QTest::qWait(300);
+    saveScreenshot(window, QStringLiteral("backup-edge-before.png"));
+    const auto tapEdge = [window, touch, selection](qreal x) {
+        const auto point = selection->mapToScene(QPointF(x, selection->height() / 2)).toPoint();
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::qWait(80);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tapEdge(3);
+    QTRY_COMPARE(selection->property("checkState").toInt(), int(Qt::Unchecked));
+    QCOMPARE(category->isVisible(), expanded);
+    tapEdge(selection->width() - 3);
+    QTRY_COMPARE(selection->property("checkState").toInt(), int(Qt::Checked));
+    QCOMPARE(category->isVisible(), expanded);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(selection));
+    QTRY_COMPARE(selection->property("checkState").toInt(), int(Qt::Unchecked));
+    QCOMPARE(category->isVisible(), expanded);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(selection));
+    QTRY_COMPARE(selection->property("checkState").toInt(), int(Qt::Checked));
+    QCOMPARE(category->isVisible(), expanded);
+    if (!expanded) {
+        QVERIFY(CheckedTouch::tapControl(window, touch, heading));
+        QTRY_VERIFY(category->isVisible());
+    }
+    auto *pane = dialog->property("contentItem").value<QQuickItem *>();
+    QVERIFY(pane);
+    auto *flick = pane->property("contentItem").value<QQuickItem *>();
+    QVERIFY(flick);
+    auto *last = sceneItem(window->contentItem(), QStringLiteral("backupSmartFolders"));
+    QVERIFY(last);
+    for (int attempt = 0; attempt < 8 && !flick->property("atYEnd").toBool(); ++attempt) {
+        const auto start = flick->mapToScene(QPointF(flick->width() / 2, flick->height() * 0.8)).toPoint();
+        const auto end = flick->mapToScene(QPointF(flick->width() / 2, flick->height() * 0.3)).toPoint();
+        auto sequence = QTest::touchEvent(window, touch);
+        sequence.press(0, start, window).commit();
+        for (int i = 1; i <= 12; ++i) {
+            QTest::qWait(20);
+            sequence.move(0, start + (end - start) * i / 12, window).commit();
+        }
+        sequence.release(0, end, window).commit();
+        QTest::qWait(250);
+    }
+    QTRY_VERIFY(flick->property("atYEnd").toBool());
+    QCOMPARE(selection->property("checkState").toInt(), int(Qt::Checked));
+    QVERIFY(flick->contains(flick->mapFromScene(last->mapToScene(last->boundingRect().center()))));
+    QVERIFY(CheckedTouch::tapControl(window, touch, last));
+    QTRY_VERIFY(!last->property("checked").toBool());
+    QTRY_COMPARE(selection->property("checkState").toInt(), int(Qt::PartiallyChecked));
+    revealControl(selection);
+    selection->forceActiveFocus();
+    QTRY_VERIFY(selection->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(selection->property("checkState").toInt(), int(Qt::Checked));
+    QVERIFY(last->property("checked").toBool());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(selection->property("checkState").toInt(), int(Qt::Unchecked));
+    QVERIFY(!last->property("checked").toBool());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(selection->property("checkState").toInt(), int(Qt::Checked));
+    QVERIFY(last->property("checked").toBool());
+}
 
 void MapViewTest::opensPlaceBackupWithTouch_data()
 {
@@ -183,6 +295,15 @@ void checkExportedFavorite(const QTemporaryDir &directory, const QString &target
 void MapViewTest::opensPlaceBackupWithTouch()
 {
     QFETCH(bool, import);
+    if (!import) {
+        for (const bool rtl : {false, true}) {
+            for (const int height : {420, 600}) {
+                checkBackupGroupEdges(rtl, height);
+                if (QTest::currentTestFailed())
+                    return;
+            }
+        }
+    }
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
