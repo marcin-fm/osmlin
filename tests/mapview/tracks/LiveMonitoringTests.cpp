@@ -7,6 +7,7 @@
 #include "location/MapLocation.h"
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/location/TestPositionSource.h"
 #include "tracks/recording/TrackRecorder.h"
 
@@ -508,6 +509,75 @@ static void setImmediateMonitoring(QQuickWindow *window)
     for (int step = 0; step < 5; ++step)
         QTest::keyClick(window, Qt::Key_Down);
     QTRY_COMPARE(intervalControl->property("value").toInt(), 0);
+}
+
+void MapViewTest::scrollsLiveMonitoringWithoutSharing()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    LiveMonitoring monitoring(settings, profiles);
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    MapLocation location(new TestPositionSource);
+    TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("recording.sqlite")),
+                           &settings, &profiles);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 640}, {QStringLiteral("height"), 240},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("recorder"), QVariant::fromValue(&recorder)},
+                                 {QStringLiteral("liveMonitoring"), QVariant::fromValue(&monitoring)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("recordAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    QTRY_VERIFY(item("liveMonitoringOptions"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("liveMonitoringOptions")));
+    QTRY_VERIFY(item("liveMonitoringScroll") && item("liveMonitoringMaximumAge"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("liveMonitoringDialog"));
+    QVERIFY(dialog);
+    auto *scroll = item("liveMonitoringScroll");
+    auto *flick = scroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(flick);
+    QTRY_VERIFY(flick->property("contentHeight").toReal() > flick->height());
+    QPointF center;
+    auto *apply = item("applyLiveMonitoring");
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(apply, center));
+    QVERIFY(window->contentItem()->contains(apply->mapToScene({apply->width(), apply->height()})));
+    for (int attempt = 0; attempt < 8 && !flick->property("atYEnd").toBool(); ++attempt) {
+        const auto start = flick->mapToScene({flick->width() * 0.9, flick->height() * 0.8}).toPoint();
+        const auto end = flick->mapToScene({flick->width() * 0.9, flick->height() * 0.2}).toPoint();
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 10; ++step) {
+            QTest::qWait(20);
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 10, window);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTRY_VERIFY(!flick->property("moving").toBool());
+    }
+    QVERIFY(flick->property("atYEnd").toBool());
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(item("liveMonitoringInterval"), center));
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(item("liveMonitoringMaximumAge"), center));
+    saveScreenshot(window, QStringLiteral("short-live-monitoring.png"));
+    QVERIFY(!monitoring.enabled());
+    QCOMPARE(recorder.state(), TrackRecorder::Idle);
+    window->resize(360, 640);
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(apply, center));
+    QTRY_VERIFY(dialog->property("x").toReal() >= 0);
+    QTRY_VERIFY(dialog->property("x").toReal() + dialog->property("width").toReal() <= window->width());
+    QTRY_VERIFY(scroll->mapToScene({scroll->width(), 0}).x() <= window->width());
+    QTRY_VERIFY(apply->mapToScene({apply->width(), 0}).x() <= window->width());
+    auto *popupItem = dialog->property("contentItem").value<QQuickItem *>()->parentItem();
+    QVERIFY(popupItem);
+    QTRY_VERIFY(popupItem->mapToScene({0, 0}).x() >= 0);
+    QTRY_VERIFY(popupItem->mapToScene({popupItem->width(), 0}).x() <= window->width());
+    QVERIFY(window->contentItem()->contains(apply->mapToScene({apply->width(), apply->height()})));
+    QVERIFY(!monitoring.enabled());
+    QCOMPARE(recorder.state(), TrackRecorder::Idle);
 }
 
 void MapViewTest::configuresLiveMonitoringWithTouch()
