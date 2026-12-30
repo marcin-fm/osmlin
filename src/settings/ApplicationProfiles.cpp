@@ -155,7 +155,7 @@ void setProfileAppearance(QVariantMap &profile, const Profile &fallback, const Q
 constexpr const char *profileSettingsPaths[]{
     "units/%1", "widgets/%1", "quickActions/%1", "keyboard/%1", "map/appearance/%1", "map/orientationByProfile/%1",
     "map/coordinateGrid/%1", "recording/options/%1", "recording/live/%1",
-    "profiles/%1/accessibility", "profiles/%1/osmNotes", "profiles/%1/mediaNotes",
+    "profiles/%1/accessibility", "profiles/%1/screenWake", "profiles/%1/osmNotes", "profiles/%1/mediaNotes",
     "profiles/%1/panoramax", "profiles/%1/mapillary",
     "profiles/androidPreferences/%1", "profiles/androidModeMetadata/%1", "profiles/androidItemMetadata/%1",
     "plugins/osmand.antplus/saveHeartRate/%1",
