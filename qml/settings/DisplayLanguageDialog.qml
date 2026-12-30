@@ -22,6 +22,7 @@ QQC.Dialog {
     required property string preferredLocale
     required property bool compactLayout
     property string selectedLocale
+    property bool manualScroll: false
     signal localeConfirmed(string locale)
 
     readonly property var choices: [
@@ -34,8 +35,13 @@ QQC.Dialog {
 
     onAboutToShow: {
         selectedLocale = choices.some(item => item.code === preferredLocale) ? preferredLocale : ""
-        languageOptions.contentY = 0
+        manualScroll = false
+        const selected = languageRepeater.itemAt(choices.findIndex(item => item.code === selectedLocale))
+        if (compactLayout && selected)
+            selected.forceActiveFocus(Qt.OtherFocusReason)
+        Qt.callLater(languageOptions.reconcile)
     }
+    onOpened: languageOptions.reconcile()
 
     onAccepted: {
         if (selectedLocale !== preferredLocale)
@@ -71,15 +77,47 @@ QQC.Dialog {
             interactive: contentHeight > height
             QQC.ScrollBar.vertical: QQC.ScrollBar {}
             clip: true
+            onHeightChanged: Qt.callLater(reconcile)
+            onContentHeightChanged: Qt.callLater(reconcile)
+            onDragStarted: dialog.manualScroll = true
+            PointHandler {
+                onActiveChanged: if (active) dialog.manualScroll = true
+            }
+            function reconcile(): void {
+                if (!dialog.visible || !visible || dialog.manualScroll || moving || height <= 0)
+                    return
+                let target = null
+                for (let i = 0; i < languageRepeater.count; ++i) {
+                    const row = languageRepeater.itemAt(i)
+                    if (row && row.activeFocus) {
+                        target = row
+                        break
+                    }
+                }
+                if (!target)
+                    target = languageRepeater.itemAt(dialog.choices.findIndex(item => item.code === dialog.selectedLocale))
+                if (target)
+                    reveal(target)
+            }
+            function reveal(item): void {
+                const top = item.mapToItem(languageRows, 0, 0).y
+                const bottom = top + item.height
+                if (top < contentY)
+                    contentY = top
+                else if (bottom > contentY + height)
+                    contentY = Math.min(contentHeight - height, bottom - height)
+            }
             ColumnLayout {
                 id: languageRows
                 width: languageOptions.width
                 spacing: 0
                 readonly property real scrollBarGutter: Kirigami.Units.largeSpacing * 2
                 Repeater {
+                    id: languageRepeater
                     model: dialog.choices
                     QQC.RadioDelegate {
                         required property var modelData
+                        required property int index
                         objectName: "displayLanguageRadio-" + modelData.code
                         text: modelData.label
                         checked: dialog.selectedLocale === modelData.code
@@ -87,6 +125,8 @@ QQC.Dialog {
                         Layout.minimumHeight: 48
                         Layout.leftMargin: languageRows.scrollBarGutter
                         Layout.rightMargin: languageRows.scrollBarGutter
+                        activeFocusOnTab: true
+                        onActiveFocusChanged: if (activeFocus) languageOptions.reveal(this)
                         onClicked: dialog.selectedLocale = modelData.code
                     }
                 }

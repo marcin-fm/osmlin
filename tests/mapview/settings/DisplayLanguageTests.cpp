@@ -13,6 +13,43 @@
 
 using namespace MapViewTestSupport;
 
+void PreferencesTest::displayLanguageFocusAndResize()
+{
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 320}, {QStringLiteral("height"), 530}});
+    QVERIFY(window);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("displayLanguageDialog"));
+    QVERIFY(dialog);
+    QVERIFY(dialog->setProperty("preferredLocale", QStringLiteral("ar")));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    window->resize(580, 258);
+    auto *options = sceneItem(window->contentItem(), QStringLiteral("displayLanguageOptions"));
+    auto *arabic = sceneItem(window->contentItem(), QStringLiteral("displayLanguageRadio-ar"));
+    QVERIFY(options && arabic);
+    const auto fullyVisible = [options](QQuickItem *row) {
+        const auto bounds = row->mapRectToItem(options, row->boundingRect());
+        return bounds.top() >= -0.5 && bounds.bottom() <= options->height() + 0.5;
+    };
+    QTRY_VERIFY(options->height() < options->property("contentHeight").toReal());
+    QTRY_VERIFY(fullyVisible(arabic));
+    QCOMPARE(dialog->property("selectedLocale").toString(), QStringLiteral("ar"));
+    auto *english = sceneItem(window->contentItem(), QStringLiteral("displayLanguageRadio-en"));
+    QVERIFY(english);
+    english->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(english->hasActiveFocus());
+    QTRY_VERIFY(fullyVisible(english));
+    QCOMPARE(dialog->property("selectedLocale").toString(), QStringLiteral("ar"));
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(dialog->property("selectedLocale").toString(), QStringLiteral("en"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_COMPARE(dialog->property("selectedLocale").toString(), QStringLiteral("ar"));
+    QTRY_VERIFY(fullyVisible(arabic));
+}
+
 void PreferencesTest::displayLanguageSwipeLeavesMapStill()
 {
     QQmlApplicationEngine engine;

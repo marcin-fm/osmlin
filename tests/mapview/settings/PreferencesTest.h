@@ -10,6 +10,7 @@ private slots:
     void cleanup();
     void selectsDisplayLanguageWithTouch();
     void displayLanguageSwipeLeavesMapStill();
+    void displayLanguageFocusAndResize();
     void changesCompactUnitsWithKeyboard_data();
     void changesCompactUnitsWithKeyboard();
     void formatsProfileUnits();
