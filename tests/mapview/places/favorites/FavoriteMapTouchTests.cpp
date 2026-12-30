@@ -8,6 +8,7 @@
 #include "search/MapSearch.h"
 #include "map/MapSession.h"
 #include "places/Favorites.h"
+#include "editing/OsmNotes.h"
 #include "search/poi-interpretation/PoiInterpretation.h"
 
 #include <QClipboard>
@@ -17,6 +18,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QRegularExpression>
+#include <QSet>
 #include <QSettings>
 #include <QStyleHints>
 #include <QTemporaryDir>
@@ -323,7 +325,17 @@ void SavedPlaceSelectionTest::selectsVisibleFavoritesWithTouch()
     QTest::qWait(1000);
     timedTap(tapPoint);
     QTRY_COMPARE_WITH_TIMEOUT(multiplePoisSelected.size(), 3, 5000);
-    QTRY_VERIFY((secondChoice = visibleItemWithText(window, secondLabel)));
+    const auto refreshedChoices = multiplePoisSelected.last().first().toList();
+    QVariantMap refreshedSecond;
+    for (const auto &candidate : refreshedChoices) {
+        const auto details = candidate.toMap();
+        if (details.value(QStringLiteral("address")).toString() == QStringLiteral("Second address"))
+            refreshedSecond = details;
+    }
+    QVERIFY(!refreshedSecond.isEmpty());
+    const auto refreshedSecondLabel = name + QStringLiteral(" — Favorite %1 — Group Two — Second address")
+        .arg(refreshedSecond.value(QStringLiteral("favoriteIndex")).toInt() + 1);
+    QTRY_VERIFY((secondChoice = visibleItemWithText(window, refreshedSecondLabel)));
     timedTap(sceneCenter(secondChoice));
     QTRY_VERIFY(panel->property("opened").toBool());
     QCOMPARE(panel->property("placeName").toString(), name);
@@ -454,4 +466,31 @@ void SavedPlaceSelectionTest::selectsVisibleFavoritesWithTouch()
     QCOMPARE(mapPointSelected.size(), 0);
     QVERIFY(!panel->property("opened").toBool());
     map->setFavorites(nullptr);
+
+    // Two notes on the same layer must both reach the chooser, not just
+    // whichever note happened to be nearest.
+    OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings);
+    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("First note")));
+    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Second note")));
+    map->setOsmNotes(&notes);
+    map->showPlace(location);
+    map->clearSelectedPlace();
+    QTRY_VERIFY(QLineF(map->center(), location).length() < 0.00001);
+    QTest::qWait(1000);
+    multiplePoisSelected.clear();
+    QSignalSpy noteSelected(map, &MapView::osmNoteSelected);
+    timedTap(tapPoint);
+    QTRY_COMPARE_WITH_TIMEOUT(multiplePoisSelected.size(), 1, 5000);
+    const auto noteChoices = multiplePoisSelected.first().first().toList();
+    QCOMPARE(noteChoices.size(), 2);
+    QSet<QString> noteNames;
+    for (const auto &choice : noteChoices)
+        noteNames.insert(choice.toMap().value(QStringLiteral("name")).toString());
+    QCOMPARE(noteNames, QSet<QString>({QStringLiteral("-2"), QStringLiteral("-3")}));
+    QQuickItem *secondNote = nullptr;
+    QTRY_VERIFY((secondNote = visibleItemWithText(window, QStringLiteral("-3 — OSM note"))));
+    timedTap(sceneCenter(secondNote));
+    QTRY_COMPARE(noteSelected.size(), 1);
+    QCOMPARE(noteSelected.first().first().toString(), QStringLiteral("-3"));
+    map->setOsmNotes(nullptr);
 }

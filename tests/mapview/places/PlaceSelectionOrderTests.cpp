@@ -11,6 +11,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickWindow>
+#include <QStyleHints>
 #include <QtTest>
 #include <OsmAndCore/Map/IMapRenderer.h>
 #include <OsmAndCore/Utilities.h>
@@ -344,12 +345,14 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
     auto *touch = QTest::createTouchDevice();
     const auto cancelPosition = MapViewTestSupport::sceneCenter(cancel);
     QTest::touchEvent(window, touch).press(0, cancelPosition, window).commit();
+    QTest::qWait(50);
     QTest::touchEvent(window, touch).release(0, cancelPosition, window).commit();
     QTRY_VERIFY(!chooser->property("opened").toBool());
     QVERIFY(!panel->property("opened").toBool());
     QCOMPARE(pending->load(), 1);
     release();
     QTRY_VERIFY_WITH_TIMEOUT(QLineF(map->center(), center).length() > 0.00001, 5000);
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 100);
 
     map->showPlace(center);
     QTRY_VERIFY(QLineF(map->center(), center).length() < 0.00001);
@@ -361,6 +364,7 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
     QTRY_VERIFY((choice = MapViewTestSupport::visibleItemWithText(window, QStringLiteral("B — Cafe"))));
     const auto choicePosition = MapViewTestSupport::sceneCenter(choice);
     QTest::touchEvent(window, touch).press(0, choicePosition, window).commit();
+    QTest::qWait(50);
     QTest::touchEvent(window, touch).release(0, choicePosition, window).commit();
     QTRY_VERIFY(!chooser->property("opened").toBool());
     QTRY_COMPARE(panel->property("location").toPointF(), b);

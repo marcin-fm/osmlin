@@ -127,6 +127,8 @@ void MapViewTest::selectsCrowdedMapPoisWithTouch()
         panelPoi = panelPoi.value<QJSValue>().toVariant();
     QCOMPARE(panelPoi.toMap().value(QStringLiteral("id")).toString(), id);
     QCOMPARE(opened.size(), 1);
+    QCOMPARE(singles.size(), 1);
+    QCOMPARE(singles.first().at(4).toMap().value(QStringLiteral("id")).toString(), id);
     saveScreenshot(window, QStringLiteral("crowded-poi-second.png"));
     QQuickItem *close = nullptr;
     QTRY_VERIFY((close = sceneItem(panel, QStringLiteral("closePlace"))) && close->isVisible());
@@ -143,6 +145,6 @@ void MapViewTest::selectsCrowdedMapPoisWithTouch()
     QCOMPARE(opened.size(), 0);
     QVERIFY(!panel->property("opened").toBool());
     QCOMPARE(points.size(), 0);
-    QCOMPARE(singles.size(), 0);
+    QCOMPARE(singles.size(), 1); // Cancel emits no further selection.
     saveScreenshot(window, QStringLiteral("crowded-poi-cancel.png"));
 }
