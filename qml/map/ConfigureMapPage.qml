@@ -155,7 +155,14 @@ Kirigami.ScrollablePage {
                 objectName: "showDistanceByTap"
                 text: qsTr("Show distance by tap")
                 checked: page.mapView.distanceByTap
-                onToggled: page.mapView.distanceByTap = checked
+                VerticalTouchSwipeGuard { id: distanceSwipe }
+                onToggled: {
+                    if (distanceSwipe.swiped) {
+                        checked = Qt.binding(() => page.mapView.distanceByTap)
+                        return
+                    }
+                    page.mapView.distanceByTap = checked
+                }
             }
             QQC.Label {
                 Layout.fillWidth: true

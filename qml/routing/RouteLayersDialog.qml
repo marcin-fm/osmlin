@@ -124,7 +124,14 @@ QQC.Dialog {
                             text: row.modelData.name
                             enabled: row.modelData.supported
                             checked: row.layerEnabled
-                            onToggled: dialog.mapView.setRouteLayerEnabled(row.layerId, checked)
+                            VerticalTouchSwipeGuard { id: routeSwipe }
+                            onToggled: {
+                                if (routeSwipe.swiped) {
+                                    checked = Qt.binding(() => row.layerEnabled)
+                                    return
+                                }
+                                dialog.mapView.setRouteLayerEnabled(row.layerId, checked)
+                            }
 
                             contentItem: RowLayout {
                                 spacing: Kirigami.Units.largeSpacing
