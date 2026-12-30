@@ -522,6 +522,66 @@ static bool obstructGroupStore(const QString &path)
     return QFile::rename(path, path + QStringLiteral(".saved")) && QDir().mkdir(path);
 }
 
+void MapViewTest::movesFavoriteToDefaultGroupWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    QVERIFY(favorites.add(QStringLiteral("First"), QString(), QPointF(0.001, 0.001)));
+    QVERIFY(favorites.add(QStringLiteral("Second"), QStringLiteral("Trips"), QPointF(0.002, 0.002)));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                           {QStringLiteral("width"), 360}, {QStringLiteral("height"), 580}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *action = window->findChild<QObject *>(QStringLiteral("favoritesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("moveFavoriteDialog"));
+    QVERIFY(dialog);
+    const auto open = [&] {
+        return dialog->setProperty("row", 1) && dialog->setProperty("group", QStringLiteral("Trips"))
+            && dialog->setProperty("original", favorites.favoriteDetails(1))
+            && QMetaObject::invokeMethod(dialog, "open");
+    };
+    QVERIFY(open());
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTest::qWait(500);
+    auto *destination = sceneItem(window->contentItem(), QStringLiteral("favoriteDestination"));
+    QVERIFY(destination);
+    auto *touch = QTest::createTouchDevice();
+    QVERIFY(CheckedTouch::tapControl(window, touch, destination));
+    QTest::qWait(300);
+    QList<QQuickItem *> pending{window->contentItem()};
+    QQuickItem *option = nullptr;
+    while (!pending.isEmpty()) {
+        auto *item = pending.takeLast();
+        if (item->objectName() == QStringLiteral("favoriteDestinationOption")
+            && item->property("modelData").toString().isEmpty())
+            option = item;
+        pending.append(item->childItems());
+    }
+    QVERIFY(option && option->isVisible());
+    QCOMPARE(option->property("text").toString(), QStringLiteral("Favorites"));
+    QVERIFY(option->height() >= destination->height() * 0.7);
+    QVERIFY(CheckedTouch::tapControl(window, touch, option));
+    QTRY_COMPARE(destination->property("currentText").toString(), QString());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(favorites.favoriteDetails(1).value(QStringLiteral("group")).toString(), QStringLiteral("Trips"));
+    QVERIFY(open());
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTest::qWait(500);
+    QVERIFY(CheckedTouch::tapControl(window, touch, destination));
+    QTest::qWait(300);
+    QVERIFY(CheckedTouch::tapControl(window, touch, option));
+    QTRY_COMPARE(destination->property("currentText").toString(), QString());
+    auto *confirm = sceneItem(window->contentItem(), QStringLiteral("confirmFavoriteMove"));
+    QVERIFY(confirm && CheckedTouch::tapControl(window, touch, confirm));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(favorites.favoriteDetails(1).value(QStringLiteral("group")).toString(), QString());
+}
+
 static bool restoreGroupStore(const QString &path)
 {
     return QDir().rmdir(path) && QFile::rename(path + QStringLiteral(".saved"), path);
