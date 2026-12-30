@@ -101,9 +101,19 @@ Item {
         TravelArticlePage {
             id: article
             required property TravelGuidePage guides
+            property var linkedReturnPage: null
+            property var linkedReturnPosition: null
             guide: workflow.guide
             wikipediaDownloadsAvailable: workflow.downloads !== null
-            onCloseRequested: workflow.layers.pop()
+            onCloseRequested: {
+                const source = linkedReturnPage
+                const position = linkedReturnPosition
+                linkedReturnPage = null
+                linkedReturnPosition = null
+                workflow.layers.pop()
+                if (source && position)
+                    source.restoreLinkedPosition(position)
+            }
             onMapRequested: (location, title, detail) => {
                 workflow.rememberTravel()
                 workflow.savedPlaceRequested(location, title, detail)
@@ -113,8 +123,15 @@ Item {
                 workflow.downloads.selectStandardMapAt(location, title)
                 workflow.mapDownloadsRequested()
             }
-            onLinkedArticleRequested: entry => workflow.layers.push(workflow.articlePage,
-                {article: entry, guides: article.guides, returnsToArticle: true})
+            onLinkedArticleRequested: entry => {
+                const position = article.captureLinkedPosition()
+                const child = workflow.layers.push(workflow.articlePage,
+                    {article: entry, guides: article.guides, returnsToArticle: true})
+                if (child) {
+                    child.linkedReturnPage = article
+                    child.linkedReturnPosition = position
+                }
+            }
             onLinkedLocationRequested: target => {
                 workflow.rememberTravel()
                 workflow.geoLinkRequested(target)

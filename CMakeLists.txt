@@ -1584,6 +1584,7 @@ if(BUILD_TESTING)
         tests/mapview/astronomy/AstronomyTest.h
         tests/mapview/astronomy/SunriseSunsetTests.cpp
         tests/mapview/articles/OfflineArticleTests.cpp
+        tests/mapview/articles/ArticleReturnTests.cpp
         tests/mapview/articles/WikipediaLookupTests.cpp
         tests/mapview/offline-maps/OfflineMapsTest.h
         tests/mapview/offline-maps/MapFilePickerTests.cpp
