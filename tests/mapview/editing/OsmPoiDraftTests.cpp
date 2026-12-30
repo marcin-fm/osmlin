@@ -188,6 +188,65 @@ static void saveCafeAfterInvalidTags(QQuickWindow *window, OsmPoiEdits &edits, c
     QTRY_COMPARE(edits.drafts().size(), 1);
 }
 
+void OsmEditingTest::poiValidationVisible_data()
+{
+    QTest::addColumn<QSize>("size");
+    QTest::addColumn<QString>("tags");
+    QTest::newRow("landscape-empty") << QSize(580, 258) << QString();
+    QTest::newRow("landscape-malformed") << QSize(580, 258) << QStringLiteral("amenity");
+    QTest::newRow("portrait-empty") << QSize(360, 580) << QString();
+    QTest::newRow("portrait-malformed") << QSize(360, 580) << QStringLiteral("amenity");
+}
+
+void OsmEditingTest::poiValidationVisible()
+{
+    QFETCH(QSize, size);
+    QFETCH(QString, tags);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    OsmPoiEdits edits(directory.filePath(QStringLiteral("poi.sqlite")));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{"width", 390}, {"height", 720},
+                                           {"osmPoiEdits", QVariant::fromValue(&edits)}});
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *touch = QTest::createTouchDevice();
+    const auto position = sceneCenter(map) + QPoint(40, 35);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placePanel"))->isVisible());
+    QTest::touchEvent(window, touch).release(0, position, window);
+    tapPlaceAction(window, touch, "editOsmPoi");
+    if (QTest::currentTestFailed()) return;
+    auto find = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    QTRY_VERIFY(find("osmPoiName") && find("osmPoiName")->isVisible());
+    const QString name = tags.isEmpty() ? QString() : QStringLiteral("Test place");
+    QVERIFY(find("osmPoiName")->setProperty("text", name));
+    QVERIFY(find("osmPoiTags")->setProperty("text", tags));
+    window->resize(size);
+    QTRY_COMPARE(window->size(), size);
+    auto *save = find("saveOsmPoiDraft");
+    QVERIFY(save);
+    const auto point = sceneCenter(save);
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    auto *error = find("osmPoiEditorError");
+    QTRY_VERIFY(error && error->isVisible());
+    QVERIFY(!error->property("text").toString().isEmpty());
+    const QRectF bounds(error->mapToScene(QPointF(0, 0)), error->size());
+    QVERIFY2(bounds.top() >= 0 && bounds.bottom() <= window->height(), qPrintable(QString::number(bounds.bottom())));
+    QCOMPARE(edits.drafts().size(), 0);
+    QCOMPARE(find("osmPoiName")->property("text").toString(), name);
+    QCOMPARE(find("osmPoiTags")->property("text").toString(), tags);
+    QVERIFY(find("osmPoiTags")->setProperty("text", QStringLiteral("amenity=cafe")));
+    const auto second = sceneCenter(save);
+    QTest::touchEvent(window, touch).press(0, second, window);
+    QTest::touchEvent(window, touch).release(0, second, window);
+    QTRY_COMPARE(edits.drafts().size(), 1);
+}
+
 void OsmEditingTest::draftsOsmPoiWithTouch()
 {
     const QTemporaryDir directory;

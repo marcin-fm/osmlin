@@ -17,6 +17,8 @@ private slots:
     void uploadsOsmGpxTraces();
     void uploadsOsmGpxWithTouch();
     void draftsOsmPoiWithTouch();
+    void poiValidationVisible_data();
+    void poiValidationVisible();
     void confirmsRealPoiDeletionWithTouch();
     void publishesOsmBulkDrafts();
     void refusesAmbiguousNoteRetry();
