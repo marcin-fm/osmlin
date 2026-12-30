@@ -25,6 +25,61 @@
 
 using namespace MapViewTestSupport;
 
+namespace {
+bool revealAndTap(QQuickWindow *window, QPointingDevice *touch, QQuickItem *control);
+}
+
+void PreferencesTest::keepsProjectedCoordinateFieldsReachable()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 600}, {QStringLiteral("height"), 240},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *action = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(item("advancedCoordinateSearch"));
+    QVERIFY(layersReady(window));
+    QVERIFY(revealAndTap(window, touch, item("advancedCoordinateSearch")));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("coordinateSearchDialog"));
+    QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+    QVERIFY(dialog->setProperty("formatId", QStringLiteral("epsg:5825")));
+    auto *first = item("coordinateSearchFirst");
+    auto *second = item("coordinateSearchNorthing");
+    auto *cancel = item("cancelCoordinateSearch");
+    auto *show = item("showCoordinateSearch");
+    QVERIFY(first && second && cancel && show);
+    QVERIFY(layersReady(window));
+    for (auto *field : {first, second}) {
+        revealControl(field);
+        QVERIFY(waitForFramePresentation(window));
+        saveScreenshot(window, field == first ? QStringLiteral("coordinate-first-short.png")
+                                              : QStringLiteral("coordinate-second-short.png"));
+        QTRY_VERIFY(!field->mapRectToScene(field->boundingRect()).intersects(
+            cancel->mapRectToScene(cancel->boundingRect())));
+        QTRY_VERIFY(!field->mapRectToScene(field->boundingRect()).intersects(
+            show->mapRectToScene(show->boundingRect())));
+        const auto pos = field->mapToScene(QPointF(field->width() - 20, field->height() / 2)).toPoint();
+        QTest::touchEvent(window, touch).press(0, pos, window);
+        QTest::touchEvent(window, touch).release(0, pos, window);
+        QTRY_VERIFY(field->hasActiveFocus());
+        QVERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_1);
+        QTRY_COMPARE(field->property("text").toString(), QStringLiteral("1"));
+    }
+    QVERIFY(show->isEnabled());
+    QVERIFY(revealAndTap(window, touch, cancel));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+}
+
 void PreferencesTest::roundTripsCoordinateFormats()
 {
     const QPointF bern(7.43863, 46.95108);

@@ -26,4 +26,5 @@ private slots:
     void searchesProjectedCoordinateSystems();
     void changesCoordinateFormatsWithTouch();
     void opensProjectedCoordinatesWithTouch();
+    void keepsProjectedCoordinateFieldsReachable();
 };
