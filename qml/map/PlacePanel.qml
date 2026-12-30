@@ -523,6 +523,7 @@ QQC.Pane {
 
         Flow {
             Layout.fillWidth: true
+            visible: !panel.compactLayout || panel.wikipedia
             spacing: Kirigami.Units.smallSpacing
 
             QQC.Button {

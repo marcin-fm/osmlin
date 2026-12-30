@@ -40,6 +40,8 @@ private slots:
     void closesMarkerActionsOnScroll();
     void scrollsEmptyMarkerInstructionsWithTouch();
     void scrollsPlaceCoordinatesWithoutPanningMap();
+    void compactPlaceCoordinatesRemainReachable();
+    void savedFavoriteCoordinatesRemainReachable();
     void observesPlaceSelectionPublicationOrder();
     void observesReentrantPlaceReplacementDuringDismissal();
     void revealsSelectedPlaceAboveCompactSheet();

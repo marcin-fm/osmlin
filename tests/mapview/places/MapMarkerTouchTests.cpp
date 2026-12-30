@@ -6,6 +6,8 @@
 #include "mapview/MainWindow.h"
 #include "map/MapView.h"
 #include "places/MapMarkers.h"
+#include "places/Favorites.h"
+#include "tracks/Tracks.h"
 #include "settings/ApplicationProfiles.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "mapview/CheckedTouch.h"
@@ -191,6 +193,128 @@ struct MarkerFrames
         return stablePinFrames >= 3;
     }
 };
+}
+
+void MapMarkerTest::savedFavoriteCoordinatesRemainReachable()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(favorites.add(QStringLiteral("Sample 02"), QStringLiteral("Trips"), {0.002, 0.002}));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 360}, {QStringLiteral("height"), 580},
+                                           {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    QVERIFY(QMetaObject::invokeMethod(window, "openMyPlaces", Q_ARG(QVariant, QVariant(1))));
+    QTRY_VERIFY(layersReady(window));
+    QQuickItem *page = nullptr;
+    QTRY_VERIFY((page = sceneItem(window->contentItem(), QStringLiteral("myPlacesPage"))));
+    QVERIFY(QMetaObject::invokeMethod(page, "placeChosen", Q_ARG(QPointF, QPointF(0.002, 0.002)),
+                                     Q_ARG(QString, QStringLiteral("Sample 02")),
+                                     Q_ARG(QString, QStringLiteral("Trips")), Q_ARG(QString, QString())));
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    QTRY_VERIFY(panel && panel->isVisible());
+    QVERIFY(waitForFramePresentation(window));
+    QTest::qWait(500);
+    window->resize(580, 258);
+    QTRY_COMPARE(window->width(), 580);
+    QTest::qWait(500);
+    auto *details = sceneItem(window->contentItem(), QStringLiteral("placeDetailsScroll"));
+    auto *coordinates = sceneItem(window->contentItem(), QStringLiteral("togglePlaceCoordinates"));
+    QVERIFY(details && coordinates);
+    auto *touch = QTest::createTouchDevice();
+    for (int attempt = 0; attempt < 8 && !details->property("atYEnd").toBool(); ++attempt) {
+        const QPoint start = details->mapToScene({details->width() * 0.6, details->height() - 12}).toPoint();
+        const int distance = qRound(details->height() * 0.7);
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 10; ++step) {
+            QTest::qWait(25);
+            QTest::touchEvent(window, touch).move(0, start - QPoint(0, distance * step / 10), window);
+        }
+        QTest::touchEvent(window, touch).release(0, start - QPoint(0, distance), window);
+        QTRY_VERIFY(!details->property("moving").toBool());
+    }
+    QVERIFY(details->property("atYEnd").toBool());
+    QPointF center;
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(coordinates, center));
+    QVERIFY(CheckedTouch::tapControl(window, touch, coordinates));
+    QTRY_VERIFY(panel->property("coordinatesExpanded").toBool());
+}
+
+void MapMarkerTest::compactPlaceCoordinatesRemainReachable()
+{
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 580}, {QStringLiteral("height"), 258}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({testMap()}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    auto *panel = item("placePanel");
+    QVERIFY(panel);
+    const QPoint selection(280, 80);
+    QTest::touchEvent(window, touch).press(0, selection, window);
+    QTRY_VERIFY(panel->isVisible());
+    QTest::touchEvent(window, touch).release(0, selection, window);
+    auto *details = item("placeDetailsScroll");
+    auto *coordinates = item("togglePlaceCoordinates");
+    QVERIFY(details && coordinates);
+    const auto swipeToEnd = [&] {
+        for (int attempt = 0; attempt < 8 && !details->property("atYEnd").toBool(); ++attempt) {
+            const QPoint start = details->mapToScene({details->width() * 0.6, details->height() - 12}).toPoint();
+            const int distance = qRound(details->height() * 0.7);
+            QTest::touchEvent(window, touch).press(0, start, window);
+            for (int step = 1; step <= 10; ++step) {
+                QTest::qWait(25);
+                QTest::touchEvent(window, touch).move(0, start - QPoint(0, distance * step / 10), window);
+            }
+            QTest::touchEvent(window, touch).release(0, start - QPoint(0, distance), window);
+            QTRY_VERIFY(!details->property("moving").toBool());
+        }
+        QVERIFY(details->property("atYEnd").toBool());
+    };
+    swipeToEnd();
+    QPointF center;
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(coordinates, center));
+    QVERIFY(CheckedTouch::tapControl(window, touch, coordinates));
+    QTRY_VERIFY(panel->property("coordinatesExpanded").toBool());
+    QTRY_VERIFY(details->property("contentHeight").toReal() > details->height());
+    QTest::qWait(250);
+    swipeToEnd();
+    auto *link = item("copyPlaceCoordinatesMapLink");
+    QVERIFY(link && CheckedTouch::centerVisibleThroughClips(link, center));
+    window->resize(360, 580);
+    QTRY_COMPARE(window->width(), 360);
+    QTRY_VERIFY(panel->property("compactLayout").toBool());
+    QTRY_VERIFY(!details->property("moving").toBool());
+    swipeToEnd();
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(link, center));
+    window->resize(580, 258);
+    QTRY_COMPARE(window->width(), 580);
+    map->poiSelected(QPointF(24.16, 56.92), QStringLiteral("Library"), QStringLiteral("Books"), true,
+                     {{QStringLiteral("id"), QStringLiteral("synthetic-poi")}});
+    QTRY_VERIFY(panel->property("wikipedia").toBool());
+    auto *wikipedia = item("readWikipedia");
+    QTRY_VERIFY(wikipedia && wikipedia->isVisible());
+    QTest::qWait(250);
+    swipeToEnd();
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(wikipedia, center));
+    QSignalSpy action(panel, SIGNAL(wikipediaRequested()));
+    QVERIFY(action.isValid());
+    QVERIFY(CheckedTouch::tapControl(window, touch, wikipedia));
+    QTRY_COMPARE(action.size(), 1);
+    map->mapPointSelected(QPointF(24.17, 56.92));
+    QTRY_VERIFY(!panel->property("wikipedia").toBool());
+    QTRY_VERIFY(!wikipedia->isVisible());
+    window->resize(1090, 710);
+    QTRY_VERIFY(!panel->property("compactLayout").toBool());
+    QTRY_VERIFY(item("copyPlace") && item("copyPlace")->isVisible());
 }
 
 void MapMarkerTest::scrollsPlaceCoordinatesWithoutPanningMap()
