@@ -191,7 +191,10 @@ Kirigami.ScrollablePage {
             visible: !!page.objectDetails
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: page.objectDetails ? page.describeObject(page.objectDetails) : ""
+            text: page.objectDetails
+                  ? page.describeObject(page.objectDetails)
+                    + (page.objectDetails.altitude < 0 ? qsTr(" · Below horizon") : "")
+                  : ""
         }
 
         Item {

@@ -13,6 +13,7 @@ private slots:
     void scrollsEclipsesInLandscape_data();
     void scrollsEclipsesInLandscape();
     void scrollsSkyObjectsWithTouch();
+    void explainsSelectedObjectBelowHorizon();
     void selectsSkyObjectsWithKeyboard();
     void calculatesSunriseAndSunset();
     void checksPolarDayAndNight();
