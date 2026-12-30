@@ -572,7 +572,11 @@ void MapViewTest::readsTravelGuideWithTouch()
     QTRY_VERIFY(item("returnToTravelArticle") && item("returnToTravelArticle")->isVisible());
     QVERIFY(currentPageAfterTransition());
     window->showNormal();
-    for (const QSize size : {QSize(320, 530), QSize(360, 580)}) {
+    const auto previousDirection = QGuiApplication::layoutDirection();
+    const auto restoreDirection = qScopeGuard([&] { QGuiApplication::setLayoutDirection(previousDirection); });
+    for (const auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+      QGuiApplication::setLayoutDirection(direction);
+      for (const QSize size : {QSize(320, 530), QSize(360, 580)}) {
         window->resize(size);
         QTRY_COMPARE(window->size(), size);
         QTest::qWait(1000);
@@ -580,10 +584,23 @@ void MapViewTest::readsTravelGuideWithTouch()
         auto *searchButton = item("compactAction-searchAction");
         auto *returnButton = item("returnToTravelArticle");
         QVERIFY(returnButton && returnButton->isVisible());
-        const QRectF searchRect(searchButton->mapToScene(QPointF()), searchButton->size());
-        const QRectF returnRect(returnButton->mapToScene(QPointF()), returnButton->size());
-        QVERIFY(!searchRect.intersects(returnRect));
+        const auto originalText = returnButton->property("text");
+        for (const auto &label : {originalText.toString(), QStringLiteral("Return to Wikipedia article"),
+                                  QStringLiteral("Return to an exceptionally long translated Wikipedia article")}) {
+            QVERIFY(returnButton->setProperty("text", label));
+            QTest::qWait(100);
+            const QRectF returnRect(returnButton->mapToScene(QPointF()), returnButton->size());
+            for (auto *other : {searchButton, item("mapCompass"), item("mapStatusMessage")}) {
+                if (other && other->isVisible()) {
+                    const QRectF otherRect(other->mapToScene(QPointF()), other->size());
+                    QVERIFY(!otherRect.intersects(returnRect));
+                }
+            }
+        }
+        QVERIFY(returnButton->setProperty("text", originalText));
+      }
     }
+    QGuiApplication::setLayoutDirection(previousDirection);
     window->showFullScreen();
     QVERIFY(tap("returnToTravelArticle"));
     QTRY_COMPARE(layers->property("depth").toInt(), 4);

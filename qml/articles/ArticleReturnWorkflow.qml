@@ -20,6 +20,7 @@ Item {
     required property real statusMessageY
     required property real statusMessageHeight
     required property real topActionsBottom
+    required property real compassBottom
     signal savedPlaceRequested(var location, string title, string detail)
     signal geoLinkRequested(var target)
     signal wikipediaDownloadsRequested(var location, string title)
@@ -45,11 +46,12 @@ Item {
 
     QQC.Button {
         objectName: "returnToTravelArticle"
-        y: Math.max(workflow.topActionsBottom,
+        y: Math.max(workflow.topActionsBottom, workflow.compassBottom,
                     workflow.statusMessageVisible ? workflow.statusMessageY + workflow.statusMessageHeight : 0)
            + Kirigami.Units.largeSpacing
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.margins: Kirigami.Units.largeSpacing
+        width: Math.min(implicitWidth, parent.width - 2 * Kirigami.Units.largeSpacing)
         visible: workflow.available
         text: workflow.wikipediaContext
               ? qsTranslate("Main", "Return to Wikipedia article")

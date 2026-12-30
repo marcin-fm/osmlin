@@ -317,6 +317,7 @@ Kirigami.Page {
         statusMessageY: mapAvailability.y + mapAvailability.statusMessageItem.y
         statusMessageHeight: mapAvailability.statusMessageItem.height
         topActionsBottom: topActions.visible ? topActions.y + topActions.height : 0
+        compassBottom: page.compactMapChrome ? mapZoomPanel.compassBottom : 0
         onDismissPlaceRequested: placePanel.dismiss()
     }
 
