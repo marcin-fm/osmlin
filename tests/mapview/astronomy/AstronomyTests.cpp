@@ -366,6 +366,47 @@ void AstronomyTest::selectsSkyObjectsWithKeyboard()
     QCOMPARE(page->property("selectedName").toString(), QStringLiteral("Mars"));
 }
 
+void AstronomyTest::explainsSelectedObjectBelowHorizon()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    BundledPlugins plugins(settings);
+    Astronomy astronomy(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+        {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+        {QStringLiteral("astronomy"), QVariant::fromValue(&astronomy)}});
+    QVERIFY(window);
+    QPointingDevice *touch = nullptr;
+    QQuickItem *page = nullptr;
+    openSkyFromDrawer(window, plugins, touch, page);
+    if (QTest::currentTestFailed())
+        return;
+    auto *label = sceneItem(page, QStringLiteral("astronomySelectedObject"));
+    QVERIFY(label);
+    QVERIFY(page->setProperty("selectedName", QStringLiteral("Mars")));
+    const auto setAltitude = [&](double altitude) {
+        return page->setProperty("sky", QVariantList{QVariantMap{
+            {QStringLiteral("name"), QStringLiteral("Mars")},
+            {QStringLiteral("azimuth"), 111.5}, {QStringLiteral("altitude"), altitude}}});
+    };
+    QVERIFY(setAltitude(-2.5));
+    QTRY_VERIFY(label->isVisible());
+    QVERIFY(label->property("text").toString().contains(QStringLiteral("Below horizon")));
+    auto *marker = sceneItem(page, QStringLiteral("astronomyMarker-Mars"));
+    QTRY_VERIFY(marker && !marker->isVisible());
+    QVERIFY(setAltitude(0));
+    QTRY_VERIFY(!label->property("text").toString().contains(QStringLiteral("Below horizon")));
+    QTRY_VERIFY((marker = sceneItem(page, QStringLiteral("astronomyMarker-Mars"))) && marker->isVisible());
+    QVERIFY(setAltitude(11.7));
+    QTRY_VERIFY(!label->property("text").toString().contains(QStringLiteral("Below horizon")));
+    QCOMPARE(page->property("selectedName").toString(), QStringLiteral("Mars"));
+    QVERIFY(setAltitude(-0.1));
+    QTRY_VERIFY(label->property("text").toString().contains(QStringLiteral("Below horizon")));
+    QTRY_VERIFY((marker = sceneItem(page, QStringLiteral("astronomyMarker-Mars"))) && !marker->isVisible());
+}
+
 void AstronomyTest::scrollsSkyObjectsWithTouch()
 {
     const QTemporaryDir directory;
