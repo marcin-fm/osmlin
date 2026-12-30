@@ -106,6 +106,7 @@ QQC.Dialog {
                 from: 0
                 to: 23
                 editable: true
+                live: true
             }
             QQC.Label { text: qsTranslate("Main", "Minutes") }
             QQC.SpinBox {
@@ -134,7 +135,9 @@ QQC.Dialog {
             Layout.alignment: Qt.AlignRight
             text: dialog.removing ? qsTranslate("Main", "Remove") : qsTranslate("Main", "Save")
             enabled: dialog.removing || !limitedParking.checked
-                || parkingHours.value + parkingMinutes.value > 0
+                || (parkingHours.contentItem.text.trim().length > 0
+                    && parkingHours.contentItem.acceptableInput
+                    && parkingHours.value + parkingMinutes.value > 0)
             onClicked: {
                 const duration = limitedParking.checked ? parkingHours.value * 60 + parkingMinutes.value : 0
                 const saved = dialog.removing ? dialog.favorites.removeParking()
