@@ -27,6 +27,21 @@ using MapDownloadFixtures::liveIndexEntry;
 using MapDownloadFixtures::liveObf;
 using MapDownloadFixtures::writeFile;
 
+static MapCatalog::Entry pluginUpdateEntry(const QTemporaryDir &directory)
+{
+    MapCatalog::Entry entry;
+    entry.fileName = fileName;
+    entry.archiveName = fileName;
+    entry.title = fileName;
+    entry.timestamp = mapTimestamp;
+    entry.downloadSize = 100;
+    entry.installedSize = 100;
+    entry.type = MapCatalog::Type::Standard;
+    entry.regionId = QStringLiteral("plugin:owner/first");
+    entry.sourceUrl = QUrl::fromLocalFile(directory.filePath(QStringLiteral("archive")));
+    return entry;
+}
+
 void MapDownloadsTest::batchConsentResumeSpaceReentry_data()
 {
     QTest::addColumn<bool>("destroy");
