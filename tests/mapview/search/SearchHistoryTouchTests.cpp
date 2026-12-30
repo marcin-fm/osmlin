@@ -299,6 +299,11 @@ void StartupSearchScenariosTest::reopensSearchHistoryWithTouch()
     QTRY_VERIFY(sourceFilter->isEnabled());
     QTRY_COMPARE(sourceFilter->property("currentIndex").toInt(), 2);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
+    QQuickItem *selectedRow = nullptr;
+    QTRY_VERIFY(QMetaObject::invokeMethod(historyList, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, selectedRow),
+                                         Q_ARG(int, 0)) && selectedRow && selectedRow->isVisible());
+    QCOMPARE(selectedRow->property("placeTitle").toString(), QStringLiteral("NavigationOnly"));
+    QVERIFY(selectedRow->property("placeTitle").toString() != QStringLiteral("Deleted.gpx"));
     chooseHistorySource(window, touch, sourceFilter, 1);
     if (QTest::currentTestFailed())
         return;
@@ -309,6 +314,11 @@ void StartupSearchScenariosTest::reopensSearchHistoryWithTouch()
     QTRY_VERIFY(sourceFilter->isEnabled());
     QTRY_COMPARE(sourceFilter->property("currentIndex").toInt(), 1);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
+    selectedRow = nullptr;
+    QTRY_VERIFY(QMetaObject::invokeMethod(historyList, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, selectedRow),
+                                         Q_ARG(int, 0)) && selectedRow && selectedRow->isVisible()
+                && selectedRow->property("placeTitle").toString() != QStringLiteral("NavigationOnly"));
+    QCOMPARE(selectedRow->property("historyAlternateName").toString(), QStringLiteral("Old trail"));
     auto *closeSearch = window->findChild<QObject *>(QStringLiteral("closeSearchAction"));
     QVERIFY(closeSearch && QMetaObject::invokeMethod(closeSearch, "trigger"));
     waitForLayers(window);
