@@ -464,6 +464,7 @@ set(osmlin_shared_sources
     src/tracks/route-info/RouteInfoSegments.cpp src/tracks/route-info/RouteInfoSegments.h
     src/tracks/rendering/TrackRenderer.cpp
     src/tracks/Tracks.cpp
+    src/tracks/filter/TrackFilterWorkflow.cpp
     src/tracks/library/TrackLibraryLoad.cpp
     src/tracks/library/TrackRows.cpp
     src/tracks/route-publication/TrackRoutePublication.cpp
