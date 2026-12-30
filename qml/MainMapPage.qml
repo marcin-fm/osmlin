@@ -102,6 +102,7 @@ Kirigami.Page {
         pageHeight: page.height
         placePanelY: placePanel.y
         routePanelY: routePanel.y
+        measurementPanelY: measurementPanel.y
         zoomPanelHeight: mapZoomPanel.height
         edgeSpacing: Kirigami.Units.largeSpacing
     }

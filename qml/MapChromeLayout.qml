@@ -17,6 +17,7 @@ QtObject {
     required property real pageHeight
     required property real placePanelY
     required property real routePanelY
+    required property real measurementPanelY
     required property real zoomPanelHeight
     required property real edgeSpacing
 
@@ -28,11 +29,11 @@ QtObject {
         && !placeDetailsExpanded
     readonly property bool compassAvailable: layerDepth === 1 && !placeDetailsExpanded
     readonly property real unobstructedBottom: placeVisible ? placePanelY
-        : routeVisible ? routePanelY : pageHeight
+        : routeVisible ? routePanelY : compact && measuring ? measurementPanelY : pageHeight
     readonly property real zoomPanelY: Math.max(edgeSpacing,
         unobstructedBottom - zoomPanelHeight - edgeSpacing)
 
     function fitsAbovePlace(bottom: real): bool {
-        return !compact || !placeVisible || bottom <= placePanelY
+        return !compact || (!placeVisible && !measuring) || bottom <= unobstructedBottom
     }
 }
