@@ -76,6 +76,7 @@ Kirigami.ScrollablePage {
     function invalidatePosition() {
         ++positionGeneration
         pendingPosition = null
+        rotationPosition = null
     }
     function scheduleRotationRestore(saved) {
         const generation = positionGeneration
