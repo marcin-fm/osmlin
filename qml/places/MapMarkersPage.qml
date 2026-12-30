@@ -470,6 +470,16 @@ Kirigami.ScrollablePage {
                             objectName: "favoriteMarkerGroup"
                             width: groupRows.width
                             text: modelData || qsTr("Favorites")
+                            leftPadding: mirrored ? indicator.width + spacing + Kirigami.Units.largeSpacing
+                                                  : Kirigami.Units.largeSpacing
+                            rightPadding: mirrored ? Kirigami.Units.largeSpacing
+                                                   : indicator.width + spacing + Kirigami.Units.largeSpacing
+                            contentItem: QQC.Label {
+                                objectName: "favoriteMarkerGroupLabel"
+                                text: parent.text
+                                wrapMode: Text.Wrap
+                                verticalAlignment: Text.AlignVCenter
+                            }
                             checked: page.markers.favoriteGroups.includes(modelData)
                             onToggled: {
                                 if (!page.markers.setFavoriteGroupEnabled(modelData, checked))
@@ -534,7 +544,8 @@ Kirigami.ScrollablePage {
 
             objectName: "mapMarkerEntry"
             width: ListView.view.width
-            implicitHeight: Kirigami.Units.gridUnit * 2.5
+            implicitHeight: Math.max(Kirigami.Units.gridUnit * 2.5,
+                                     contentItem.implicitHeight + topPadding + bottomPadding)
             rightPadding: controls.width + Kirigami.Units.largeSpacing
             text: markerName || qsTr("%1, %2").arg(markerLocation.y.toFixed(5)).arg(markerLocation.x.toFixed(5))
             onClicked: page.showMarker(markerLocation, text, markerId)
@@ -562,7 +573,7 @@ Kirigami.ScrollablePage {
                         visible: entry.fromFavorite || entry.trackFile.length > 0
                         text: entry.fromFavorite ? (entry.favoriteGroup || qsTr("Favorites")) : entry.trackGroup
                         font: Kirigami.Theme.smallFont
-                        elide: Text.ElideRight
+                        wrapMode: Text.Wrap
                     }
                 }
             }

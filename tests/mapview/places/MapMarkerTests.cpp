@@ -615,6 +615,66 @@ static void openFavoriteGroups(QQuickWindow *window, QObject *&dialog)
     QTRY_VERIFY(dialog->property("opened").toBool());
 }
 
+void MapMarkerTest::showsLongFavoriteMarkerGroups()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")), &favorites);
+    const QString prefix = QStringLiteral("Weekend rides with the family through the mountains group ");
+    for (int i = 1; i <= 3; ++i)
+        QVERIFY(favorites.add(QStringLiteral("Sample %1").arg(i),
+                              prefix + QStringLiteral("%1").arg(i, 2, 10, QLatin1Char('0')),
+                              QPointF(i * 0.001, i * 0.001)));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 360}, {QStringLiteral("height"), 580},
+                                           {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                           {QStringLiteral("markers"), QVariant::fromValue(&markers)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    QObject *dialog = nullptr;
+    openFavoriteGroups(window, dialog);
+    if (QTest::currentTestFailed())
+        return;
+    const auto findLabel = [&](const QString &name) -> QQuickItem * {
+        QList<QQuickItem *> pending{window->contentItem()};
+        while (!pending.isEmpty()) {
+            auto *item = pending.takeLast();
+            if (item->objectName() == QStringLiteral("favoriteMarkerGroupLabel")
+                && item->property("text").toString() == name)
+                return item;
+            pending.append(item->childItems());
+        }
+        return nullptr;
+    };
+    const QString selected = prefix + QStringLiteral("02");
+    QTRY_VERIFY(findLabel(selected));
+    auto *label = findLabel(selected);
+    QVERIFY(label->height() > label->property("font").value<QFont>().pointSizeF());
+    auto *delegate = label->parentItem();
+    QVERIFY(delegate);
+    QCOMPARE(delegate->objectName(), QStringLiteral("favoriteMarkerGroup"));
+    QTest::qWait(500);
+    QPointF target;
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(delegate, target));
+    auto *touch = QTest::createTouchDevice();
+    QVERIFY(CheckedTouch::tapControl(window, touch, delegate));
+    QTRY_VERIFY(markers.favoriteGroups().contains(selected));
+    QTRY_COMPARE(markers.activeMarkers().size(), 1);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    auto *subtitle = sceneItem(window->contentItem(), QStringLiteral("mapMarkerSubtitle"));
+    QTRY_VERIFY(subtitle && subtitle->isVisible());
+    QCOMPARE(subtitle->property("text").toString(), selected);
+    QVERIFY(subtitle->property("lineCount").toInt() > 1);
+    window->resize(1090, 710);
+    QTest::qWait(300);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(findLabel(selected));
+    QCOMPARE(findLabel(selected)->property("text").toString(), selected);
+}
+
 template<typename Tap>
 static void moveAllAndUndo(QQuickWindow *window, MapMarkers &markers, Favorites &favorites,
                            const Tap &tap)

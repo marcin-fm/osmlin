@@ -33,6 +33,7 @@ private slots:
     void anchorsPointedPinAtCoordinate();
     void hitTestsPointedAndCenteredPins();
     void enablesFavoriteMarkersWithTouch();
+    void showsLongFavoriteMarkerGroups();
     void recoversWaypointHistoryAcrossMarkerCommit();
     void blocksWritesWithMalformedHistoryJournal();
     void synchronizesTrackWaypointMarkers();
