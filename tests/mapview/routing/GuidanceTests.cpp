@@ -46,6 +46,65 @@ using namespace MapViewTestSupport;
 
 using CheckedTouch::tapControl;
 
+void MapViewTest::routeSettingsTouchSwipe()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls as Controls
+        import Osmlin
+        Controls.ApplicationWindow {
+            width: 580; height: 258; visible: true
+            MapView { id: map; objectName: "testMap" }
+            RouteSettingsSheet {
+                id: sheet
+                objectName: "testSheet"
+                mapView: map
+                routePlacesAvailable: false
+                tracksAvailable: false
+                simulationAvailable: true
+                Component.onCompleted: open()
+            }
+        }
+    )", QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/")));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> root(component.create());
+    QVERIFY2(root, qPrintable(component.errorString()));
+    auto *window = qobject_cast<QQuickWindow *>(root.get());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>(QStringLiteral("testMap"));
+    QVERIFY(map);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeSheetSimulateNavigation")));
+    auto *toggle = sceneItem(window->contentItem(), QStringLiteral("routeSheetSimulateNavigation"));
+    auto *view = toggle->parentItem();
+    while (view && !view->property("contentY").isValid())
+        view = view->parentItem();
+    QVERIFY(view);
+    QTRY_VERIFY(view->property("contentHeight").toDouble() > view->height());
+    view->setProperty("contentY", view->property("contentHeight").toDouble() - view->height());
+    QTest::qWait(300);
+    const QPoint start = toggle->mapToScene({toggle->width() * 0.45, toggle->height() / 2}).toPoint();
+    QVERIFY(start.y() > 0 && start.y() < window->height());
+    auto *touch = QTest::createTouchDevice();
+    auto swipe = QTest::touchEvent(window, touch, false);
+    for (int repeat = 0; repeat < 2; ++repeat) {
+        swipe.press(0, start, window).commit();
+        QTRY_VERIFY(toggle->property("pressed").toBool());
+        for (int step = 1; step <= 16; ++step) {
+            swipe.move(0, start - QPoint(0, step * 4), window).commit();
+            QTest::qWait(18);
+        }
+        swipe.release(0, start - QPoint(0, 64), window).commit();
+        QTest::qWait(150);
+        QVERIFY(!toggle->property("checked").toBool());
+        QVERIFY(!map->simulateNavigation());
+    }
+    QVERIFY(tapControl(window, touch, toggle));
+    QTRY_VERIFY(toggle->property("checked").toBool());
+    QTRY_VERIFY(map->simulateNavigation());
+}
+
 void MapViewTest::simulationSettingsKeyboardFocus()
 {
     QQmlEngine engine;

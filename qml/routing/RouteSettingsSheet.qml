@@ -216,7 +216,14 @@ QQC.Dialog {
                     text: qsTr("Simulate navigation")
                     checked: sheet.mapView.simulateNavigation
                     icon.name: "go-up"
-                    onToggled: sheet.mapView.simulateNavigation = checked
+                    VerticalTouchSwipeGuard { id: simulationSwipe }
+                    onToggled: {
+                        if (simulationSwipe.swiped) {
+                            checked = Qt.binding(() => sheet.mapView.simulateNavigation)
+                            return
+                        }
+                        sheet.mapView.simulateNavigation = checked
+                    }
                 }
                 Kirigami.Separator { Layout.preferredHeight: Kirigami.Units.gridUnit * 2 }
                 SettingsButton {

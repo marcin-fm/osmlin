@@ -615,6 +615,7 @@ set(osmlin_qml_files
     qml/map/MapQuickActionsOverlay.qml
     qml/map/QuickActionPointPicker.qml
     qml/map/ContrastSwitchDelegate.qml
+    qml/controls/VerticalTouchSwipeGuard.qml
     qml/map/MapCompass.qml
     qml/map/MapHudButton.qml
     qml/map/MapZoomPanel.qml
