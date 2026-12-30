@@ -360,6 +360,11 @@ void TravelGuide::setImageFixtureOrigin(const QUrl &origin)
         m_imageFixtureOrigin = origin;
 }
 
+bool TravelGuide::articleImageLoading(const QString &source) const
+{
+    return m_imageRequests.contains(source);
+}
+
 QUrl TravelGuide::cachedArticleImage(const QString &source)
 {
     if (OfflineArticleText::isEmbeddedImage(source))

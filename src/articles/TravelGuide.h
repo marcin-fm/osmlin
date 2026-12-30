@@ -46,6 +46,7 @@ public:
     void setImageCacheDirectory(const QString &path);
     void setImageFixtureOrigin(const QUrl &origin);
     Q_INVOKABLE QUrl cachedArticleImage(const QString &source);
+    Q_INVOKABLE bool articleImageLoading(const QString &source) const;
     Q_INVOKABLE bool addBook(const QUrl &file);
     Q_INVOKABLE void removeBook(const QUrl &file);
     Q_INVOKABLE void search(const QString &query, const QPointF &center);
