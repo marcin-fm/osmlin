@@ -20,6 +20,73 @@
 
 using namespace MapViewTestSupport;
 
+void MapMarkerTest::markerRouteFitsLandscape()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")));
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    const QPointF start(24.159547, 56.92607), end(24.169659, 56.923128);
+    QPointF middle;
+    prepareMarkerItinerary(markers, fixture, start, end, middle);
+    if (QTest::currentTestFailed())
+        return;
+    const auto originalChoices = markers.activeRouteChoices();
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 360}, {QStringLiteral("height"), 580},
+                                           {QStringLiteral("markers"), QVariant::fromValue(&markers)}});
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    checkMarkerRoutePreconditions(map, fixture, start);
+    if (QTest::currentTestFailed())
+        return;
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *markersAction = window->findChild<QObject *>(QStringLiteral("markersAction"));
+    QVERIFY(markersAction && QMetaObject::invokeMethod(markersAction, "trigger"));
+    waitForLayers(window);
+    auto *plan = window->findChild<QObject *>(QStringLiteral("planMarkerRouteAction"));
+    QVERIFY(plan && QMetaObject::invokeMethod(plan, "trigger"));
+    QTRY_VERIFY(item("markerRouteSelectAll") && item("markerRouteSelectAll")->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("markerRouteSelectAll")));
+    window->resize(580, 258);
+    QTRY_COMPARE(window->width(), 580);
+    QTRY_COMPARE(window->height(), 258);
+    auto *cancel = item("cancelMarkerRoute");
+    auto *navigate = item("navigateThroughMarkers");
+    QTRY_VERIFY(cancel && navigate && cancel->isVisible() && navigate->isVisible());
+    QPointF cancelPoint, navigatePoint;
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(cancel, cancelPoint));
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(navigate, navigatePoint));
+    QVERIFY(!QRectF(cancel->mapToScene(QPointF()), cancel->size())
+                 .intersects(QRectF(navigate->mapToScene(QPointF()), navigate->size())));
+    QVERIFY(CheckedTouch::tapControl(window, touch, cancel));
+    QCOMPARE(markers.activeRouteChoices(), originalChoices);
+    QCOMPARE(map->routePlanner()->state(), RoutePlanner::Idle);
+    window->resize(360, 580);
+    QVERIFY(QMetaObject::invokeMethod(plan, "trigger"));
+    QTRY_VERIFY(item("markerRouteSelectAll") && item("markerRouteSelectAll")->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("markerRouteSelectAll")));
+    for (const auto *name : {"markerRouteChoice0", "markerRouteChoice1", "markerRouteChoice2"})
+        QTRY_VERIFY(item(name) && item(name)->property("checked").toBool());
+    window->resize(580, 258);
+    QTRY_COMPARE(window->width(), 580);
+    for (const auto *name : {"markerRouteChoice0", "markerRouteChoice1", "markerRouteChoice2"})
+        QVERIFY(item(name)->property("checked").toBool());
+    navigate = item("navigateThroughMarkers");
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(navigate, navigatePoint));
+    QVERIFY(CheckedTouch::tapControl(window, touch, navigate));
+    QTRY_COMPARE_WITH_TIMEOUT(map->routePlanner()->state(), RoutePlanner::Ready, 15000);
+    QCOMPARE(map->routePlanner()->stops(), QList<QPointF>{middle});
+    const auto points = map->routePlanner()->points();
+    QVERIFY(!points.isEmpty());
+    QVERIFY(QLineF(points.first(), start).length() < 0.001);
+    QVERIFY(QLineF(points.last(), end).length() < 0.001);
+}
+
 static void openMarkerLocationRetry(QQuickWindow *window, QPointingDevice *touch)
 {
     const auto item = [window](const char *name) {

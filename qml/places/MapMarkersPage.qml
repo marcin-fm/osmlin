@@ -133,9 +133,9 @@ Kirigami.ScrollablePage {
         objectName: "planMarkerRouteDialog"
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        height: Math.min(implicitHeight, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing)
         modal: true
         title: qsTr("Plan route")
-        standardButtons: QQC.Dialog.Cancel
         property var choices: []
         property var selected: []
         property string error: ""
@@ -162,7 +162,12 @@ Kirigami.ScrollablePage {
             }
         }
 
-        contentItem: ColumnLayout {
+        contentItem: QQC.ScrollView {
+            objectName: "markerRouteOptions"
+            clip: true
+            contentWidth: availableWidth
+            ColumnLayout {
+            width: routeDialog.availableWidth
             QQC.CheckBox {
                 id: fromLocation
                 objectName: "markerRouteFromLocation"
@@ -190,14 +195,9 @@ Kirigami.ScrollablePage {
                     routeDialog.locationRetry = false
                 }
             }
-            QQC.ScrollView {
-                id: routeChoices
+            Column {
+                id: routeRows
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(routeRows.implicitHeight, page.height / 3)
-                contentWidth: availableWidth
-                Column {
-                    id: routeRows
-                    width: routeChoices.availableWidth
                     Repeater {
                         model: routeDialog.choices
                         QQC.CheckDelegate {
@@ -218,7 +218,6 @@ Kirigami.ScrollablePage {
                             }
                         }
                     }
-                }
             }
             Kirigami.InlineMessage {
                 objectName: "markerRouteLocationStatus"
@@ -240,9 +239,14 @@ Kirigami.ScrollablePage {
                 type: Kirigami.MessageType.Error
                 text: routeDialog.error
             }
+            }
+        }
+        footer: QQC.DialogButtonBox {
+            standardButtons: QQC.DialogButtonBox.Cancel
+            Component.onCompleted: standardButton(QQC.DialogButtonBox.Cancel).objectName = "cancelMarkerRoute"
             QQC.Button {
                 objectName: "navigateThroughMarkers"
-                Layout.alignment: Qt.AlignRight
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ActionRole
                 text: qsTr("Navigate")
                 enabled: routeDialog.selected.length >= (fromLocation.checked ? 1 : 2)
                 onClicked: {

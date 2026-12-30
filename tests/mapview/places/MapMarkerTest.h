@@ -20,6 +20,7 @@ private slots:
     void savesActiveMarkersAsGpx();
     void savesMarkerTrackWithTouch();
     void plansMarkerRouteWithTouch();
+    void markerRouteFitsLandscape();
     void retriesMarkerRouteAfterLocationFix();
     void clearsMarkerRouteRetryOnSelectionChange();
     void clearsMarkerRouteRetryOnModelReset();
