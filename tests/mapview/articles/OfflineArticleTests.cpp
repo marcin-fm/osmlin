@@ -21,6 +21,7 @@
 #include <QLocale>
 #include <QNetworkReply>
 #include <QQmlApplicationEngine>
+#include <QQmlExpression>
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSettings>
@@ -422,6 +423,24 @@ void MapViewTest::readsTravelGuideWithTouch()
     };
     QTRY_VERIFY(item("travelQuery"));
     QVERIFY(currentPageAfterTransition());
+    auto *options = window->findChild<QObject *>(QStringLiteral("travelBookOptionsAction"));
+    QVERIFY(options && QMetaObject::invokeMethod(options, "trigger"));
+    auto *booksDialog = window->findChild<QObject *>(QStringLiteral("travelBooksDialog"));
+    QVERIFY(booksDialog);
+    QTRY_VERIFY(booksDialog->property("opened").toBool());
+    auto *pickBook = item("travelPickBook");
+    QVERIFY(pickBook && pickBook->isVisible());
+    auto *content = booksDialog->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    QVERIFY(booksDialog->property("leftPadding").toReal() > 0);
+    QVERIFY(booksDialog->property("rightPadding").toReal() > 0);
+    QVERIFY(content->boundingRect().contains(pickBook->mapRectToItem(content, pickBook->boundingRect())));
+    QQmlExpression closeExpression(QQmlEngine::contextForObject(booksDialog), booksDialog,
+                                   QStringLiteral("standardButton(QQC.Dialog.Close)"));
+    auto *closeBooks = closeExpression.evaluate().value<QQuickItem *>();
+    QVERIFY2(closeBooks, qPrintable(closeExpression.error().toString()));
+    QVERIFY(CheckedTouch::tapControl(window, touch, closeBooks));
+    QTRY_VERIFY(!booksDialog->property("visible").toBool());
     QVERIFY(tap("travelQuery"));
     QVERIFY(item("travelQuery")->setProperty("text", QStringLiteral("z")));
     QTRY_VERIFY(!guide.busy() && item("travelEmptyResults")->isVisible());

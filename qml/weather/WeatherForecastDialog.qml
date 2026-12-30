@@ -12,6 +12,7 @@ Kirigami.Dialog {
     objectName: "weatherForecastDialog"
     title: qsTr("Weather")
     standardButtons: Kirigami.Dialog.Close
+    padding: Kirigami.Units.largeSpacing
     preferredWidth: Kirigami.Units.gridUnit * 22
     property bool compactLayout: false
     property WeatherForecast forecast
@@ -183,6 +184,7 @@ Kirigami.Dialog {
     }
 
     ColumnLayout {
+        objectName: "weatherDialogContent"
         spacing: Kirigami.Units.smallSpacing
 
         QQC.Label {
