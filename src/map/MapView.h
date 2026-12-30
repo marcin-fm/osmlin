@@ -3,7 +3,6 @@
 #include "orientation/MapOrientationState.h"
 #include "ruler/MapTapRuler.h"
 #include "raster/RasterLayers.h"
-#include "render-support/FrameRateMonitor.h"
 #include "appearance/MapAppearanceView.h"
 #include "photo-layers/MapPhotoLayers.h"
 #include "routing/RoutePlanner.h"
@@ -95,12 +94,6 @@ class MapView : public MapAppearanceView
     Q_PROPERTY(double compassHeading READ compassHeading NOTIFY compassHeadingChanged FINAL)
     Q_PROPERTY(QPointF center READ center NOTIFY viewportChanged FINAL)
     Q_PROPERTY(float zoom READ zoom NOTIFY viewportChanged FINAL)
-    Q_PROPERTY(bool measureFrameRate READ measureFrameRate WRITE setMeasureFrameRate NOTIFY measureFrameRateChanged FINAL)
-    Q_PROPERTY(double framesPerSecond READ framesPerSecond NOTIFY framesPerSecondChanged FINAL)
-    Q_PROPERTY(bool measureCameraDistances READ measureCameraDistances WRITE setMeasureCameraDistances NOTIFY measureCameraDistancesChanged FINAL)
-    Q_PROPERTY(double cameraDistance READ cameraDistance NOTIFY cameraDistancesChanged FINAL)
-    Q_PROPERTY(double targetDistance READ targetDistance NOTIFY cameraDistancesChanged FINAL)
-    Q_PROPERTY(double metersPerPixel READ metersPerPixel NOTIFY mapScaleChanged FINAL)
     Q_PROPERTY(float azimuth READ azimuth NOTIFY viewportChanged FINAL)
     Q_PROPERTY(float elevation READ elevation NOTIFY elevationChanged FINAL)
     Q_PROPERTY(bool transitLineVisible READ transitLineVisible NOTIFY transitLineVisibleChanged FINAL)
@@ -165,14 +158,6 @@ public:
     bool hasDepthMaps() const;
     QPointF center() const;
     float zoom() const;
-    bool measureFrameRate() const { return m_frameRateMonitor.enabled(); }
-    void setMeasureFrameRate(bool enabled);
-    double framesPerSecond() const { return m_frameRateMonitor.rate(); }
-    bool measureCameraDistances() const { return m_measureCameraDistances; }
-    void setMeasureCameraDistances(bool enabled);
-    double cameraDistance() const { return m_cameraDistance; }
-    double targetDistance() const { return m_targetDistance; }
-    double metersPerPixel() const { return m_metersPerPixel; }
     MapSearch *search();
     RoutePlanner *routePlanner();
     Favorites *favorites() const;
@@ -312,11 +297,6 @@ signals:
     void rasterLayersChanged();
     void rasterLayersEnabledChanged();
     void viewportChanged();
-    void measureFrameRateChanged();
-    void framesPerSecondChanged();
-    void measureCameraDistancesChanged();
-    void cameraDistancesChanged();
-    void mapScaleChanged();
     void favoritesChanged();
     void showParkingChanged();
     void showFavoritesChanged();
@@ -396,7 +376,6 @@ private:
                    const std::shared_ptr<const OsmAnd::IObfsCollection> &collection);
     void reportViewport(const QPointF &center, float zoom, float azimuth, const QGeoRectangle &bounds,
                         double metersPerPixel);
-    void reportCameraDistances(double cameraDistance, double targetDistance);
     void reportMapAvailability(bool available);
     void startRulerInput(const Input &input);
     void reportRuler(unsigned revision, const MapViewPrivate::RulerDisplay &display);
@@ -434,12 +413,6 @@ private:
     QString m_error;
     QPointF m_center;
     float m_zoom = 0;
-    FrameRateMonitor m_frameRateMonitor;
-    bool m_measureCameraDistances = false;
-    unsigned m_cameraDistanceRevision = 0;
-    double m_cameraDistance = 0;
-    double m_targetDistance = 0;
-    double m_metersPerPixel = 0;
     std::unique_ptr<MapSearch> m_search;
     RoutePlanner m_routePlanner;
     std::unique_ptr<NavigationCamera> m_navigationCamera;

@@ -109,7 +109,6 @@ MapView::MapView(QQuickItem *parent)
         invalidatePoiFilters();
         update();
     });
-    connect(&m_frameRateMonitor, &FrameRateMonitor::rateChanged, this, &MapView::framesPerSecondChanged);
     setMirrorVertically(true);
     m_navigationCamera = std::make_unique<NavigationCamera>(m_routePlanner, m_location, m_orientationState.gestureActive, this);
     m_locationSimulation = std::make_unique<LocationSimulation>(m_routePlanner, m_location, this);
@@ -264,36 +263,6 @@ QPointF MapView::markerSortReference() const
             return {coordinate.longitude(), coordinate.latitude()};
     }
     return center();
-}
-
-void MapView::setMeasureFrameRate(bool enabled)
-{
-    if (measureFrameRate() == enabled)
-        return;
-    m_frameRateMonitor.setEnabled(enabled);
-    update();
-    emit measureFrameRateChanged();
-}
-
-void MapView::setMeasureCameraDistances(bool enabled)
-{
-    if (m_measureCameraDistances == enabled)
-        return;
-    m_measureCameraDistances = enabled;
-    ++m_cameraDistanceRevision;
-    if (!enabled)
-        reportCameraDistances(0, 0);
-    update();
-    emit measureCameraDistancesChanged();
-}
-
-void MapView::reportCameraDistances(double cameraDistance, double targetDistance)
-{
-    if (m_cameraDistance == cameraDistance && m_targetDistance == targetDistance)
-        return;
-    m_cameraDistance = cameraDistance;
-    m_targetDistance = targetDistance;
-    emit cameraDistancesChanged();
 }
 
 float MapView::zoom() const
