@@ -2,9 +2,10 @@
 
 **My location**, route guidance, trip recording, restored journeys, regional
 map suggestions and some widgets can start the shared location feed. Panning
-stops map following; it does not stop the feed. Suspend closes the session
-when the login manager delivers its sleep notification. Wake starts a new
-session if needed. On denial or service loss the app stops following, clears
+stops map following; it does not stop the feed. Native installs close the
+session on the login manager's sleep notification. Flatpak detects the
+sleep interval **after resume**. Both restart an active feed and mark a
+recording segment boundary. On denial or service loss the app stops following, clears
 the current marker and pauses recording. Check system permissions and retry;
 resume a paused recording explicitly. Search can still use the last known
 device coordinate. Quitting releases the feed.
@@ -44,6 +45,24 @@ and omit position coordinates and timestamps.
   failed `Start`. The [6.11.3 implementation](https://github.com/qt/qtpositioning/blob/d4c5189d77c13dd043e79289f819f924a11a2754/src/plugins/position/geoclue2/qgeopositioninfosource_geoclue2.cpp#L88-L349)
   has the same behavior. Using Qt D-Bus directly keeps EXACT eligible as
   availability changes and gives each retry a fresh session.
+
+## Sleep in Flatpak
+
+The [system bus proxy](https://github.com/flatpak/flatpak/blob/7f83d9ed987b3bc00aeff005cca4ff7df09f635a/common/flatpak-run-dbus.c#L350-L374)
+[filters broadcasts](https://github.com/flatpak/xdg-dbus-proxy/blob/72b40c8f6d9d585cfbdb249690724f740d207087/flatpak-proxy.c#L2999-L3020).
+The manifest grants no access to `org.freedesktop.login1`. The portal
+[Inhibit monitor](https://github.com/flatpak/xdg-desktop-portal/blob/0340706c212713ed76c5303417dea4c6ebd8edca/data/org.freedesktop.portal.Inhibit.xml#L125-L152)
+reports logout and screen saver state; neither identifies suspend.
+
+While a portal feed is requested, osmlin compares Linux
+[CLOCK_BOOTTIME and CLOCK_MONOTONIC](https://man7.org/linux/man-pages/man2/clock_gettime.2.html).
+Only the first includes suspend. A rise of at least 100 ms in the difference
+triggers a restart before forwarding a queued fix, or on a two-second timer
+if the feed is silent. Wall clock corrections and an idle event loop do not
+count. This cannot close the session before sleep or flush data in advance.
+Repeated short sleeps may be observed together. Detection depends on both
+clocks working and the application event loop running again. No additional
+system bus permissions are needed.
 
 ## What a fix means
 

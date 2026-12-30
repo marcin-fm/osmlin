@@ -23,5 +23,10 @@ ctest --test-dir /path/to/private-build --output-on-failure
 The runner removes its private temporary directory and prints the mock log
 on failure. This is separate from the ordinary test gate. It covers denial and
 retry, permission revocation, cancellation, early portal updates, session
-filtering, timestamps, motion metadata and varying uncertainty. It cannot
+filtering, timestamps, motion metadata and varying uncertainty. The private
+bus has no activatable services. The tests release and reclaim the portal
+name, close a session, and advance a synthetic suspend counter while a
+request is pending and while a fix is queued. They verify cancellation,
+replacement and rejection of late responses, fixes and closure signals.
+This cannot
 verify device hardware, real permission prompts or cache provenance.

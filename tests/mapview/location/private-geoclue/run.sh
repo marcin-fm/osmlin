@@ -33,13 +33,25 @@ chmod 700 "$runtime"
 mkdir "$runtime/home" "$runtime/data" "$runtime/cache" "$runtime/config" "$runtime/run" "$runtime/tmp"
 export HOME="$runtime/home" XDG_DATA_HOME="$runtime/data" XDG_CACHE_HOME="$runtime/cache"
 export XDG_CONFIG_HOME="$runtime/config" XDG_RUNTIME_DIR="$runtime/run" TMPDIR="$runtime/tmp"
+# Do not activate installed services when the mock releases a bus name.
+cat > "$runtime/bus.conf" <<'EOF'
+<busconfig>
+  <type>session</type>
+  <listen>unix:tmpdir=/tmp</listen>
+  <policy context="default">
+    <allow own="*"/>
+    <allow send_destination="*"/>
+    <allow receive_sender="*"/>
+  </policy>
+</busconfig>
+EOF
 export QT_QPA_PLATFORM=offscreen QT_LOGGING_RULES='qt.positioning.*=false'
 unset QT_DEBUG_PLUGINS QT_LOGGING_CONF QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH
 export OSMLIN_MOCK_TOKEN="$(cat /proc/sys/kernel/random/uuid)"
 if (( interrupted )); then exit "$interrupted"; fi
 # Give timeout and its private bus, mock and test their own process group.
 set -m
-timeout --kill-after=3s 75s dbus-run-session -- bash -c '
+timeout --kill-after=3s 75s dbus-run-session --config-file="$runtime/bus.conf" -- bash -c '
     set -euo pipefail
     test -n "${DBUS_SESSION_BUS_ADDRESS:-}"
     export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"

@@ -7,10 +7,52 @@
 #include <QTimeZone>
 #include <cmath>
 #include <limits>
+#include <time.h>
 
-LinuxPositionSource::LinuxPositionSource(bool portal)
-    : QGeoPositionInfoSource(nullptr), m_portal(portal)
+namespace {
+qint64 suspendedMilliseconds()
 {
+    // BOOTTIME includes suspend, MONOTONIC excludes it. Bracket the
+    // sample so preemption cannot look like a suspension.
+    const auto read = [](clockid_t clock) -> qint64 {
+        timespec t{};
+        if (clock_gettime(clock, &t) != 0)
+            return -1;
+        return qint64(t.tv_sec) * 1000 + t.tv_nsec / 1000000;
+    };
+    const auto before = read(CLOCK_MONOTONIC);
+    const auto boot = read(CLOCK_BOOTTIME);
+    const auto after = read(CLOCK_MONOTONIC);
+    if (before < 0 || boot < before || after < before || after - before > 10)
+        return -1;
+    return boot - before;
+}
+}
+
+LinuxPositionSource::LinuxPositionSource(bool portal, std::function<qint64()> suspendedMs)
+    : QGeoPositionInfoSource(nullptr), m_portal(portal),
+      m_suspendedMs(suspendedMs ? std::move(suspendedMs) : suspendedMilliseconds)
+{
+    // Flatpak filters login1. Detect resume even when the old portal
+    // session has gone silent. Check before forwarding queued events too.
+    m_check.setInterval(2000);
+    connect(&m_check, &QTimer::timeout, this, &LinuxPositionSource::detectResume);
+}
+
+bool LinuxPositionSource::detectResume()
+{
+    if (!m_portal || !m_session)
+        return false;
+    const auto now = m_suspendedMs();
+    if (now < 0)
+        return false;
+    if (m_baseline < 0)
+        m_baseline = now;
+    if (now - m_baseline < 100)
+        return false;
+    m_baseline = now;
+    emit resumed();
+    return true;
 }
 
 LinuxPositionSource::~LinuxPositionSource()
@@ -24,8 +66,17 @@ void LinuxPositionSource::startUpdates()
         return;
     m_error = NoError;
     m_session = m_portal ? portalLocationSession(this) : nativeLocationSession(this);
-    connect(m_session, &LocationSession::position, this, &LinuxPositionSource::positionUpdated);
+    if (m_portal) {
+        m_baseline = m_suspendedMs();
+        m_check.start();
+    }
+    connect(m_session, &LocationSession::position, this, [this](const QGeoPositionInfo &fix) {
+        if (!detectResume())
+            emit positionUpdated(fix);
+    });
     connect(m_session, &LocationSession::failed, this, [this](Error error) {
+        if (error != AccessError && detectResume())
+            return;
         stopUpdates();
         m_error = error;
         emit errorOccurred(error);
@@ -37,6 +88,7 @@ void LinuxPositionSource::stopUpdates()
 {
     if (!m_session)
         return;
+    m_check.stop();
     m_session->disconnect(this);
     m_session->close();
     m_session->deleteLater();
@@ -56,8 +108,10 @@ LocationSession::LocationSession(QDBusConnection connection, QString name, QObje
     auto *watcher = new QDBusServiceWatcher(service, bus, QDBusServiceWatcher::WatchForOwnerChange, this);
     connect(watcher, &QDBusServiceWatcher::serviceOwnerChanged, this,
             [this](const QString &, const QString &previous, const QString &) {
-        if (!previous.isEmpty())
+        if (!previous.isEmpty()) {
+            stopped = true; // Handles belong to the departed owner only.
             emit failed(QGeoPositionInfoSource::ClosedError);
+        }
     });
 }
 
@@ -85,6 +139,7 @@ void LocationSession::send(const QString &path, const QString &interface, const 
                            const QVariantList &args)
 {
     auto message = QDBusMessage::createMethodCall(service, path, interface, method);
+    message.setAutoStartService(false);
     message.setArguments(args);
     bus.send(message);
 }

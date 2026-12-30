@@ -31,6 +31,7 @@ public:
             if (!self || self->stopped) {
                 if (reply.isValid()) {
                     auto remove = QDBusMessage::createMethodCall(destination, managerPath, manager, "DeleteClient");
+                    remove.setAutoStartService(false);
                     connection.send(remove << QVariant::fromValue(reply.value()));
                 }
                 return;
@@ -45,6 +46,8 @@ public:
 
     void close() override
     {
+        if (stopped)
+            return;
         stopped = true;
         if (!path.isEmpty()) {
             send(path, client, "Stop");

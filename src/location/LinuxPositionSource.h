@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QGeoPositionInfoSource>
+#include <QTimer>
+#include <functional>
 
 class LocationSession;
 
@@ -8,8 +10,9 @@ class LocationSession;
 // and signal lifetime; it never replays a previous session's position.
 class LinuxPositionSource final : public QGeoPositionInfoSource
 {
+    Q_OBJECT
 public:
-    explicit LinuxPositionSource(bool portal);
+    explicit LinuxPositionSource(bool portal, std::function<qint64()> suspendedMs = {});
     ~LinuxPositionSource() override;
 
     QGeoPositionInfo lastKnownPosition(bool) const override { return {}; }
@@ -20,8 +23,15 @@ public:
     void stopUpdates() override;
     void requestUpdate(int) override;
 
+signals:
+    void resumed();
+
 private:
+    bool detectResume();
     const bool m_portal;
+    std::function<qint64()> m_suspendedMs;
+    qint64 m_baseline = -1;
+    QTimer m_check;
     LocationSession *m_session = nullptr;
     Error m_error = NoError;
 };

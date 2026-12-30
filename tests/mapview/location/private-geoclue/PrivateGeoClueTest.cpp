@@ -16,6 +16,8 @@ private slots:
     void staleThenRecent();
     void nativeSession();
     void portalSession();
+    void portalLifecycle();
+    void portalResume();
 };
 
 void PrivateGeoClueTest::staleThenRecent()
@@ -133,10 +135,86 @@ void PrivateGeoClueTest::portalSession()
     QCOMPARE(location.fix().attribute(QGeoPositionInfo::HorizontalAccuracy), 3500.0);
     QCOMPARE(location.fix().attribute(QGeoPositionInfo::GroundSpeed), 0.0);
     QCOMPARE(location.fix().attribute(QGeoPositionInfo::Direction), 0.0);
-    QCOMPARE(location.fix().timestamp().time().msec(), 123);
+    QCOMPARE(location.fix().timestamp().time().msec(), 125);
     location.prepareForSleep(true);
     QTRY_COMPARE(mock.call("Control", QStringLiteral("portal")).arguments().value(0).toUInt(), 2u);
     QCOMPARE(raw.size(), 1);
+}
+
+void PrivateGeoClueTest::portalLifecycle()
+{
+    QDBusInterface mock("org.freedesktop.GeoClue2", "/org/freedesktop/GeoClue2/Client/1",
+                        "org.osmlin.TestControl", QDBusConnection::sessionBus());
+    const auto control = [&](QString action) { return mock.call("Control", action).arguments().value(0).toUInt(); };
+    control("reset");
+    auto *source = new LinuxPositionSource(true);
+    MapLocation location(source);
+    QSignalSpy stopped(&location, &MapLocation::updatesStopped);
+    QSignalSpy raw(source, &QGeoPositionInfoSource::positionUpdated);
+    location.recenter();
+    QTRY_COMPARE(raw.size(), 1);
+    control("close");
+    QTRY_COMPARE(stopped.size(), 1);
+    QVERIFY(!location.fix().isValid());
+    QCOMPARE(source->error(), QGeoPositionInfoSource::ClosedError);
+    location.recenter();
+    QTRY_COMPARE(raw.size(), 2);
+    auto *bus = QDBusConnection::sessionBus().interface();
+    const QString portal = QStringLiteral("org.freedesktop.portal.Desktop");
+    const auto previous = bus->serviceOwner(portal).value();
+    QVERIFY(!previous.isEmpty());
+    control("release");
+    QTRY_COMPARE(stopped.size(), 2);
+    QVERIFY(!location.fix().isValid());
+    control("acquire");
+    const auto current = bus->serviceOwner(portal).value();
+    QVERIFY(!current.isEmpty() && current != previous);
+    location.recenter();
+    QTRY_COMPARE(raw.size(), 3);
+    QVERIFY(location.fix().isValid());
+}
+
+void PrivateGeoClueTest::portalResume()
+{
+    QDBusInterface mock("org.freedesktop.GeoClue2", "/org/freedesktop/GeoClue2/Client/1",
+                        "org.osmlin.TestControl", QDBusConnection::sessionBus());
+    const auto control = [&](QString action) { return mock.call("Control", action).arguments().value(0).toUInt(); };
+    control("reset");
+    control("hold");
+    qint64 suspended = 0;
+    auto *source = new LinuxPositionSource(true, [&] { return suspended; });
+    MapLocation location(source);
+    connect(source, &LinuxPositionSource::resumed, &location, [&] {
+        location.prepareForSleep(true);
+        location.prepareForSleep(false);
+    });
+    QSignalSpy sleep(&location, &MapLocation::suspending);
+    QSignalSpy raw(source, &QGeoPositionInfoSource::positionUpdated);
+    QSignalSpy recorded(&location, &MapLocation::recordingFix);
+    QSignalSpy stopped(&location, &MapLocation::updatesStopped);
+    location.recenter();
+    QTRY_COMPARE(control("pending"), 1u);
+    QVERIFY(raw.isEmpty());
+    suspended += 5000;
+    QTRY_COMPARE_WITH_TIMEOUT(sleep.size(), 1, 5000);
+    QTRY_COMPARE(control("cancelled"), 1u);
+    QTRY_COMPARE(control("portal"), 1u);
+    QTRY_COMPARE(raw.size(), 1);
+    control("old");
+    control("update");
+    QTRY_COMPARE(location.fix().coordinate().latitude(), 7.0);
+    QCOMPARE(raw.size(), 2);
+    QCOMPARE(recorded.size(), 2);
+    QVERIFY(stopped.isEmpty());
+    // A queued update can reach us before the next timer tick.
+    suspended += 10000;
+    control("update");
+    QTRY_COMPARE(sleep.size(), 2);
+    QTRY_COMPARE(location.fix().coordinate().latitude(), 3.0);
+    QCOMPARE(raw.size(), 3);
+    QCOMPARE(recorded.size(), 3);
+    QCOMPARE(control("cancelled"), 1u);
+    QVERIFY(stopped.isEmpty());
 }
 
 int main(int argc, char **argv)

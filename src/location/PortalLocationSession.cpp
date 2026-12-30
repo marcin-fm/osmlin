@@ -53,6 +53,8 @@ public:
 
     void close() override
     {
+        if (stopped)
+            return;
         stopped = true;
         if (requesting && !requestPath.isEmpty())
             send(requestPath, request, "Close");
