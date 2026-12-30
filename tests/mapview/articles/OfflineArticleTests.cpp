@@ -571,6 +571,20 @@ void MapViewTest::readsTravelGuideWithTouch()
     QTRY_COMPARE(layers->property("depth").toInt(), 1);
     QTRY_VERIFY(item("returnToTravelArticle") && item("returnToTravelArticle")->isVisible());
     QVERIFY(currentPageAfterTransition());
+    window->showNormal();
+    for (const QSize size : {QSize(320, 530), QSize(360, 580)}) {
+        window->resize(size);
+        QTRY_COMPARE(window->size(), size);
+        QTest::qWait(1000);
+        QTRY_VERIFY(item("compactAction-searchAction") && item("compactAction-searchAction")->isVisible());
+        auto *searchButton = item("compactAction-searchAction");
+        auto *returnButton = item("returnToTravelArticle");
+        QVERIFY(returnButton && returnButton->isVisible());
+        const QRectF searchRect(searchButton->mapToScene(QPointF()), searchButton->size());
+        const QRectF returnRect(returnButton->mapToScene(QPointF()), returnButton->size());
+        QVERIFY(!searchRect.intersects(returnRect));
+    }
+    window->showFullScreen();
     QVERIFY(tap("returnToTravelArticle"));
     QTRY_COMPARE(layers->property("depth").toInt(), 4);
     linkedArticle = currentPageAfterTransition();
