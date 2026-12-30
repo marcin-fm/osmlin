@@ -26,6 +26,8 @@ QQC.Dialog {
         const margin = compactLayout ? 4 * Kirigami.Units.gridUnit : 0
         return Math.min(Math.max(1, available - margin), Kirigami.Units.gridUnit * 26)
     }
+    height: Math.min(implicitHeight, (QQC.Overlay.overlay?.height ?? 600)
+                     - 2 * Kirigami.Units.largeSpacing)
     modal: true
 
     onOpened: {
@@ -46,7 +48,15 @@ QQC.Dialog {
 
     onFormatIdChanged: message = ""
 
-    contentItem: ColumnLayout {
+    contentItem: QQC.ScrollView {
+        objectName: "coordinateSearchScroll"
+        clip: true
+        contentWidth: availableWidth
+        implicitHeight: fields.implicitHeight
+
+        ColumnLayout {
+        id: fields
+        width: parent.width
         QQC.Label {
             Layout.fillWidth: true
             visible: formats.currentIndex < 0
@@ -107,10 +117,12 @@ QQC.Dialog {
             Accessible.role: Accessible.AlertMessage
             Accessible.name: text
         }
+        }
     }
 
     footer: QQC.DialogButtonBox {
         QQC.Button {
+            objectName: "cancelCoordinateSearch"
             text: qsTr("Cancel")
             QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
             onClicked: dialog.close()
