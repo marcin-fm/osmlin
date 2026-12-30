@@ -48,6 +48,17 @@ QQC.Dialog {
         copyRequested(primaryCoordinateId === "builtin:ddd" ? "" : primaryCoordinates)
     }
 
+    component ShareButton: QQC.Button {
+        onActiveFocusChanged: {
+            if (!activeFocus || (focusReason !== Qt.TabFocusReason && focusReason !== Qt.BacktabFocusReason))
+                return
+            const top = mapToItem(shareContent, 0, 0).y
+            scroll.contentItem.contentY = Math.max(0, Math.min(
+                Math.max(0, scroll.contentHeight - scroll.availableHeight),
+                Math.max(top + height - scroll.availableHeight, Math.min(scroll.contentItem.contentY, top))))
+        }
+    }
+
     contentItem: QQC.ScrollView {
       id: scroll
       objectName: "sharePlaceScroll"
@@ -62,7 +73,7 @@ QQC.Dialog {
             text: dialog.shareMessage
             wrapMode: Text.WrapAnywhere
         }
-        QQC.Button {
+        ShareButton {
             objectName: "copyPlaceShareMessage"
             text: qsTr("Copy message")
             onClicked: {
@@ -70,7 +81,7 @@ QQC.Dialog {
                 dialog.close()
             }
         }
-        QQC.Button {
+        ShareButton {
             objectName: "copyPlaceName"
             visible: dialog.placeName.trim().length > 0
             text: qsTr("Copy name")
@@ -79,7 +90,7 @@ QQC.Dialog {
                 dialog.close()
             }
         }
-        QQC.Button {
+        ShareButton {
             objectName: "copyPlaceAddress"
             visible: dialog.placeAddress.trim().length > 0
             text: qsTr("Copy address")
@@ -88,7 +99,7 @@ QQC.Dialog {
                 dialog.close()
             }
         }
-        QQC.Button {
+        ShareButton {
             objectName: "copyPlaceShareCoordinates"
             text: qsTr("Copy coordinates")
             enabled: dialog.canCopyCoordinates
@@ -97,7 +108,7 @@ QQC.Dialog {
                 dialog.close()
             }
         }
-        QQC.Button {
+        ShareButton {
             objectName: "copyPlaceGeoLink"
             text: qsTr("Copy geo link")
             onClicked: {
@@ -105,7 +116,7 @@ QQC.Dialog {
                 dialog.close()
             }
         }
-        QQC.Button {
+        ShareButton {
             objectName: "copyPlaceMapLink"
             text: qsTr("Copy map link")
             onClicked: {
