@@ -437,6 +437,7 @@ set(osmlin_shared_sources
     src/routing/announcements/RouteAnnouncements.cpp
     src/routing/announcements/RouteAnnouncements.h
     src/places/Favorites.cpp
+    src/places/media/FavoriteMedia.cpp
     src/places/ParkingReminderIcs.cpp
     src/places/ParkingReminderIcs.h
     src/places/Favorites.h
