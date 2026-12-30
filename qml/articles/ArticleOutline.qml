@@ -13,6 +13,7 @@ Kirigami.Dialog {
     required property Flickable scrollView
     required property string headingObjectNamePrefix
     readonly property int firstHeading: sections.length && !sections[0].heading ? 1 : 0
+    signal sectionChosen
 
     function showSection(index) {
         const section = sectionRepeater.itemAt(index)
@@ -35,6 +36,7 @@ Kirigami.Dialog {
                 Layout.leftMargin: Math.max(0, modelData.level - 2) * Kirigami.Units.smallSpacing
                 text: modelData.heading
                 onClicked: {
+                    outline.sectionChosen()
                     outline.showSection(index + outline.firstHeading)
                     outline.close()
                 }
