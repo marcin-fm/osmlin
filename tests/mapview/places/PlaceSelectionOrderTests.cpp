@@ -330,7 +330,8 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
         map->revealPlace(a, QRectF(40, 40, 310, 80));
     };
     QVariantMap first{{QStringLiteral("location"), a}, {QStringLiteral("name"), QStringLiteral("A")},
-                      {QStringLiteral("category"), QStringLiteral("Cafe")}};
+                      {QStringLiteral("category"), QStringLiteral("Cafe")},
+                      {QStringLiteral("wikipedia"), false}, {QStringLiteral("osmPoi"), QVariantMap{}}};
     QVariantMap second = first;
     second[QStringLiteral("location")] = b;
     second[QStringLiteral("name")] = QStringLiteral("B");
@@ -363,9 +364,9 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
     QQuickItem *choice = nullptr;
     QTRY_VERIFY((choice = MapViewTestSupport::visibleItemWithText(window, QStringLiteral("B — Cafe"))));
     const auto choicePosition = MapViewTestSupport::sceneCenter(choice);
-    QTest::touchEvent(window, touch).press(0, choicePosition, window).commit();
-    QTest::qWait(50);
-    QTest::touchEvent(window, touch).release(0, choicePosition, window).commit();
+    auto *choiceTouch = QTest::createTouchDevice();
+    QTest::touchEvent(window, choiceTouch).press(0, choicePosition, window);
+    QTest::touchEvent(window, choiceTouch).release(0, choicePosition, window);
     QTRY_VERIFY(!chooser->property("opened").toBool());
     QTRY_COMPARE(panel->property("location").toPointF(), b);
     QTRY_COMPARE_WITH_TIMEOUT(pending->load(), 2, 5000);
