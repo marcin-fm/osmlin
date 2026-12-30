@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "mapview/map/MapScenariosTest.h"
 #include "MapComboTouch.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
@@ -83,7 +83,7 @@ bool waitForStableTerrainRamp(QQuickWindow *window, QImage &stableFrame,
 
 }
 
-void MapViewTest::readsGeoTiffElevation()
+void MapScenariosTest::readsGeoTiffElevation()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -159,7 +159,7 @@ void copyLevelTerrain(const QString &path, const QString &secondPath)
 }
 }
 
-void MapViewTest::rendersTerrainOverlayWithTouch()
+void MapScenariosTest::rendersTerrainOverlayWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

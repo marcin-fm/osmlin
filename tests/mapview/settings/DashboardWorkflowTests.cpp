@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "mapview/settings/scenarios/SettingsScenariosTest.h"
 #include "ProfilesTestSupport.h"
 #include "settings/ApplicationProfiles.h"
 #include "mapview/MainWindow.h"
@@ -44,7 +44,7 @@ QObject *createDashboardWorkflow(QQmlApplicationEngine &engine, bool firstRun, b
 
 }
 
-void MapViewTest::opensDashboardOnEligibleStartup()
+void SettingsScenariosTest::opensDashboardOnEligibleStartup()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -67,7 +67,7 @@ void MapViewTest::opensDashboardOnEligibleStartup()
     QVERIFY(dashboard->isVisible());
 }
 
-void MapViewTest::doesNotPushDashboardDuringFirstRunWithDownloads()
+void SettingsScenariosTest::doesNotPushDashboardDuringFirstRunWithDownloads()
 {
     QQmlApplicationEngine engine;
     auto *workflow = createDashboardWorkflow(engine, true, true);
@@ -79,7 +79,7 @@ void MapViewTest::doesNotPushDashboardDuringFirstRunWithDownloads()
     QCOMPARE(pushed.count(), 0);
 }
 
-void MapViewTest::pushesDashboardWhenWorkflowStartupIsEligible()
+void SettingsScenariosTest::pushesDashboardWhenWorkflowStartupIsEligible()
 {
     QQmlApplicationEngine engine;
     auto *workflow = createDashboardWorkflow(engine, false, false);

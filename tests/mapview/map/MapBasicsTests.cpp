@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "mapview/map/MapScenariosTest.h"
 #include "mapview/TestSupport.h"
 #include "mapview/location/TestPositionSource.h"
 #include "mapview/CheckedTouch.h"
@@ -340,7 +340,7 @@ void panMapAndVerifyRendered(QQuickWindow *window, MapView *map)
 
 }
 
-void MapViewTest::opensMapAndKeepsItAfterInvalidInput()
+void MapScenariosTest::opensMapAndKeepsItAfterInvalidInput()
 {
     QQmlApplicationEngine engine(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -380,7 +380,7 @@ void MapViewTest::opensMapAndKeepsItAfterInvalidInput()
     panMapAndVerifyRendered(window, map);
 }
 
-void MapViewTest::rendersAndRespondsToInput()
+void MapScenariosTest::rendersAndRespondsToInput()
 {
     checkDoubleTapZoomsWithoutSelecting();
     QVERIFY(!QTest::currentTestFailed());
@@ -499,7 +499,7 @@ static void loadFlatMap(QQuickWindow *window, MapView *map, const QUrl &fixture,
     QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(flatMap = mapImage(window)), 15000);
 }
 
-void MapViewTest::tiltsMapWithTouchAndRestoresProfile()
+void MapScenariosTest::tiltsMapWithTouchAndRestoresProfile()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -568,7 +568,7 @@ void MapViewTest::tiltsMapWithTouchAndRestoresProfile()
     QCOMPARE(reopened.preferredTilt(), 90);
 }
 
-void MapViewTest::restoresMapAndCamera()
+void MapScenariosTest::restoresMapAndCamera()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

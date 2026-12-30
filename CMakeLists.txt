@@ -1406,6 +1406,8 @@ if(BUILD_TESTING)
         src/desktop/PhonePalette.h
         tests/MapViewTest.cpp
         tests/MapViewTest.h
+        tests/mapview/map/MapScenariosTest.h
+        tests/mapview/settings/scenarios/SettingsScenariosTest.h
         tests/mapview/TestSupport.cpp
         tests/mapview/TestSupport.h
         tests/mapview/location/TestPositionSource.cpp

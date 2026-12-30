@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "mapview/map/MapScenariosTest.h"
 #include "MapComboTouch.h"
 #include "MapChromeTest.h"
 #include "mapview/FramePresentation.h"
@@ -39,7 +39,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::preservesAppearancePreviewAfterRejectedStyle()
+void MapScenariosTest::preservesAppearancePreviewAfterRejectedStyle()
 {
     const MapStyles styles;
     MapAppearancePreferences preferences;
@@ -60,7 +60,7 @@ void MapViewTest::preservesAppearancePreviewAfterRejectedStyle()
     QVERIFY(preferences.effective() == committed);
 }
 
-void MapViewTest::previewAppTheme()
+void MapScenariosTest::previewAppTheme()
 {
     const auto preview = qgetenv("OSMLIN_BREEZE_PREVIEW");
     if (preview.isEmpty())
@@ -84,7 +84,7 @@ void MapViewTest::previewAppTheme()
     QVERIFY(map.nightColors());
 }
 
-void MapViewTest::effectiveAppTheme()
+void MapScenariosTest::effectiveAppTheme()
 {
     if (!qgetenv("OSMLIN_BREEZE_PREVIEW").isEmpty())
         QSKIP("Requires an unmanaged initial palette");
@@ -135,7 +135,7 @@ void MapViewTest::effectiveAppTheme()
     QCOMPARE(map.nightColors(), platformNight);
 }
 
-void MapViewTest::missingBreezeScheme()
+void MapScenariosTest::missingBreezeScheme()
 {
     if (!qgetenv("OSMLIN_BREEZE_PREVIEW").isEmpty())
         QSKIP("Requires an unmanaged initial palette");
@@ -162,7 +162,7 @@ void MapViewTest::missingBreezeScheme()
     QCOMPARE(changes.size(), 0);
 }
 
-void MapViewTest::nativePaletteFallback()
+void MapScenariosTest::nativePaletteFallback()
 {
     if (!qgetenv("OSMLIN_BREEZE_PREVIEW").isEmpty())
         QSKIP("Requires an unmanaged initial palette");
@@ -199,7 +199,7 @@ bool hasNightMapColors(const QImage &image)
 }
 }
 
-void MapViewTest::describesDesktopMapModesWithTouch()
+void MapScenariosTest::describesDesktopMapModesWithTouch()
 {
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 1000}, {QStringLiteral("height"), 720}},
@@ -363,7 +363,7 @@ void configureContourAndDetails(QQuickWindow *window, MapView *map, QPointingDev
 
 #include "MapModeCycleTest.h"
 
-void MapViewTest::switchesMapModeWithTouch()
+void MapScenariosTest::switchesMapModeWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -465,7 +465,7 @@ static void selectProjectedGrid(QQuickWindow *window, QPointingDevice *touch, co
     QTRY_COMPARE(item("coordinateGridFormat")->property("currentValue").toString(), format);
 }
 
-void MapViewTest::showsCoordinateGridWithTouch()
+void MapScenariosTest::showsCoordinateGridWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -604,7 +604,7 @@ static bool previewTopo(QQuickWindow *window, QPointingDevice *touch, MapView *m
         && MapComboTouch::select(window, touch, u"mapTextScale"_s, u"mapTextScale-150"_s, 150);
 }
 
-void MapViewTest::switchesMapAppearanceWithTouch()
+void MapScenariosTest::switchesMapAppearanceWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

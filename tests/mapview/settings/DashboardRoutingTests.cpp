@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "mapview/settings/scenarios/SettingsScenariosTest.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "mapview/CheckedTouch.h"
@@ -18,7 +18,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::routesDashboardHistoryWithTouch()
+void SettingsScenariosTest::routesDashboardHistoryWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

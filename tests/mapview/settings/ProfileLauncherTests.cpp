@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "mapview/settings/scenarios/SettingsScenariosTest.h"
 #include "profiles/ProfilesTest.h"
 #include "ProfilesTestSupport.h"
 #include "mapview/desktop/DesktopDrawer.h"
@@ -759,7 +759,7 @@ public:
 };
 }
 
-void MapViewTest::opensProfilesAndLauncherActions()
+void SettingsScenariosTest::opensProfilesAndLauncherActions()
 {
     LauncherWindow fixture;
     fixture.prepare();

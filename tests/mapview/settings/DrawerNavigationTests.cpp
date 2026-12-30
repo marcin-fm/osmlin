@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "mapview/settings/scenarios/SettingsScenariosTest.h"
 #include "mapview/TestSupport.h"
 #include "ProfilesTestSupport.h"
 
@@ -15,7 +15,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::opensArabicDrawerSearchWithTouch()
+void SettingsScenariosTest::opensArabicDrawerSearchWithTouch()
 {
     const QLocale previousLocale;
     const auto previousDirection = QGuiApplication::layoutDirection();
@@ -71,7 +71,7 @@ void MapViewTest::opensArabicDrawerSearchWithTouch()
                 && sceneItem(window->contentItem(), QStringLiteral("searchPage"))->isVisible());
 }
 
-void MapViewTest::switchesDrawerProfileInRtlWithTouch()
+void SettingsScenariosTest::switchesDrawerProfileInRtlWithTouch()
 {
     const auto previousDirection = QGuiApplication::layoutDirection();
     const auto restore = qScopeGuard([previousDirection] {
@@ -134,7 +134,7 @@ void MapViewTest::switchesDrawerProfileInRtlWithTouch()
     QVERIFY(!drawer->property("opened").toBool());
 }
 
-void MapViewTest::opensDashboardFromDrawerWithTouch()
+void SettingsScenariosTest::opensDashboardFromDrawerWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

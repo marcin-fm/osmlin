@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "mapview/map/MapScenariosTest.h"
 #include "../MapComboTouch.h"
 #include "../MapChromeTest.h"
 #include "mapview/FramePresentation.h"
@@ -38,7 +38,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::rendersOfflineContourLines()
+void MapScenariosTest::rendersOfflineContourLines()
 {
     const auto base = qEnvironmentVariable("OSMLIN_TEST_MONACO");
     const auto contours = qEnvironmentVariable("OSMLIN_TEST_CONTOURS");
@@ -69,7 +69,7 @@ void MapViewTest::rendersOfflineContourLines()
     QTRY_COMPARE(mapImage(window), withoutContours);
 }
 
-void MapViewTest::terrainModeReentrantRestoration()
+void MapScenariosTest::terrainModeReentrantRestoration()
 {
     MapView map;
     const auto *meta = map.metaObject();
@@ -129,7 +129,7 @@ void MapViewTest::terrainModeReentrantRestoration()
     QCOMPARE(map.requestedTerrainPalette(), QStringLiteral("restored"));
 }
 
-void MapViewTest::terrainZoomRangeModel()
+void MapScenariosTest::terrainZoomRangeModel()
 {
     MapView map;
     map.setTerrainMode(MapView::Altitude);
@@ -210,7 +210,7 @@ void MapChromeTest::restoresTerrainZoomAndMissingPalettes()
     QCOMPARE(restored.terrainMaximumZoom(), 12);
 }
 
-void MapViewTest::terrainOpacityProfiles()
+void MapScenariosTest::terrainOpacityProfiles()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

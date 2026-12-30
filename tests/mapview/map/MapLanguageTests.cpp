@@ -2,7 +2,7 @@
 #include <OsmAndCore/Map/MapStylesCollection.h>
 #include <OsmAndCore/Map/ResolvedMapStyle.h>
 
-#include "MapViewTest.h"
+#include "mapview/map/MapScenariosTest.h"
 #include "MapChromeTest.h"
 #include "MapComboTouch.h"
 #include "mapview/TestSupport.h"
@@ -90,7 +90,7 @@ static void verifyMapLanguageNames()
     QVERIFY(ids.indexOf(QStringLiteral("crh")) < ids.indexOf(QStringLiteral("cs")));
 }
 
-void MapViewTest::selectsMapLabelPreferences()
+void MapScenariosTest::selectsMapLabelPreferences()
 {
     restoresMapLabelPreferenceSettings();
     if (QTest::currentTestFailed())
@@ -217,7 +217,7 @@ static void verifyLanguageControls(QQuickWindow *window)
     }
 }
 
-void MapViewTest::changesMapLanguageWithTouch()
+void MapScenariosTest::changesMapLanguageWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

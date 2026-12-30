@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "mapview/settings/scenarios/SettingsScenariosTest.h"
 #include "MapActionTest.h"
 #include "ProfilesTestSupport.h"
 #include "location/MapLocation.h"
@@ -26,7 +26,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapViewTest::persistsKeyboardBindings()
+void SettingsScenariosTest::persistsKeyboardBindings()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -70,7 +70,7 @@ void MapViewTest::persistsKeyboardBindings()
     QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("C")).toString(), QStringLiteral("myLocation"));
 }
 
-void MapViewTest::persistsQuickActions()
+void SettingsScenariosTest::persistsQuickActions()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -284,7 +284,7 @@ void MapActionTest::migratesLegacyQuickActionList()
     QCOMPARE(migrated.quickActions(), expected);
 }
 
-void MapViewTest::mapModeQuickActionWithTouch()
+void SettingsScenariosTest::mapModeQuickActionWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -356,7 +356,7 @@ static void verifyMapKeyboardBindings(QQuickWindow *window, MapView *map, Applic
     QVERIFY(profiles.setKeyboardAction(QStringLiteral("S"), QStringLiteral("search")));
 }
 
-void MapViewTest::quickMapActions()
+void SettingsScenariosTest::quickMapActions()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -457,7 +457,7 @@ static void reorderQuickActions(QQuickWindow *window, QPointingDevice *touch,
     QTRY_COMPARE(profiles.quickActions(), (QStringList{QStringLiteral("search"), QStringLiteral("tilt")}));
 }
 
-void MapViewTest::quickActionsWithTouch()
+void SettingsScenariosTest::quickActionsWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -559,7 +559,7 @@ static void chooseOrientation(QQuickWindow *window, QPointingDevice *touch, QObj
     QVERIFY(tap(action));
 }
 
-void MapViewTest::cyclesOrientationWithQuickAction()
+void SettingsScenariosTest::cyclesOrientationWithQuickAction()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

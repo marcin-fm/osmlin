@@ -1,21 +1,11 @@
 #pragma once
-#include <QObject>
-class MapViewTest : public QObject {
+#include "mapview/settings/scenarios/SettingsScenariosTest.h"
+class MapViewTest : public SettingsScenariosTest {
     Q_OBJECT
     friend class SpokenManeuverTest; struct SpeechExamples;
 private slots:
     void cleanup();
-    void effectiveAppTheme();
-    void previewAppTheme();
-    void portalAppTheme();
-    void missingBreezeScheme();
-    void nativePaletteFallback();
     void screenWakeProfilesAndRelease();
-    void opensMapAndKeepsItAfterInvalidInput();
-    void preservesAppearancePreviewAfterRejectedStyle();
-    void rendersAndRespondsToInput();
-    void tiltsMapWithTouchAndRestoresProfile();
-    void restoresMapAndCamera();
     void searchesOfflineMapsOnPhone();
     void selectsInitialSearchOriginWithDeviceFix();
     void searchesNearbyPlaceWithTouch();
@@ -380,26 +370,8 @@ private slots:
     void addsRecordingWaypointWithTouch();
     void preservesRecordingBoundaryDuringSimulatedSleep();
     void normalizesRecordedFixTimestamps();
-    void switchesMapModeWithTouch();
-    void describesDesktopMapModesWithTouch();
-    void showsCoordinateGridWithTouch();
     void measuresDistanceByTap();
     void radiusRulerTouchAndState();
-    void projectsNativeCoordinateGrids();
-    void invalidProfileGridClearsPreviousSelection_data();
-    void invalidProfileGridClearsPreviousSelection();
-    void projectedGridSearchRefillsExcludedResults();
-    void coordinateGridChangesOnlyOnAcceptedMutation();
-    void configuresCoordinateGridRendererState();
-    void switchesMapAppearanceWithTouch();
-    void managesExternalMapStyles();
-    void appliesExternalMapStyleWithTouch();
-    void rendersOfflineContourLines();
-    void rendersTerrainOverlayWithTouch();
-    void readsGeoTiffElevation();
-    void terrainZoomRangeModel();
-    void terrainModeReentrantRestoration();
-    void terrainOpacityProfiles();
     void announcesNavigationInformation();
     void vibratesWhenLeavingAccessibleHeading();
     void opensNavigationInformationWithTouch();
@@ -419,11 +391,7 @@ private slots:
     void handlesObd2ConnectionFailures();
     void restoresObd2ConnectionTransport();
     void configuresObd2WithTouch();
-    void selectsMapLabelPreferences();
-    void changesMapLanguageWithTouch();
     void configuresRouteLayers();
-    void configuresRenderAttributes();
-    void showsDepthContoursWithTouch();
     void showsRouteLayersWithTouch();
     void editsMeasuredRoute();
     void preservesMeasurementProfilesWhenReversing();
@@ -472,23 +440,7 @@ private slots:
     void browsesWikipediaContentsAndLinksWithTouch();
     void readsTravelGuideWithTouch();
     void showsTravelArticleTrackWithTouch();
-    void mapControlQuickActionWorkflow();
-    void persistsKeyboardBindings();
-    void persistsQuickActions();
-    void quickActionsWithTouch();
-    void mapModeQuickActionWithTouch();
-    void overlayQuickActionsWithTouch();
-    void quickMapActions();
-    void cyclesOrientationWithQuickAction();
     void decodesDeviceBattery();
     void showsDeviceWidgetsWithTouch();
     void showsIntermediateWidgetsWithTouch();
-    void opensProfilesAndLauncherActions();
-    void switchesDrawerProfileInRtlWithTouch();
-    void opensArabicDrawerSearchWithTouch();
-    void routesDashboardHistoryWithTouch();
-    void opensDashboardFromDrawerWithTouch();
-    void opensDashboardOnEligibleStartup();
-    void doesNotPushDashboardDuringFirstRunWithDownloads();
-    void pushesDashboardWhenWorkflowStartupIsEligible();
 };

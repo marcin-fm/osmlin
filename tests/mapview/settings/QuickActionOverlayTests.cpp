@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "mapview/settings/scenarios/SettingsScenariosTest.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
@@ -107,7 +107,7 @@ void checkSavedWaypoint(const QTemporaryDir &directory, Tracks &tracks, Applicat
 }
 }
 
-void MapViewTest::overlayQuickActionsWithTouch()
+void SettingsScenariosTest::overlayQuickActionsWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

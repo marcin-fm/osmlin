@@ -1,12 +1,12 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "MapViewTest.h"
+#include "mapview/map/MapScenariosTest.h"
 
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QtTest>
 
-void MapViewTest::mapControlQuickActionWorkflow()
+void MapScenariosTest::mapControlQuickActionWorkflow()
 {
     QQmlEngine engine;
     QQmlComponent component(&engine);

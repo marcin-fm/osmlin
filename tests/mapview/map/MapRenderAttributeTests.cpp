@@ -2,7 +2,7 @@
 #include <OsmAndCore/Map/MapStylesCollection.h>
 #include <OsmAndCore/Map/ResolvedMapStyle.h>
 
-#include "MapViewTest.h"
+#include "mapview/map/MapScenariosTest.h"
 #include "MapChromeTest.h"
 
 #include "plugins/BundledPlugins.h"
@@ -51,7 +51,7 @@ void MapChromeTest::normalizesTransportOptions()
     QCOMPARE(MapRenderAttributes::merged(options, overrides), overrides);
 }
 
-void MapViewTest::configuresRenderAttributes()
+void MapScenariosTest::configuresRenderAttributes()
 {
     const auto collection = MapStyles::bundled();
     const auto style = collection->getResolvedStyleByName(QStringLiteral("default"));
@@ -184,7 +184,7 @@ void MapChromeTest::restoresTransportOverridesByProfile()
     QCOMPARE(reopened.renderAttributeOverrides().value(id).toString(), no);
 }
 
-void MapViewTest::showsDepthContoursWithTouch()
+void MapScenariosTest::showsDepthContoursWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

@@ -1,4 +1,4 @@
-#include "MapViewTest.h"
+#include "mapview/map/MapScenariosTest.h"
 #include "MockAppearancePortal.h"
 #include "desktop/PhonePalette.h"
 #include "map/MapView.h"
@@ -114,7 +114,7 @@ void delayedAppearanceReads(MapView &map, QDBusConnection bus)
 }
 }
 
-void MapViewTest::portalAppTheme()
+void MapScenariosTest::portalAppTheme()
 {
     if (!qEnvironmentVariableIsSet("OSMLIN_TEST_MOCK_SCHEME_PORTAL"))
         QSKIP("Requires a private session bus");

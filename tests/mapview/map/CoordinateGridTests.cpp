@@ -2,7 +2,7 @@
 #include <OsmAndCore/Map/MapRendererTypes.h>
 #include <OsmAndCore/Utilities.h>
 
-#include "MapViewTest.h"
+#include "mapview/map/MapScenariosTest.h"
 #include "MapChromeTest.h"
 #include "map/MapSession.h"
 #include "map/MapView.h"
@@ -18,7 +18,7 @@
 
 #include <algorithm>
 
-void MapViewTest::configuresCoordinateGridRendererState()
+void MapScenariosTest::configuresCoordinateGridRendererState()
 {
     MapViewPrivate::CoordinateGrid grid;
     const QColor color(80, 90, 100);
@@ -59,7 +59,7 @@ void MapViewTest::configuresCoordinateGridRendererState()
     QVERIFY(!invalid.secondaryGrid);
 }
 
-void MapViewTest::projectedGridSearchRefillsExcludedResults()
+void MapScenariosTest::projectedGridSearchRefillsExcludedResults()
 {
     for (const auto &query : {QStringLiteral("326"), QStringLiteral("WGS 84 / UTM zone")}) {
         const auto initial = ProjectedCoordinates::search(query, {}, true);
@@ -73,7 +73,7 @@ void MapViewTest::projectedGridSearchRefillsExcludedResults()
     }
 }
 
-void MapViewTest::invalidProfileGridClearsPreviousSelection_data()
+void MapScenariosTest::invalidProfileGridClearsPreviousSelection_data()
 {
     QTest::addColumn<QString>("format");
     QTest::addColumn<QColor>("day");
@@ -84,7 +84,7 @@ void MapViewTest::invalidProfileGridClearsPreviousSelection_data()
     QTest::newRow("invalid-night-color") << QStringLiteral("builtin:ddd") << QColor(Qt::red) << QColor{};
 }
 
-void MapViewTest::invalidProfileGridClearsPreviousSelection()
+void MapScenariosTest::invalidProfileGridClearsPreviousSelection()
 {
     QFETCH(QString, format);
     QFETCH(QColor, day);
@@ -120,7 +120,7 @@ void MapViewTest::invalidProfileGridClearsPreviousSelection()
     QCOMPARE(map.coordinateGridFormat(), QStringLiteral("builtin:dms"));
 }
 
-void MapViewTest::coordinateGridChangesOnlyOnAcceptedMutation()
+void MapScenariosTest::coordinateGridChangesOnlyOnAcceptedMutation()
 {
     MapView map;
     const QColor initialDay(26, 0, 204);
@@ -162,7 +162,7 @@ void MapViewTest::coordinateGridChangesOnlyOnAcceptedMutation()
     QCOMPARE(changed.count(), 1);
 }
 
-void MapViewTest::projectsNativeCoordinateGrids()
+void MapScenariosTest::projectsNativeCoordinateGrids()
 {
     struct Control {
         int code;
