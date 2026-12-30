@@ -85,6 +85,12 @@ static void checkBackupGroupEdges(bool rtl, int height)
     tapEdge(selection->width() - 3);
     QTRY_COMPARE(selection->property("checkState").toInt(), int(Qt::Checked));
     QCOMPARE(category->isVisible(), expanded);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(selection));
+    QTRY_COMPARE(selection->property("checkState").toInt(), int(Qt::Unchecked));
+    QCOMPARE(category->isVisible(), expanded);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(selection));
+    QTRY_COMPARE(selection->property("checkState").toInt(), int(Qt::Checked));
+    QCOMPARE(category->isVisible(), expanded);
     if (!expanded) {
         QVERIFY(CheckedTouch::tapControl(window, touch, heading));
         QTRY_VERIFY(category->isVisible());
@@ -113,6 +119,18 @@ static void checkBackupGroupEdges(bool rtl, int height)
     QVERIFY(CheckedTouch::tapControl(window, touch, last));
     QTRY_VERIFY(!last->property("checked").toBool());
     QTRY_COMPARE(selection->property("checkState").toInt(), int(Qt::PartiallyChecked));
+    revealControl(selection);
+    selection->forceActiveFocus();
+    QTRY_VERIFY(selection->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(selection->property("checkState").toInt(), int(Qt::Checked));
+    QVERIFY(last->property("checked").toBool());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(selection->property("checkState").toInt(), int(Qt::Unchecked));
+    QVERIFY(!last->property("checked").toBool());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(selection->property("checkState").toInt(), int(Qt::Checked));
+    QVERIFY(last->property("checked").toBool());
 }
 
 void MapViewTest::opensPlaceBackupWithTouch_data()
