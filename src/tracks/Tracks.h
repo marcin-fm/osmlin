@@ -111,6 +111,7 @@ public:
     Q_INVOKABLE QString entryIdentity(int row) const;
     Q_INVOKABLE int rowForIdentity(const QString &identity) const;
     Q_INVOKABLE QString renameTrackForIdentity(const QString &identity, const QString &name);
+    Q_INVOKABLE void restoreErrorIfUnchanged(const QString &expected, const QString &previous);
     Q_INVOKABLE bool removeTrackForIdentity(const QString &identity);
     QList<Waypoint> waypoints(int row) const;
     bool isShown(int row) const;
