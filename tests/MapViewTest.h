@@ -342,6 +342,7 @@ private slots:
     void scrollsCoordinateGridInLandscape();
     void measuresDistanceByTap();
     void radiusRulerTouchAndState();
+    void radiusRulerLabelContrast();
     void projectsNativeCoordinateGrids();
     void invalidProfileGridClearsPreviousSelection_data();
     void invalidProfileGridClearsPreviousSelection();
