@@ -593,6 +593,7 @@ set(osmlin_qml_files
     qml/map/CoordinateGridDialog.qml
     qml/map/configuration/RasterSourceChooser.qml
     qml/map/configuration/MapAppearanceDialog.qml
+    qml/map/configuration/PoiOverlayDialog.qml
     qml/map/quickactions/MapAppearanceQuickActions.qml
     qml/map/quickactions/MapControlQuickActions.qml
     qml/quickactions/QuickActionCatalog.qml
