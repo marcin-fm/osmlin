@@ -72,6 +72,7 @@ Kirigami.Page {
     signal mapLoadingChanged()
     signal keyboardActionRequested(string action)
     signal quickActionRequested(var type, var confirmStop, var manualLocation, var simulation)
+    signal addQuickActionRequested()
     signal notificationRequested(string message)
     signal accessibleLocationRequested()
     signal recordingRequested()
@@ -368,6 +369,7 @@ Kirigami.Page {
             actionEnabled: page.catalog.actionEnabled
             onActionSelected: (type, confirmStop, manualLocation, simulation) =>
                 page.quickActionRequested(type, confirmStop, manualLocation, simulation)
+            onAddActionRequested: page.addQuickActionRequested()
         }
     }
 

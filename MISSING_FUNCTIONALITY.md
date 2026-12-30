@@ -325,6 +325,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
       - [ ] Complete exit-specific recorded prompts and remaining Android maneuver and alert coverage.
     - [ ] Apply downloaded world altitude correction only when the positioning source identifies height above the ellipsoid; this requires a positioning backend that exposes the altitude datum.
 - [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
+    - [x] Offer an add-action entry when the map quick-action button has no actions.
   - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls — Android [widget types](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/WidgetType.java).
     - [ ] Add multiple instances of widgets that support duplication and configure each independently.
     - [ ] Copy a single widget panel from another profile or layout. Skip unavailable widgets, preserve the order and grouping of nonempty pages, and copy the settings each widget supports. Reuse an available default instance or create a duplicate where supported.
