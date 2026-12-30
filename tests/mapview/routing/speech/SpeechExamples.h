@@ -22,6 +22,7 @@ struct MapViewTest::SpeechExamples {
     static void emptyInstruction();
     static void repeatTurnAround();
     static void repeatWhileOffRoute();
+    static QStringList commandNames(const QVariantList &commands);
     static void intermediateDistance(double followingMetres);
     static void recordedArrival(RoutePlanner &associatedPlanner, RouteProgress::Update &associatedProgress,
                                 QGeoPositionInfo &atStart, QSignalSpy &associatedSpeech, QSignalSpy &associatedCommands);

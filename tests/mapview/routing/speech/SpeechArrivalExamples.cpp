@@ -190,7 +190,7 @@ void MapViewTest::SpeechExamples::repeatWhileOffRoute()
         QCOMPARE(command.value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
     }
 
-    static QStringList commandNames(const QVariantList &commands)
+QStringList MapViewTest::SpeechExamples::commandNames(const QVariantList &commands)
     {
         QStringList names;
         for (const auto &command : commands)
