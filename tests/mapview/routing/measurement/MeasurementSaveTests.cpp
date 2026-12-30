@@ -15,6 +15,7 @@
 #include <QFileInfo>
 #include <QLineF>
 #include <QQmlApplicationEngine>
+#include <QQmlExpression>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -195,20 +196,93 @@ void MapViewTest::exitsMeasuredRouteWithTouch()
     tap(sceneCenter(item("saveBeforeExitingMeasurement")));
     QTRY_VERIFY(dialog->property("opened").toBool());
     saveScreenshot(window, QStringLiteral("phone-exit-draft-dark-save.png"));
-    QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+    auto *name = item("measurementTrackName");
+    QVERIFY(name);
+    QVERIFY(CheckedTouch::tapControl(window, touch, name));
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_Slash);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(item("measurementSaveError")->isVisible());
+    window->showNormal();
+    window->resize(580, 258);
+    QTRY_COMPARE(window->size(), QSize(580, 258));
+    name->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_X);
+    QTRY_COMPARE(name->property("text").toString(), QStringLiteral("x"));
+    QTRY_VERIFY(!item("measurementSaveError")->isVisible());
+    QQmlExpression expression(QQmlEngine::contextForObject(dialog), dialog,
+                              QStringLiteral("standardButton(QQC.Dialog.Cancel)"));
+    auto *cancel = expression.evaluate().value<QQuickItem *>();
+    QVERIFY2(cancel, qPrintable(expression.error().toString()));
+    QPointF cancelPoint;
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(cancel, cancelPoint));
+    tap(cancelPoint.toPoint());
     QTRY_VERIFY(!dialog->property("opened").toBool());
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QCOMPARE(measurement->points(), draft);
     QVERIFY(measurement->modified() && item("measureRoutePanel")->isVisible());
+    QCOMPARE(tracks.rowCount(), 0);
+    window->resize(390, 720);
+    QTRY_COMPARE(window->size(), QSize(390, 720));
+    QRectF lastBounds;
+    int stableSamples = 0;
+    QVERIFY(QTest::qWaitFor([&] {
+        auto *control = item("closeMeasureRoute");
+        if (!control || !control->isVisible() || !control->isEnabled()
+            || !window->contentItem()->contains(sceneCenter(control))) {
+            stableSamples = 0;
+            return false;
+        }
+        const QRectF bounds(control->mapToScene(QPointF()), QSizeF(control->width(), control->height()));
+        stableSamples = bounds == lastBounds ? stableSamples + 1 : 0;
+        lastBounds = bounds;
+        return stableSamples >= 4;
+    }));
     closeDraft();
     QTRY_VERIFY(discard->property("opened").toBool());
     tap(sceneCenter(item("saveBeforeExitingMeasurement")));
     QTRY_VERIFY(dialog->property("opened").toBool());
-    QVERIFY(item("measurementTrackName")->setProperty("text", QStringLiteral("Exit draft")));
-    tap(sceneCenter(item("confirmSaveMeasurement")));
+    QVERIFY(item("measurementTrackName")->setProperty("text", QStringLiteral("x")));
+    window->resize(580, 258);
+    QTRY_COMPARE(window->size(), QSize(580, 258));
+    auto *scroll = item("measurementSaveScroll");
+    QVERIFY(scroll);
+    QTest::qWait(500);
+    const QPoint start = scroll->mapToScene(QPointF(scroll->width() / 2, scroll->height() - 8)).toPoint();
+    const QPoint end = scroll->mapToScene(QPointF(scroll->width() / 2, 8)).toPoint();
+    QTest::touchEvent(window, touch).press(0, start, window);
+    for (int step = 1; step <= 10; ++step) {
+        QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 10, window);
+        QTest::qWait(20);
+    }
+    QTest::touchEvent(window, touch).release(0, end, window);
+    QPointF savePoint;
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(item("confirmSaveMeasurement"), savePoint));
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(cancel, cancelPoint));
+    const auto *saveButton = item("confirmSaveMeasurement");
+    const QRectF saveRect(saveButton->mapToScene(QPointF()), QSizeF(saveButton->width(), saveButton->height()));
+    const QRectF cancelRect(cancel->mapToScene(QPointF()), QSizeF(cancel->width(), cancel->height()));
+    QVERIFY(!saveRect.intersects(cancelRect));
+    QTest::qWait(500);
+    tap(savePoint.toPoint());
     QTRY_COMPARE(tracks.rowCount(), 1);
     QTRY_VERIFY(!item("measureRoutePanel")->isVisible());
     QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(tracks.name(0), QStringLiteral("x"));
+    const auto savedDocument = OsmAnd::GpxDocument::loadFrom(
+        QDir(directory.path()).filePath(QStringLiteral("x.gpx")));
+    QVERIFY(savedDocument && savedDocument->tracks.size() == 1);
+    QCOMPARE(savedDocument->tracks.first()->segments.size(), 1);
+    QCOMPARE(savedDocument->tracks.first()->segments.first()->points.size(), draft.size());
+    const auto savedPoints = savedDocument->tracks.first()->segments.first()->points;
+    for (qsizetype i = 0; i < savedPoints.size(); ++i) {
+        const auto position = savedPoints.at(i)->position;
+        QVERIFY(QLineF(QPointF(position.longitude, position.latitude), draft.at(i).toPointF()).length() < 1e-7);
+    }
+    window->resize(390, 720);
+    QTRY_COMPARE(window->size(), QSize(390, 720));
+    QTest::qWait(500);
     saveScreenshot(window, QStringLiteral("phone-exit-draft-dark-saved.png"));
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(item("measureRoutePanel")->isVisible());

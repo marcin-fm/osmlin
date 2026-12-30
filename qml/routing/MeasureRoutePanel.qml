@@ -578,37 +578,48 @@ QQC.Pane {
         property bool exitAfterSave: false
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
+        height: Math.min(implicitHeight, QQC.Overlay.overlay.height - 16)
         title: qsTr("Save as new track")
         modal: true
         standardButtons: QQC.Dialog.Cancel
 
-        contentItem: ColumnLayout {
-            QQC.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: qsTr("A new track will be created. Existing tracks will not be changed.")
-            }
-            QQC.TextField {
-                id: trackName
-                objectName: "measurementTrackName"
-                Layout.fillWidth: true
-                Accessible.name: qsTr("Track name")
-                onAccepted: if (panel.ready && text.trim().length) panel.saveRequested(text)
-            }
-            Kirigami.InlineMessage {
-                id: saveError
-                objectName: "measurementSaveError"
-                Layout.fillWidth: true
-                visible: text.length > 0
-                type: Kirigami.MessageType.Error
-                text: ""
-            }
-            QQC.Button {
-                objectName: "confirmSaveMeasurement"
-                Layout.alignment: Qt.AlignRight
-                text: qsTr("Save")
-                enabled: panel.ready && trackName.text.trim().length > 0
-                onClicked: panel.saveRequested(trackName.text)
+        contentItem: QQC.ScrollView {
+            objectName: "measurementSaveScroll"
+            clip: true
+            contentWidth: availableWidth
+            implicitHeight: saveContent.implicitHeight
+
+            ColumnLayout {
+                id: saveContent
+                width: parent.width
+                QQC.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: qsTr("A new track will be created. Existing tracks will not be changed.")
+                }
+                QQC.TextField {
+                    id: trackName
+                    objectName: "measurementTrackName"
+                    Layout.fillWidth: true
+                    Accessible.name: qsTr("Track name")
+                    onTextEdited: saveError.text = ""
+                    onAccepted: if (panel.ready && text.trim().length) panel.saveRequested(text)
+                }
+                Kirigami.InlineMessage {
+                    id: saveError
+                    objectName: "measurementSaveError"
+                    Layout.fillWidth: true
+                    visible: text.length > 0
+                    type: Kirigami.MessageType.Error
+                    text: ""
+                }
+                QQC.Button {
+                    objectName: "confirmSaveMeasurement"
+                    Layout.alignment: Qt.AlignRight
+                    text: qsTr("Save")
+                    enabled: panel.ready && trackName.text.trim().length > 0
+                    onClicked: panel.saveRequested(trackName.text)
+                }
             }
         }
     }
