@@ -28,6 +28,7 @@ Kirigami.ScrollablePage {
     property var pendingPosition: null
     property int positionGeneration: 0
     Connections {
+        objectName: "helpScrollPositionGuard"
         target: page.contentItem.QQC.ScrollBar.vertical
         function onPressedChanged() {
             if (target.pressed)

@@ -14,8 +14,6 @@
 #include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QQmlApplicationEngine>
-#include <QQmlContext>
-#include <QQmlExpression>
 #include <QQmlProperty>
 #include <QQuickTextDocument>
 #include <QRegularExpression>
@@ -666,8 +664,9 @@ void HelpTest::browsesHelpWithTouch()
     // A real scrollbar drag while the marked response is still held.
     QVERIFY(simulated->latest && simulated->latest->isOpen());
     QVERIFY(page->property("loading").toBool());
-    QQmlExpression barExpression(qmlContext(page), page, QStringLiteral("contentItem.QQC.ScrollBar.vertical"));
-    auto *bar = qobject_cast<QQuickItem *>(barExpression.evaluate().value<QObject *>());
+    auto *guard = page->findChild<QObject *>(QStringLiteral("helpScrollPositionGuard"));
+    QVERIFY(guard);
+    auto *bar = qobject_cast<QQuickItem *>(guard->property("target").value<QObject *>());
     QVERIFY(bar && bar->isVisible());
     const QPoint start = bar->mapToScene(QPointF(bar->width() / 2, bar->height() * (bar->property("position").toReal() + bar->property("size").toReal() / 2))).toPoint();
     qInfo() << "BAR_BEFORE" << bar->mapToScene(QPointF(0,0)) << bar->size() << bar->property("position") << bar->property("size") << "start" << start << "anchor" << anchorPoint() << "contentY" << viewport->property("contentY");
