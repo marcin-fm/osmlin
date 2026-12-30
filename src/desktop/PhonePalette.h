@@ -65,6 +65,8 @@ public:
               QGuiApplication::setPalette(palette);
            }), m_breeze(breeze), m_managePalette(managePalette)
     {
+        if (!managePalette)
+            return;
         // A dark startup palette has no trustworthy light baseline.
         if (m_managePalette && !m_breeze && !m_supported)
             m_managePalette = false;

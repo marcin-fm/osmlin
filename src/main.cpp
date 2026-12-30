@@ -344,10 +344,11 @@ bool configurePalette(const QStringList &originalArguments, std::unique_ptr<Phon
                                    qgetenv("OSMLIN_FOLLOW_SYSTEM_PALETTE"),
                                    QCoreApplication::testAttribute(Qt::AA_SetPalette),
                                    qgetenv("QT_QUICK_CONTROLS_CONF"), flatpak);
-    if (flatpak && managePalette)
-        QQuickStyle::setStyle(QStringLiteral("org.kde.breeze"));
-    phonePalette = std::make_unique<PhonePalette>(nullptr, std::function<void()>{},
-                                                  flatpak && managePalette, managePalette);
+    if (managePalette) {
+        if (flatpak)
+            QQuickStyle::setStyle(QStringLiteral("org.kde.breeze"));
+        phonePalette = std::make_unique<PhonePalette>(nullptr, std::function<void()>{}, flatpak);
+    }
     return true;
 }
 

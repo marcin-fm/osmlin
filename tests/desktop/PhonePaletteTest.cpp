@@ -118,23 +118,24 @@ private slots:
         qApp->setProperty("KDE_COLOR_SCHEME_PATH", QVariant());
     }
 
-    void iconThemesFollowUnmanagedPalette()
+    void unmanagedPalettePreservesIconTheme()
     {
         const QString originalTheme = QIcon::themeName();
         const QPalette originalPalette = QGuiApplication::palette();
         QPalette palette = originalPalette;
         palette.setColor(QPalette::Window, QColor("#f0f0f0"));
         QGuiApplication::setPalette(palette);
+        QIcon::setThemeName(QStringLiteral("custom-theme"));
         PhonePalette controller(nullptr, {}, false, false);
-        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze"));
+        QCOMPARE(QIcon::themeName(), QStringLiteral("custom-theme"));
         palette.setColor(QPalette::Window, QColor("#202020"));
         QGuiApplication::setPalette(palette);
-        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze-dark"));
+        QCOMPARE(QIcon::themeName(), QStringLiteral("custom-theme"));
         controller.apply(Qt::ColorScheme::Unknown);
-        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze-dark"));
+        QCOMPARE(QIcon::themeName(), QStringLiteral("custom-theme"));
         palette.setColor(QPalette::Window, QColor("#f0f0f0"));
         QGuiApplication::setPalette(palette);
-        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze"));
+        QCOMPARE(QIcon::themeName(), QStringLiteral("custom-theme"));
         QGuiApplication::setPalette(originalPalette);
         QIcon::setThemeName(originalTheme);
     }
