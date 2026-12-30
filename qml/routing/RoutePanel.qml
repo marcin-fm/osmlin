@@ -111,7 +111,32 @@ QQC.Pane {
         }
     }
 
-    contentItem: ColumnLayout {
+    contentItem: QQC.ScrollView {
+      id: scroller
+      objectName: "routePanelScroll"
+      clip: true
+      contentWidth: availableWidth
+      implicitHeight: contents.implicitHeight
+      QQC.ScrollBar.horizontal.policy: QQC.ScrollBar.AlwaysOff
+      property var focusedItem: panel.Window.window?.activeFocusItem
+      onFocusedItemChanged: Qt.callLater(revealFocused)
+      function revealFocused() {
+              const focus = panel.Window.window?.activeFocusItem
+              const flick = scroller.contentItem
+              let ancestor = focus
+              while (ancestor && ancestor !== contents)
+                  ancestor = ancestor.parent
+              if (!focus || !flick || !ancestor)
+                  return
+              const top = focus.mapToItem(contents, 0, 0).y
+              flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height,
+                  top < flick.contentY ? top
+                  : Math.max(flick.contentY, top + focus.height - flick.height)))
+      }
+
+      ColumnLayout {
+        id: contents
+        width: scroller.availableWidth
         ColumnLayout {
             visible: panel.planner.resumePending
             Layout.fillWidth: true
@@ -538,7 +563,6 @@ QQC.Pane {
             Layout.fillWidth: true
             Layout.leftMargin: -panel.leftPadding
             Layout.rightMargin: -panel.rightPadding
-            Layout.bottomMargin: -panel.bottomPadding
             spacing: 0
 
             QQC.Button {
@@ -587,5 +611,6 @@ QQC.Pane {
                 }
             }
         }
+      }
     }
 }

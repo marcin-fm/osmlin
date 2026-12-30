@@ -22,18 +22,21 @@ QtObject {
     required property real edgeSpacing
 
     readonly property bool routeVisible: !measuring && !placeVisible && (routeActive || resumePending)
-    readonly property real panelWidth: compact ? pageWidth : Math.min(pageWidth, panelMaxWidth)
+    readonly property bool routeSidePanel: compact && routeVisible && pageWidth > pageHeight
+    readonly property real panelWidth: routeSidePanel ? Math.min(pageWidth * 0.48, panelMaxWidth)
+        : compact ? pageWidth : Math.min(pageWidth, panelMaxWidth)
     readonly property bool compactActionsVisible: compact && layerDepth === 1
         && !placeVisible && !routeVisible && !measuring
     readonly property bool topActionsVisible: compact && layerDepth === 1
-        && !placeDetailsExpanded
+        && !placeDetailsExpanded && !routeSidePanel
     readonly property bool compassAvailable: layerDepth === 1 && !placeDetailsExpanded
     readonly property real unobstructedBottom: placeVisible ? placePanelY
-        : routeVisible ? routePanelY : compact && measuring ? measurementPanelY : pageHeight
+        : routeVisible && !routeSidePanel ? routePanelY : compact && measuring ? measurementPanelY : pageHeight
     readonly property real zoomPanelY: Math.max(edgeSpacing,
         unobstructedBottom - zoomPanelHeight - edgeSpacing)
 
     function fitsAbovePlace(bottom: real): bool {
-        return !compact || (!placeVisible && !measuring) || bottom <= unobstructedBottom
+        return !compact || (!placeVisible && !measuring && !routeVisible)
+            || routeSidePanel || bottom <= unobstructedBottom
     }
 }

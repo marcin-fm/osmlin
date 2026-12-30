@@ -347,6 +347,7 @@ Kirigami.Page {
         compassParent: page
         compassAvailable: mapChromeLayout.compassAvailable
             && mapChromeLayout.fitsAbovePlace(compassBottom)
+        compassOnRight: mapChromeLayout.routeSidePanel
         placeVisible: placePanel.visible
         navigationInfoEnabled: page.navigationInfo?.enabled ?? false
         orientationModes: page.orientationModes
@@ -408,6 +409,7 @@ Kirigami.Page {
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         width: mapChromeLayout.panelWidth
+        height: Math.min(implicitHeight, page.height)
         planner: map.routePlanner
         location: page.location
         simulating: map.simulateNavigation && map.routePlanner.guiding
