@@ -267,6 +267,7 @@ private slots:
     void trackRemovedDuringPlaceDismissalDoesNotShowNextTrack();
     void trackOverviewClosedDuringPlaceDismissal();
     void trackAppearanceKeyboardFocusAndCancel();
+    void trackAppearanceShortLandscape();
     void batchTrackAppearanceKeyboardFocusAndCancel();
     void retainsTrack3dLinePositionWithTouch();
     void sortsSavedTracksWithTouch();

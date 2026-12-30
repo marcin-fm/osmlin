@@ -11,14 +11,13 @@ QQC.Dialog {
     required property Tracks tracks
     required property int trackRow
     required property real pageWidth
-    required property real pageHeight
     property string unsupportedColoring: ""
     property bool coloringChanged: false
     property string entryIdentity: ""
     title: qsTranslate("TrackOverviewPage", "Track appearance")
     anchors.centerIn: QQC.Overlay.overlay
     width: Math.min(appearanceDialog.pageWidth - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
-    height: Math.min(implicitHeight, pageHeight - 2 * Kirigami.Units.largeSpacing)
+    height: Math.min(implicitHeight, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing)
     horizontalPadding: Kirigami.Units.gridUnit
     verticalPadding: Kirigami.Units.largeSpacing
     modal: true

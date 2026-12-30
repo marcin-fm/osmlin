@@ -185,7 +185,6 @@ Kirigami.ScrollablePage {
         tracks: page.tracks
         trackRow: page.trackRow
         pageWidth: page.width
-        pageHeight: page.height
     }
 
     TrackIntervalWorkflow {
