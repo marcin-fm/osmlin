@@ -1711,6 +1711,7 @@ if(BUILD_TESTING)
         tests/mapview/articles/ArticleImageTest.h
         tests/mapview/search/PoiCatalogTests.cpp
         tests/mapview/tracks/SmartTrackFolderTests.cpp
+        tests/mapview/tracks/heading/TrackHeadingTests.cpp
         tests/mapview/tracks/filter/SmartFolderDialogTests.cpp
         tests/mapview/tracks/SmartTrackFolderTest.h
         tests/mapview/tracks/browsing/SmartTrackBrowsingTests.cpp
