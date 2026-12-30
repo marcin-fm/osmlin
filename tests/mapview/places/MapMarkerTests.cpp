@@ -50,6 +50,19 @@ void MapMarkerTest::storesMapMarkers()
     MapMarkers sourceRestored(path);
     QCOMPARE(sourceRestored.activeMarkers().first().poiOrigin, QStringLiteral("way/123"));
     QVERIFY(markers.remove(0));
+    QVERIFY(markers.addPoi(QStringLiteral("Node"), {23, 55}, QStringLiteral("node/123")));
+    MapMarkers nodeRestored(path);
+    QCOMPARE(nodeRestored.activeMarkers().first().poiOrigin, QStringLiteral("node/123"));
+    QVERIFY(markers.remove(0));
+    for (const auto &invalid : {QStringLiteral("123"), QStringLiteral("node/0"),
+                                QStringLiteral("node/0123"), QStringLiteral("relation/123"),
+                                QStringLiteral("way/123/4"), QStringLiteral("way/-1")}) {
+        QVERIFY(markers.addPoi(QStringLiteral("Malformed"), {23, 55}, invalid));
+        QVERIFY(markers.activeMarkers().first().poiOrigin.isEmpty());
+        MapMarkers malformedRestored(path);
+        QVERIFY(malformedRestored.activeMarkers().first().poiOrigin.isEmpty());
+        QVERIFY(markers.remove(0));
+    }
     QVERIFY(markers.add(QStringLiteral("First"), {24, 56}));
     QVERIFY(markers.activeMarkers().first().poiOrigin.isEmpty());
     const auto createdAt = markers.data(markers.index(0), createdRole).toLongLong();
@@ -129,6 +142,7 @@ void MapMarkerTest::preservesMissingLegacyCreationTime()
     file.close();
     MapMarkers legacyMarkers(path);
     QCOMPARE(legacyMarkers.rowCount(), 1);
+    QVERIFY(legacyMarkers.activeMarkers().first().poiOrigin.isEmpty());
     const int createdRole = legacyMarkers.roleNames().key("markerCreatedAt", -1);
     QVERIFY(createdRole >= Qt::UserRole);
     bool converted = false;
@@ -137,6 +151,9 @@ void MapMarkerTest::preservesMissingLegacyCreationTime()
     QVERIFY(legacyMarkers.setPassed(0, true));
     MapMarkers legacyReopened(path);
     QCOMPARE(legacyReopened.rowCount(), 1);
+    QVERIFY(legacyReopened.activeMarkers().isEmpty());
+    QVERIFY(legacyReopened.setPassed(0, false));
+    QVERIFY(legacyReopened.activeMarkers().first().poiOrigin.isEmpty());
     QCOMPARE(legacyReopened.data(legacyReopened.index(0), createdRole).toLongLong(&converted), qint64(0));
     QVERIFY(converted);
 }

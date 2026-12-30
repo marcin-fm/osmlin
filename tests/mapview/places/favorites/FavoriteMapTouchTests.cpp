@@ -212,15 +212,16 @@ void SavedPlaceSelectionTest::selectsVisibleFavoritesWithTouch()
     }
     QVERIFY(markerAction >= 0);
     QTRY_VERIFY(visibleItemWithText(window, QStringLiteral("Touch marker — Map marker")));
-    QVERIFY(markers.setPassed(0, true));
-    map->activateMapChoice(markerAction);
-    QVERIFY(markerSelected.isEmpty());
     MapMarkers replacementMarkers(directory.filePath(QStringLiteral("replacement-markers.json")));
     QVERIFY(replacementMarkers.add(QStringLiteral("Touch marker"), markerLocation));
+    QCOMPARE(markers.activeMarkers().size(), 1);
     map->setMarkers(&replacementMarkers);
     map->activateMapChoice(markerAction);
     QVERIFY(markerSelected.isEmpty());
     map->setMarkers(&markers);
+    QVERIFY(markers.setPassed(0, true));
+    map->activateMapChoice(markerAction);
+    QVERIFY(markerSelected.isEmpty());
     auto *markerChooser = window->findChild<QObject *>(QStringLiteral("multiplePoiChooser"));
     QVERIFY(markerChooser);
     QVERIFY(QMetaObject::invokeMethod(markerChooser, "reject"));
