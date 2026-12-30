@@ -274,6 +274,14 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 model: page.favorites.groups
                 displayText: currentText.length ? currentText : qsTr("Favorites")
+                delegate: QQC.ItemDelegate {
+                    required property string modelData
+                    required property int index
+                    objectName: "favoriteDestinationOption"
+                    width: destination.width
+                    text: modelData.length ? modelData : qsTr("Favorites")
+                    highlighted: destination.highlightedIndex === index
+                }
                 Accessible.name: qsTr("Destination group")
             }
             Kirigami.InlineMessage {

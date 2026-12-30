@@ -240,6 +240,7 @@ private slots:
     void importsExternalBackupWithTouch();
     void managesFavoriteGroups();
     void deletesFavoriteGroupsWithTouch();
+    void movesFavoriteToDefaultGroupWithTouch();
     void filtersFavoritesByNameAndGroup();
     void filtersFavoritesFromPhone();
     void addsFavoriteWithTouch();
