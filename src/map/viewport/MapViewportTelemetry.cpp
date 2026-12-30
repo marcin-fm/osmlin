@@ -36,4 +36,3 @@ void MapViewportTelemetry::reportCameraDistances(double cameraDistance, double t
     m_targetDistance = targetDistance;
     emit cameraDistancesChanged();
 }
-
