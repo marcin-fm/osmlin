@@ -210,6 +210,76 @@ struct FavoriteRouteActions
 };
 }
 
+void MapViewTest::closesFavoriteRoutesOnScroll()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    for (int i = 0; i < 26; ++i)
+        QVERIFY(favorites.add(QStringLiteral("Sample %1").arg(i, 2, 10, QLatin1Char('0')),
+                              QString(), {i * .001, i * .001}));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 360}, {QStringLiteral("height"), 580},
+                                           {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *touch = QTest::createTouchDevice();
+    const FavoriteRouteActions actions{window, touch};
+    actions.openMenu();
+    if (QTest::currentTestFailed()) return;
+    auto *menu = window->findChild<QObject *>(QStringLiteral("favoriteRouteMenu"));
+    auto *list = sceneItem(window->contentItem(), QStringLiteral("favoriteList"));
+    QVERIFY(menu && list);
+    const auto original = menu->property("location").toPointF();
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!menu->property("opened").toBool());
+    auto *button = sceneItem(window->contentItem(), QStringLiteral("favoriteRouteActions"));
+    QVERIFY(button && CheckedTouch::tapControl(window, touch, button));
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto *content = menu->property("contentItem").value<QQuickItem *>();
+    auto *startAction = sceneItem(content, QStringLiteral("favoriteRouteStart"));
+    QVERIFY(startAction);
+    const QPoint stalePosition = sceneCenter(startAction);
+    const auto y = list->property("contentY").toReal();
+    const QPoint start = list->mapToScene(QPointF(list->width() * .5, list->height() * .8)).toPoint();
+    QTest::touchEvent(window, touch).press(0, start, window);
+    for (int step = 1; step <= 12; ++step) {
+        QTest::touchEvent(window, touch).move(0, start - QPoint(0, step * 12), window);
+        QTest::qWait(15);
+    }
+    QTest::touchEvent(window, touch).release(0, start - QPoint(0, 144), window);
+    QTRY_VERIFY(list->property("contentY").toReal() != y);
+    QTRY_VERIFY(!menu->property("opened").toBool());
+    auto *planner = window->findChild<MapView *>()->routePlanner();
+    const auto previousState = planner->state();
+    QTest::touchEvent(window, touch).press(0, stalePosition, window);
+    QTest::touchEvent(window, touch).release(0, stalePosition, window);
+    QCOMPARE(planner->state(), previousState);
+    QCOMPARE(favorites.rowCount(), 26);
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("myPlacesPage"));
+    QVERIFY(page && QMetaObject::invokeMethod(page, "closeRequested"));
+    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("myPlacesPage")));
+    actions.openMenu();
+    if (QTest::currentTestFailed()) return;
+    menu = window->findChild<QObject *>(QStringLiteral("favoriteRouteMenu"));
+    list = sceneItem(window->contentItem(), QStringLiteral("favoriteList"));
+    QVERIFY(menu && list);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!menu->property("opened").toBool());
+    list->setProperty("contentY", y);
+    QTRY_VERIFY(qAbs(list->property("contentY").toReal() - y) < 1);
+    button = sceneItem(window->contentItem(), QStringLiteral("favoriteRouteActions"));
+    QVERIFY(button && CheckedTouch::tapControl(window, touch, button));
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QCOMPARE(menu->property("location").toPointF(), original);
+    actions.choose("favoriteRouteStart");
+    if (QTest::currentTestFailed()) return;
+    planner->choosePoint({24.17, 56.93});
+    QCOMPARE(planner->routeStart(), QGeoCoordinate(original.y(), original.x()));
+}
+
 void MapViewTest::routesEmbeddedFavoriteWithTouch()
 {
     const QTemporaryDir directory;

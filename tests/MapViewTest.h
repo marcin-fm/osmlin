@@ -241,6 +241,7 @@ private slots:
     void filtersFavoritesFromPhone();
     void addsFavoriteWithTouch();
     void routesEmbeddedFavoriteWithTouch();
+    void closesFavoriteRoutesOnScroll();
     void favoriteGroupDesktopKeyboard();
     void favoriteGroupActionsKeyboard();
     void sortsSavedTracks();
