@@ -710,6 +710,7 @@ set(osmlin_qml_files
     qml/settings/AvailableProfileCombo.qml
     qml/settings/ProfileEditDialog.qml
     qml/settings/ProfileAppearanceDialog.qml
+    qml/settings/ResponsiveColorDialog.qml
     qml/settings/ProfileImportChoice.qml
     qml/settings/ProfileBackupDialogs.qml
     qml/settings/ProfileUnitSheet.qml

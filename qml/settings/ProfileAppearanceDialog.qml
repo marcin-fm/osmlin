@@ -81,6 +81,7 @@ QQC.Dialog {
             }
         }
         QQC.Button {
+            objectName: "chooseProfileColor"
             text: qsTranslate("ProfilesPage", "Choose color")
             onClicked: {
                 profileTint.selectedColor = appearance.tint
@@ -89,7 +90,7 @@ QQC.Dialog {
         }
     }
 
-    ColorDialog {
+    ResponsiveColorDialog {
         id: profileTint
         objectName: "profileAppearanceColorDialog"
         title: qsTranslate("ProfilesPage", "Profile color")
