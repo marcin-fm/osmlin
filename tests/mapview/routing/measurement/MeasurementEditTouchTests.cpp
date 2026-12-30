@@ -34,6 +34,68 @@ bool tapMeasurementControl(QQuickWindow *window, QPointingDevice *touch, const c
 }
 }
 
+void MapViewTest::scrollsMeasurementOptionsInLandscape()
+{
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    MapView *map = nullptr;
+    MeasureRoute *measurement = nullptr;
+    startMeasurement(engine, window, map, measurement);
+    if (QTest::currentTestFailed())
+        return;
+    window->resize(640, 360);
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("measureRoutePanel"));
+    QVERIFY(panel && panel->isVisible());
+    auto *touch = QTest::createTouchDevice();
+    const auto panelStart = panel->mapToScene({panel->width() * 0.35, panel->height() * 0.75}).toPoint();
+    const auto beforePanelSwipe = map->center();
+    QTest::touchEvent(window, touch).press(0, panelStart, window);
+    for (int step = 1; step <= 8; ++step) {
+        QTest::touchEvent(window, touch).move(0, panelStart - QPoint(0, step * 15), window);
+        QTest::qWait(20);
+    }
+    QTest::touchEvent(window, touch).release(0, panelStart - QPoint(0, 120), window);
+    QTest::qWait(300);
+    QCOMPARE(map->center(), beforePanelSwipe);
+    for (int i = 0; i < 32; ++i)
+        QVERIFY(measurement->append({24.159 + i * .001, 56.926}));
+    measurement->setSelectedIndex(0);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto swipe = [window, touch](QPoint start, QPoint end) {
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 8; ++step) {
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 8, window);
+            QTest::qWait(20);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+    };
+    QTRY_VERIFY(item("measurementEditPoints") && item("measurementEditPoints")->isVisible());
+    QVERIFY(layersReady(window));
+    QVERIFY(tapMeasurementControl(window, touch, "measurementEditPoints"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("measurementOptions"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *scroll = item("measurementOptionsScroll");
+    QVERIFY(scroll);
+    const auto center = map->center();
+    const auto start = sceneCenter(scroll);
+    for (int i = 0; i < 5; ++i)
+        swipe(start + QPoint(0, 50), start - QPoint(0, 50));
+    // Observe the same post-release window for delayed map motion before the negative assertion.
+    QTest::qWait(300);
+    QCOMPARE(map->center(), center);
+    QVERIFY(dialog->property("opened").toBool());
+    auto *clear = item("clearMeasurement");
+    QVERIFY(clear);
+    QTRY_VERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(clear))));
+    for (int i = 0; i < 5; ++i)
+        swipe(start - QPoint(0, 50), start + QPoint(0, 50));
+    QTRY_VERIFY(item("measurementReorderPoints") && scroll->contains(
+        scroll->mapFromScene(sceneCenter(item("measurementReorderPoints")))));
+}
+
 void MapViewTest::preventsMeasurementEditDialogMapDrag()
 {
     QQmlApplicationEngine engine;

@@ -268,101 +268,111 @@ QQC.Pane {
         objectName: "measurementOptions"
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
+        height: Math.min(implicitHeight, QQC.Overlay.overlay.height - 16)
         title: qsTr("Edit points")
         modal: true
         standardButtons: QQC.Dialog.Close
 
-        contentItem: ColumnLayout {
-            QQC.ComboBox {
-                id: pointSelection
-                objectName: "measurementPointSelection"
-                Layout.fillWidth: true
-                Accessible.name: qsTr("Point")
-                model: panel.editor.points.map((point, index) =>
-                    qsTr("%1. %2, %3").arg(index + 1).arg(point.y.toFixed(5)).arg(point.x.toFixed(5)))
-                currentIndex: panel.editor.selectedIndex
-                onActivated: panel.editor.selectedIndex = currentIndex
-            }
-            RowLayout {
-                QQC.Button {
-                    objectName: "measurementMovePointUp"
-                    text: qsTr("Move earlier")
-                    enabled: panel.editor.canReorderPoint(panel.editor.selectedIndex, panel.editor.selectedIndex - 1)
-                    onClicked: panel.editor.reorderPoint(panel.editor.selectedIndex, panel.editor.selectedIndex - 1)
+        contentItem: QQC.ScrollView {
+            objectName: "measurementOptionsScroll"
+            clip: true
+            contentWidth: availableWidth
+            implicitHeight: optionsContent.implicitHeight
+
+            ColumnLayout {
+                id: optionsContent
+                width: parent.width
+                QQC.ComboBox {
+                    id: pointSelection
+                    objectName: "measurementPointSelection"
+                    Layout.fillWidth: true
+                    Accessible.name: qsTr("Point")
+                    model: panel.editor.points.map((point, index) =>
+                        qsTr("%1. %2, %3").arg(index + 1).arg(point.y.toFixed(5)).arg(point.x.toFixed(5)))
+                    currentIndex: panel.editor.selectedIndex
+                    onActivated: panel.editor.selectedIndex = currentIndex
                 }
-                QQC.Button {
-                    objectName: "measurementMovePointDown"
-                    text: qsTr("Move later")
-                    enabled: panel.editor.canReorderPoint(panel.editor.selectedIndex, panel.editor.selectedIndex + 1)
-                    onClicked: panel.editor.reorderPoint(panel.editor.selectedIndex, panel.editor.selectedIndex + 1)
+                RowLayout {
+                    QQC.Button {
+                        objectName: "measurementMovePointUp"
+                        text: qsTr("Move earlier")
+                        enabled: panel.editor.canReorderPoint(panel.editor.selectedIndex, panel.editor.selectedIndex - 1)
+                        onClicked: panel.editor.reorderPoint(panel.editor.selectedIndex, panel.editor.selectedIndex - 1)
+                    }
+                    QQC.Button {
+                        objectName: "measurementMovePointDown"
+                        text: qsTr("Move later")
+                        enabled: panel.editor.canReorderPoint(panel.editor.selectedIndex, panel.editor.selectedIndex + 1)
+                        onClicked: panel.editor.reorderPoint(panel.editor.selectedIndex, panel.editor.selectedIndex + 1)
+                    }
                 }
-            }
-            QQC.ItemDelegate {
-                objectName: "measurementReorderPoints"
-                Layout.fillWidth: true
-                enabled: panel.editor.points.length > 1
-                text: qsTr("Reorder points")
-                onClicked: {
-                    optionsDialog.close()
-                    reorderDialog.open()
-                }
-            }
-            Repeater {
-                model: [
-                    { mode: "move", label: qsTr("Move") },
-                    { mode: "before", label: qsTr("Add before") },
-                    { mode: "after", label: qsTr("Add after") }
-                ]
                 QQC.ItemDelegate {
-                    required property var modelData
-                    objectName: "measurementInput-" + modelData.mode
+                    objectName: "measurementReorderPoints"
+                    Layout.fillWidth: true
+                    enabled: panel.editor.points.length > 1
+                    text: qsTr("Reorder points")
+                    onClicked: {
+                        optionsDialog.close()
+                        reorderDialog.open()
+                    }
+                }
+                Repeater {
+                    model: [
+                        { mode: "move", label: qsTr("Move") },
+                        { mode: "before", label: qsTr("Add before") },
+                        { mode: "after", label: qsTr("Add after") }
+                    ]
+                    QQC.ItemDelegate {
+                        required property var modelData
+                        objectName: "measurementInput-" + modelData.mode
+                        Layout.fillWidth: true
+                        enabled: panel.editor.selectedIndex >= 0
+                        text: modelData.label
+                        onClicked: {
+                            panel.inputMode = modelData.mode
+                            optionsDialog.close()
+                        }
+                    }
+                }
+                QQC.ItemDelegate {
+                    objectName: "measurementSegmentOptions"
                     Layout.fillWidth: true
                     enabled: panel.editor.selectedIndex >= 0
-                    text: modelData.label
+                    text: qsTr("Edit segments")
                     onClicked: {
-                        panel.inputMode = modelData.mode
+                        optionsDialog.close()
+                        segmentDialog.open()
+                    }
+                }
+                QQC.ItemDelegate {
+                    objectName: "removeMeasurementPoint"
+                    Layout.fillWidth: true
+                    enabled: panel.editor.selectedIndex >= 0
+                    text: qsTr("Delete point")
+                    onClicked: {
+                        panel.editor.removePoint(panel.editor.selectedIndex)
                         optionsDialog.close()
                     }
                 }
-            }
-            QQC.ItemDelegate {
-                objectName: "measurementSegmentOptions"
-                Layout.fillWidth: true
-                enabled: panel.editor.selectedIndex >= 0
-                text: qsTr("Edit segments")
-                onClicked: {
-                    optionsDialog.close()
-                    segmentDialog.open()
+                QQC.ItemDelegate {
+                    Layout.fillWidth: true
+                    enabled: panel.editor.points.length > 1
+                    objectName: "reverseMeasurementPoints"
+                    text: qsTr("Reverse points")
+                    onClicked: {
+                        panel.editor.reverse()
+                        optionsDialog.close()
+                    }
                 }
-            }
-            QQC.ItemDelegate {
-                objectName: "removeMeasurementPoint"
-                Layout.fillWidth: true
-                enabled: panel.editor.selectedIndex >= 0
-                text: qsTr("Delete point")
-                onClicked: {
-                    panel.editor.removePoint(panel.editor.selectedIndex)
-                    optionsDialog.close()
-                }
-            }
-            QQC.ItemDelegate {
-                Layout.fillWidth: true
-                enabled: panel.editor.points.length > 1
-                objectName: "reverseMeasurementPoints"
-                text: qsTr("Reverse points")
-                onClicked: {
-                    panel.editor.reverse()
-                    optionsDialog.close()
-                }
-            }
-            QQC.ItemDelegate {
-                objectName: "clearMeasurement"
-                Layout.fillWidth: true
-                text: qsTr("Clear all")
-                onClicked: {
-                    panel.inputMode = "append"
-                    panel.editor.clear()
-                    optionsDialog.close()
+                QQC.ItemDelegate {
+                    objectName: "clearMeasurement"
+                    Layout.fillWidth: true
+                    text: qsTr("Clear all")
+                    onClicked: {
+                        panel.inputMode = "append"
+                        panel.editor.clear()
+                        optionsDialog.close()
+                    }
                 }
             }
         }

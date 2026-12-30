@@ -404,6 +404,7 @@ private slots:
     void persistsReorderedMeasurementGaps();
     void scrollsWhileReorderingMeasurementWithTouch();
     void splitsMeasurementWithTouch();
+    void scrollsMeasurementOptionsInLandscape();
     void preventsMeasurementEditDialogMapDrag();
     void recalculatesMixedMeasurementSegments();
     void reversesMixedMeasurementGeometry();
