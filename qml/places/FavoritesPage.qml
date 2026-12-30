@@ -433,11 +433,14 @@ Kirigami.ScrollablePage {
         }
 
         Kirigami.PlaceholderMessage {
+            objectName: "favoritesEmptyMessage"
+            readonly property bool noMatches: favoriteSearch.text.trim().length > 0 && page.favorites.count > 0
             anchors.centerIn: parent
             width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, implicitWidth)
             visible: places.count === 0 && !places.headerItem?.active
-            text: qsTr("No favorites")
-            explanation: qsTr("Press and hold a location on the map to add a favorite.")
+            text: noMatches ? qsTr("No matching favorites") : qsTr("No favorites")
+            explanation: noMatches ? qsTr("Edit or clear the search to see your favorites.")
+                                   : qsTr("Press and hold a location on the map to add a favorite.")
         }
     }
 }

@@ -20,6 +20,7 @@ class Favorites : public QAbstractListModel
     QML_ELEMENT
     QML_UNCREATABLE("Provided by the application")
     Q_PROPERTY(QString error READ error NOTIFY errorChanged FINAL)
+    Q_PROPERTY(int count READ count NOTIFY locationsChanged FINAL)
     Q_PROPERTY(QStringList groups READ groups NOTIFY locationsChanged FINAL)
     Q_PROPERTY(QAbstractItemModel *grouped READ grouped CONSTANT FINAL)
     Q_PROPERTY(QVariantMap parking READ parking NOTIFY locationsChanged FINAL)
@@ -44,6 +45,7 @@ public:
     explicit Favorites(const QString &path, QObject *parent = nullptr);
 
     int rowCount(const QModelIndex &parent = {}) const override;
+    int count() const { return rowCount(); }
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
     QString error() const;
