@@ -327,8 +327,10 @@ public:
                 }
             for (const auto &input : std::as_const(m_inputs))
                 handleInput(input);
-            if (m_pendingRevealObserverForTest)
-                m_pendingRevealObserverForTest(m_pendingReveal.pending() != nullptr);
+            if (m_pendingRevealObserverForTest) {
+                const auto *pending = m_pendingReveal.pending();
+                m_pendingRevealObserverForTest(pending != nullptr, pending ? pending->position : QPointF());
+            }
             advanceAutoZoom();
             const auto trackZoom = qRound(m_renderer->getZoom());
             m_panoramax.update(*m_renderer, trackZoom, m_scale);
@@ -367,7 +369,7 @@ public:
 private:
     MapView::RenderObserver m_renderObserver;
     bool m_holdPendingRevealForTest = false;
-    std::function<void(bool)> m_pendingRevealObserverForTest;
+    std::function<void(bool, QPointF)> m_pendingRevealObserverForTest;
     void publishRuler()
     {
         const auto display = m_ruler.update(*m_renderer, m_locationRenderer.fix().coordinate(), m_scale, m_night);

@@ -310,8 +310,10 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
     QTRY_VERIFY(MapViewTestSupport::hasMapDetail(MapViewTestSupport::mapImage(window)));
     QTRY_VERIFY(QLineF(map->center(), center).length() < 0.00001);
 
-    const auto pending = std::make_shared<std::atomic_bool>(false);
-    map->m_pendingRevealObserverForTest = [pending](bool value) { pending->store(value); };
+    const auto pending = std::make_shared<std::atomic_int>(0);
+    map->m_pendingRevealObserverForTest = [pending, a, b](bool present, QPointF position) {
+        pending->store(!present ? 0 : position == a ? 1 : position == b ? 2 : 3);
+    };
     const auto cleanup = qScopeGuard([map] {
         map->m_holdPendingRevealForTest = false;
         map->m_pendingRevealObserverForTest = {};
@@ -322,7 +324,7 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
         map->update();
     };
     const auto queueA = [&] {
-        pending->store(false);
+        pending->store(0);
         map->m_holdPendingRevealForTest = true;
         map->revealPlace(a, QRectF(40, 40, 310, 80));
     };
@@ -336,7 +338,7 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
     QVERIFY(chooser);
     QTRY_VERIFY(chooser->property("opened").toBool());
     queueA();
-    QTRY_VERIFY_WITH_TIMEOUT(pending->load(), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(pending->load(), 1, 5000);
     QQuickItem *cancel = nullptr;
     QTRY_VERIFY((cancel = MapViewTestSupport::visibleItemWithText(window, QStringLiteral("Cancel"))));
     auto *touch = QTest::createTouchDevice();
@@ -345,7 +347,7 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
     QTest::touchEvent(window, touch).release(0, cancelPosition, window).commit();
     QTRY_VERIFY(!chooser->property("opened").toBool());
     QVERIFY(!panel->property("opened").toBool());
-    QVERIFY(pending->load());
+    QCOMPARE(pending->load(), 1);
     release();
     QTRY_VERIFY_WITH_TIMEOUT(QLineF(map->center(), center).length() > 0.00001, 5000);
 
@@ -354,7 +356,7 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
     map->multiplePoisSelected({first, second});
     QTRY_VERIFY(chooser->property("opened").toBool());
     queueA();
-    QTRY_VERIFY_WITH_TIMEOUT(pending->load(), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(pending->load(), 1, 5000);
     QQuickItem *choice = nullptr;
     QTRY_VERIFY((choice = MapViewTestSupport::visibleItemWithText(window, QStringLiteral("B — Cafe"))));
     const auto choicePosition = MapViewTestSupport::sceneCenter(choice);
@@ -362,7 +364,7 @@ void MapMarkerTest::chooserPreservesPendingRevealOnCancelAndReplacesItOnSelectio
     QTest::touchEvent(window, touch).release(0, choicePosition, window).commit();
     QTRY_VERIFY(!chooser->property("opened").toBool());
     QTRY_COMPARE(panel->property("location").toPointF(), b);
-    QTRY_VERIFY_WITH_TIMEOUT(!pending->load(), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(pending->load(), 2, 5000);
     release();
     QTRY_VERIFY_WITH_TIMEOUT(QLineF(map->center(), center).length() > 0.00001, 5000);
     QTest::qWait(700);
