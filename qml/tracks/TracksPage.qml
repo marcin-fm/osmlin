@@ -648,82 +648,17 @@ Kirigami.ScrollablePage {
             }
         }
 
-        delegate: QQC.ItemDelegate {
-            id: entry
-            required property string name
-            required property string fileName
-            required property bool shown
-            objectName: "trackEntry"
-
-            width: ListView.view.width
-            text: name
-            rightPadding: (page.selecting ? trackCheck.width
-                : visibilitySwitch.width + exportButton.width + moveButton.width) + Kirigami.Units.largeSpacing
-            onPressAndHold: {
-                if (!page.selecting)
-                    selectionWorkflow.modifySelection("tracks", fileName, true)
+        delegate: TrackListEntry {
+            tracks: page.tracks
+            selecting: page.selecting
+            selection: page.selection
+            onSelectionRequested: (fileName, initial) => selectionWorkflow.modifySelection("tracks", fileName, initial)
+            onTrackRequested: (row, name) => page.trackChosen(row, name)
+            onExportRequested: fileName => {
+                exportPicker.selectSource(fileName)
+                exportPicker.open()
             }
-            onClicked: {
-                if (page.selecting) {
-                    selectionWorkflow.modifySelection("tracks", fileName, false)
-                    return
-                }
-                const row = page.tracks.rowForFile(fileName)
-                if (row >= 0)
-                    page.trackChosen(row, name)
-            }
-
-            QQC.CheckBox {
-                id: trackCheck
-                objectName: "selectTrack-" + entry.fileName
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                visible: page.selecting
-                Accessible.name: qsTr("Track: %1").arg(entry.name)
-                checked: page.selection?.tracks.includes(entry.fileName) ?? false
-                nextCheckState: () => checkState
-                onClicked: selectionWorkflow.modifySelection("tracks", entry.fileName, false)
-            }
-
-            QQC.Switch {
-                id: visibilitySwitch
-                objectName: "trackShown"
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                visible: !page.selecting
-                Accessible.name: qsTr("Show %1 on map").arg(entry.name)
-                checked: entry.shown
-                onToggled: {
-                    if (!page.tracks.setShown(page.tracks.rowForFile(entry.fileName), checked))
-                        checked = Qt.binding(() => entry.shown)
-                }
-            }
-
-            QQC.ToolButton {
-                id: exportButton
-                objectName: "exportTrack"
-                anchors.right: visibilitySwitch.left
-                anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("Export…")
-                visible: !page.selecting
-                Accessible.name: qsTr("Export %1").arg(entry.name)
-                onClicked: {
-                    exportPicker.selectSource(entry.fileName)
-                    exportPicker.open()
-                }
-            }
-            QQC.ToolButton {
-                id: moveButton
-                objectName: "moveTrackToFolder"
-                visible: !page.selecting && (page.tracks?.folders.length ?? 0) > 0
-                width: visible ? implicitWidth : 0
-                anchors.right: exportButton.left
-                anchors.verticalCenter: parent.verticalCenter
-                icon.name: "folder-move"
-                text: qsTr("Move")
-                Accessible.name: qsTr("Move %1").arg(entry.name)
-                onClicked: folderPicker.pick(entry.fileName)
-            }
+            onMoveRequested: fileName => folderPicker.pick(fileName)
         }
 
         Kirigami.PlaceholderMessage {

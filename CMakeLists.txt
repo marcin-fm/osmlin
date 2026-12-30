@@ -719,6 +719,7 @@ set(osmlin_qml_files
     qml/tracks/TrackBrowsingState.qml
     qml/tracks/TrackSelectionWorkflow.qml
     qml/tracks/folders/TrackSelectionMenu.qml
+    qml/tracks/folders/TrackListEntry.qml
     qml/tracks/TrackAnalysisPage.qml
     qml/tracks/charts/TrackChartPlot.qml
     qml/tracks/charts/TrackChartOptionsSheet.qml
