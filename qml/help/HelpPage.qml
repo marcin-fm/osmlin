@@ -247,9 +247,15 @@ Kirigami.ScrollablePage {
             if (!page.readerUrl.length)
                 return
             if (html.length) {
-                const current = !cached && page.readerHtml.length && !page.pendingPosition
+                const refreshing = !cached && page.readerHtml.length
                     && url.toString().split("#")[0] === page.readerUrl.split("#")[0]
-                    ? page.capturePassage() : null
+                const current = refreshing ? (page.pendingPosition || page.capturePassage()) : null
+                // Keep the displayed article if its current passage cannot be identified
+                // unambiguously in the refreshed document. The cache may still update.
+                if (current && page.passagePosition(current, page.help.plainArticleText(html)) < 0) {
+                    page.loading = false
+                    return
+                }
                 page.readerHtml = html
                 page.articleCached = cached
                 const generation = page.positionGeneration
