@@ -224,7 +224,32 @@ void StartupSearchScenariosTest::reopensSearchHistoryWithTouch()
     QCOMPARE(historyList->property("currentIndex").toInt(), -1);
     auto *historyClear = sceneItem(historyFilter, QStringLiteral("clearSearchAction"));
     QVERIFY(historyClear && historyClear->isVisible());
-    tap(QStringLiteral("clearSearchAction"));
+    // Every pointer must reach the visible button, including its outer edge.
+    for (const bool mouse : {false, true}) {
+        for (const qreal x : {0.15, 0.5, 0.85}) {
+            QVERIFY(historyFilter);
+            historyFilter->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+            for (const auto letter : {Qt::Key_O, Qt::Key_L, Qt::Key_D})
+                QTest::keyClick(window, letter);
+            QTRY_COMPARE(historyList->property("count").toInt(), 1);
+            historyClear = sceneItem(historyFilter, QStringLiteral("clearSearchAction"));
+            QTRY_VERIFY(historyClear && historyClear->isVisible());
+            QSignalSpy clicked(historyClear, SIGNAL(clicked()));
+            const QPoint position = historyClear->mapToScene(QPointF(historyClear->width() * x, historyClear->height() / 2)).toPoint();
+            if (mouse) {
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, position);
+            } else {
+                QTest::touchEvent(window, touch).press(0, position, window);
+                QTest::touchEvent(window, touch).release(0, position, window);
+            }
+            QTRY_COMPARE(clicked.size(), 1);
+            QTRY_COMPARE(historyList->property("count").toInt(), 2);
+            QVERIFY(historyFilter->hasActiveFocus());
+            QCOMPARE(historyFilter->property("text").toString(), QString());
+            QCOMPARE(history.rowCount(), 1);
+        }
+    }
     QTRY_COMPARE(historyList->property("count").toInt(), 2);
     QVERIFY(waitForFramePresentation(window));
     QCOMPARE(historyList->property("count").toInt(), 2);
