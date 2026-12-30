@@ -181,6 +181,10 @@ title: qsTr("Search offline maps")
                 id: clearQuery
                 objectName: "clearPlaceQuery"
                 visible: page.compactLayout && page.search.query.length > 0
+                onVisibleChanged: {
+                    if (!visible && activeFocus && tabs.visible)
+                        tabs.currentItem?.forceActiveFocus(Qt.TabFocusReason)
+                }
                 Layout.minimumWidth: Kirigami.Units.gridUnit * 2
                 Layout.minimumHeight: query.height
                 text: qsTr("Clear search query")
@@ -224,7 +228,7 @@ title: qsTr("Search offline maps")
             visible: !page.compactLayout || !page.search.query.trim().length
             onVisibleChanged: {
                 if (!visible && contentChildren.some(tab => tab.activeFocus))
-                    clearQuery.forceActiveFocus(Qt.OtherFocusReason)
+                    clearQuery.forceActiveFocus(Qt.TabFocusReason)
             }
             Layout.fillWidth: true
             Layout.preferredWidth: 0

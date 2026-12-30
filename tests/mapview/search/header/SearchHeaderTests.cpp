@@ -136,12 +136,17 @@ void SearchHeaderTest::keepsSearchKeyboardFocusOnOpenAndResize()
         window->resize(360, 620);
         QTRY_VERIFY(!tabs->isVisible());
         QTRY_VERIFY(clear->isVisible() && clear->hasActiveFocus());
+        QVERIFY(clear->property("visualFocus").toBool());
         window->resize(640, 320);
         window->resize(360, 620);
         QTest::keyClick(window, direction == Qt::LeftToRight ? Qt::Key_Right : Qt::Key_Left);
         QVERIFY(!first->hasActiveFocus());
         QVERIFY(!fixture.item("searchAddress")->hasActiveFocus());
         QVERIFY(clear->hasActiveFocus());
+        window->resize(1090, 710);
+        QTRY_VERIFY(tabs->isVisible() && !clear->isVisible());
+        auto *currentTab = tabs->property("currentItem").value<QQuickItem *>();
+        QTRY_VERIFY(currentTab && currentTab->isVisible() && currentTab->hasActiveFocus());
     }
 }
 
