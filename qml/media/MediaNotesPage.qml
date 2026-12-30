@@ -23,6 +23,8 @@ Kirigami.ScrollablePage {
     property alias selectionDeleteError: mediaSelection.deleteError
     property var favoriteSummaries: ({})
     property var collapsedGroups: []
+    property string returnNoteId: ""
+    property bool restorePending: false
     readonly property bool grouped: mediaNotes.grouped
     readonly property bool gridPortrait: height >= width
     readonly property int gridColumns: gridPinch.previewColumns
@@ -48,6 +50,66 @@ Kirigami.ScrollablePage {
     }
     readonly property alias note: mediaViewer.note
     readonly property alias attachedFavorites: mediaViewer.attachedFavorites
+
+    onNoteIdChanged: {
+        if (noteId.length) {
+            restorePending = false
+            returnNoteId = noteId
+            Qt.callLater(() => {
+                if (page.noteId.length)
+                    page.flickable.contentY = page.flickable.originY
+            })
+        } else if (returnNoteId.length) {
+            restorePending = true
+            Qt.callLater(() => page.restoreViewedNote())
+        }
+    }
+
+    function restoreViewedNote() {
+        if (!restorePending || noteId.length || !returnNoteId.length)
+            return
+        const row = libraryContent.findNote(returnNoteId)
+        if (!row && visibleNotes.some(note => note.id === returnNoteId))
+            return
+        if (row) {
+            const top = row.mapToItem(page.flickable.contentItem, 0, 0).y
+            const bottom = top + row.height
+            const libraryBottom = libraryContent.mapToItem(page.flickable.contentItem, 0, libraryContent.height).y
+            if (!libraryContent.visible || row.height <= 0 || libraryContent.height <= 0
+                    || bottom > libraryBottom + 1
+                    || page.flickable.contentHeight + 1 < libraryBottom)
+                return
+            const current = page.flickable.contentY
+            const target = top < current ? top
+                         : bottom > current + page.flickable.height ? bottom - page.flickable.height
+                         : current
+            page.flickable.contentY = Math.max(page.flickable.originY,
+                Math.min(target, page.flickable.originY
+                         + Math.max(0, page.flickable.contentHeight - page.flickable.height)))
+        }
+        restorePending = false
+        returnNoteId = ""
+    }
+
+    Connections {
+        target: page.flickable
+        function onContentHeightChanged() {
+            if (page.restorePending)
+                Qt.callLater(() => page.restoreViewedNote())
+        }
+        function onMovementStarted() {
+            page.restorePending = false
+            page.returnNoteId = ""
+        }
+    }
+
+    Connections {
+        target: libraryContent
+        function onHeightChanged() {
+            if (page.restorePending)
+                Qt.callLater(() => page.restoreViewedNote())
+        }
+    }
 
     onFavoritesChanged: favoriteSummaries = favorites ? favorites.mediaAttachmentSummaries() : ({})
 
@@ -415,8 +477,23 @@ Kirigami.ScrollablePage {
         }
 
         ColumnLayout {
+            id: libraryContent
             Layout.fillWidth: true
             visible: page.noteId.length === 0
+
+            function findNote(id) {
+                for (let i = 0; i < groups.count; ++i) {
+                    const group = groups.itemAt(i)
+                    if (!group)
+                        continue
+                    for (let j = 0; j < group.noteRepeater.count; ++j) {
+                        const row = group.noteRepeater.itemAt(j)
+                        if (row && row.modelData.id === id)
+                            return row
+                    }
+                }
+                return null
+            }
 
             QQC.Switch {
                 objectName: "showMediaNotes"
@@ -500,6 +577,7 @@ Kirigami.ScrollablePage {
             }
 
             Repeater {
+                id: groups
                 model: page.grouped ? page.mediaTypes : [""]
                 delegate: ColumnLayout {
                     id: mediaGroup
@@ -508,6 +586,7 @@ Kirigami.ScrollablePage {
                     readonly property var entries: page.libraryNotes.filter(
                         note => !modelData.length || note.type === modelData)
                     readonly property bool collapsed: page.collapsedGroups.includes(modelData)
+                    readonly property alias noteRepeater: notesRepeater
 
                     QQC.ItemDelegate {
                         objectName: "mediaGroup-" + mediaGroup.modelData
@@ -533,6 +612,7 @@ Kirigami.ScrollablePage {
                         uniformCellWidths: true
                         columnSpacing: Kirigami.Units.smallSpacing
                         Repeater {
+                            id: notesRepeater
                             model: mediaGroup.collapsed ? [] : mediaGroup.entries
                             delegate: QQC.ItemDelegate {
                                 id: noteRow
