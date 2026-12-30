@@ -4,6 +4,7 @@ class MapViewTest : public StartupSearchScenariosTest {
     Q_OBJECT
     friend class SpokenManeuverTest; struct SpeechExamples;
 private slots:
+    void selectionPinAppearsAfterZoom();
     void cleanup();
     void selectsCrowdedMapPoisWithTouch();
     void routesOffline();
