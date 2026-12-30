@@ -89,10 +89,16 @@ QQC.Dialog {
 
         function createFolder() {
             const name = folderName.text.trim()
-            if (!dialog.tracks.createFolder("", name)) {
-                error = dialog.tracks.error
+            const previousError = dialog.tracks.error
+            const created = dialog.tracks.createFolder("", name)
+            const operationError = dialog.tracks.error
+            if (!created) {
+                error = operationError
+                dialog.tracks.restoreErrorIfUnchanged(operationError, previousError)
                 return
             }
+            if (operationError.length === 0)
+                dialog.tracks.restoreErrorIfUnchanged(operationError, previousError)
             destination.currentIndex = destination.indexOfValue(name)
             dialog.saveError = ""
             close()
