@@ -104,6 +104,7 @@ set(osmlin_shared_sources
     src/map/MapLabelPreferences.h
     src/map/appearance/MapAppearance.cpp
     src/map/appearance/MapAppearanceView.h
+    src/map/orientation/MapOrientationState.h
     src/map/appearance/MapViewAppearance.cpp
     src/map/appearance/MapAppearance.h
     src/routing/rendering/RouteLayers.cpp

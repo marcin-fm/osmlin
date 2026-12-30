@@ -111,7 +111,7 @@ MapView::MapView(QQuickItem *parent)
     });
     connect(&m_frameRateMonitor, &FrameRateMonitor::rateChanged, this, &MapView::framesPerSecondChanged);
     setMirrorVertically(true);
-    m_navigationCamera = std::make_unique<NavigationCamera>(m_routePlanner, m_location, m_gestureActive, this);
+    m_navigationCamera = std::make_unique<NavigationCamera>(m_routePlanner, m_location, m_orientationState.gestureActive, this);
     m_locationSimulation = std::make_unique<LocationSimulation>(m_routePlanner, m_location, this);
     connect(m_locationSimulation.get(), &LocationSimulation::simulateNavigationChanged,
             this, &MapView::simulateNavigationChanged);
@@ -179,21 +179,21 @@ MapView::MapView(QQuickItem *parent)
         m_locationSimulation->guidanceRouteChanged();
     });
     initializePalette();
-    connect(&m_compass, &QCompass::readingChanged, this, [this] {
-        if (!m_compass.reading())
+    connect(&m_orientationState.compass, &QCompass::readingChanged, this, [this] {
+        if (!m_orientationState.compass.reading())
             return;
-        const auto angle = m_compass.reading()->azimuth();
+        const auto angle = m_orientationState.compass.reading()->azimuth();
         updateCompassHeading(angle);
         if (m_orientation != CompassDirection || !automaticRotationAllowed())
             return;
-        if (AutomaticBearingPolicy::shouldRotate(angle, m_requestedAzimuth, true))
+        if (AutomaticBearingPolicy::shouldRotate(angle, m_orientationState.requestedAzimuth, true))
             rotateTo(angle);
     });
-    connect(&m_compass, &QCompass::sensorError, this, [this](int) {
+    connect(&m_orientationState.compass, &QCompass::sensorError, this, [this](int) {
         updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
     });
-    connect(&m_compass, &QCompass::activeChanged, this, [this] {
-        if (!m_compass.isActive())
+    connect(&m_orientationState.compass, &QCompass::activeChanged, this, [this] {
+        if (!m_orientationState.compass.isActive())
             updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
     });
 }
@@ -528,8 +528,8 @@ void MapView::resetAutoZoom()
 
 void MapView::rotateTo(float azimuth)
 {
-    ++m_orientationRevision;
-    m_requestedAzimuth = azimuth;
+    ++m_orientationState.orientationRevision;
+    m_orientationState.requestedAzimuth = azimuth;
     if (!m_inputs.isEmpty() && m_inputs.constLast().type == Input::Rotate)
         m_inputs.removeLast();
     m_inputs.append(Input{Input::Rotate, {}, 0, azimuth});
@@ -623,7 +623,7 @@ void MapView::setLocation(MapLocation *location)
         connect(m_location, &MapLocation::followingChanged, this, [this] { m_linkedRoadSpeed->refresh(); });
         connect(m_location, &MapLocation::centerRequested, this,
                 [this](const QGeoCoordinate &coordinate, float minimumZoom) {
-            if (m_gestureActive)
+            if (m_orientationState.gestureActive)
                 return;
             if (!m_inputs.isEmpty() && m_inputs.constLast().type == Input::CenterOnLocation)
                 minimumZoom = std::max(minimumZoom, float(m_inputs.takeLast().zoomDelta));
@@ -806,11 +806,11 @@ void MapView::reportViewport(const QPointF &center, float zoom, float azimuth, c
         m_metersPerPixel = metersPerPixel;
         emit mapScaleChanged();
     }
-    if (center == m_center && zoom == m_zoom && azimuth == m_azimuth)
+    if (center == m_center && zoom == m_zoom && azimuth == m_orientationState.azimuth)
         return;
     m_center = center;
     m_zoom = zoom;
-    m_azimuth = azimuth;
+    m_orientationState.azimuth = azimuth;
     m_search->setCenter(center);
     if (effectivePalette() == Automatic && (!m_location || !m_location->deviceCoordinate().isValid()))
         refreshPalette();

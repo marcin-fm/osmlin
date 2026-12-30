@@ -138,11 +138,11 @@ public:
         m_logicalSize = view->size();
         m_inputs = std::exchange(view->m_inputs, {});
         m_ruler.synchronize(view->m_tapRuler.revision());
-        m_initialElevation = view->m_elevation;
+        m_initialElevation = view->m_orientationState.elevation;
         m_measurementRenderer.synchronize(view->m_measurementPaths, view->m_measurementPoints,
                                           view->m_measurementSelection);
         m_orientation = view->m_orientation;
-        m_orientationRevision = view->m_orientationRevision;
+        m_orientationRevision = view->m_orientationState.orientationRevision;
         m_stylePending |= m_rasterRenderer.synchronize(*view->m_rasterSelection, *view, bool(m_renderer));
         if (m_night != view->m_night) {
             m_night = view->m_night;
@@ -242,7 +242,7 @@ public:
                                     view->m_tracks, view->m_recorder);
         if (view->m_openRequests->synchronize(m_openRequest)) {
             m_lastCameraDistances.reset();
-            m_initialAzimuth = view->m_requestedAzimuth;
+            m_initialAzimuth = view->m_orientationState.requestedAzimuth;
             m_openPending = true;
             m_reportedAvailability.reset();
         }
@@ -742,11 +742,11 @@ private:
                 QMetaObject::invokeMethod(qApp, [request, azimuth, generation = m_openRequest.generation,
                                                revision = m_orientationRevision] {
                     auto *view = request->view.data();
-                    if (!view || view->m_openRequests->generation() != generation || view->m_orientationRevision != revision)
+                    if (!view || view->m_openRequests->generation() != generation || view->m_orientationState.orientationRevision != revision)
                         return;
-                    view->m_requestedAzimuth = azimuth;
+                    view->m_orientationState.requestedAzimuth = azimuth;
                     if (view->m_orientation == MapView::ManualRotation) {
-                        view->m_manualAzimuth = azimuth;
+                        view->m_orientationState.manualAzimuth = azimuth;
                         emit view->orientationChanged();
                     }
                 }, Qt::QueuedConnection);

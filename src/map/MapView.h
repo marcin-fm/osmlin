@@ -1,6 +1,6 @@
 #pragma once
 #include "navigation/NavigationCamera.h"
-#include "gestures/TwoFingerGesturePolicy.h"
+#include "orientation/MapOrientationState.h"
 #include "ruler/MapTapRuler.h"
 #include "raster/RasterLayers.h"
 #include "render-support/FrameRateMonitor.h"
@@ -10,14 +10,11 @@
 #include "routing/RouteSimulation.h"
 #include "render-support/MapRenderInput.h"
 #include "render-support/MapServiceDeclarations.h"
-#include <QCompass>
-#include <QElapsedTimer>
 #include <QPointer>
 #include <QTimer>
 #include <QUrl>
 #include <QtQmlIntegration>
 #include <functional>
-#include <limits>
 
 namespace OsmAnd {
 class IMapRenderer;
@@ -241,15 +238,15 @@ public:
     Q_INVOKABLE void showSelectionPin(const QPointF &location);
     Orientation orientation() const;
     void setOrientation(Orientation orientation);
-    bool relativeBearingEnabled() const { return m_relativeBearingEnabled; }
+    bool relativeBearingEnabled() const { return m_orientationState.relativeBearingEnabled; }
     void setRelativeBearingEnabled(bool enabled);
-    double compassHeading() const { return m_compassHeading; }
+    double compassHeading() const { return m_orientationState.compassHeading; }
     float azimuth() const;
-    float targetAzimuth() const { return m_requestedAzimuth; }
+    float targetAzimuth() const { return m_orientationState.requestedAzimuth; }
     float manualAzimuth() const;
     void restoreOrientation(Orientation orientation, float azimuth, float manualAzimuth);
-    float elevation() const { return m_elevation; }
-    float preferredTilt() const { return m_preferredTilt; }
+    float elevation() const { return m_orientationState.elevation; }
+    float preferredTilt() const { return m_orientationState.preferredTilt; }
     void restoreTilt(float elevation, float preferredTilt);
 
     Q_INVOKABLE void openMaps(const QList<QUrl> &urls);
@@ -483,18 +480,6 @@ private:
     MapViewPrivate::ImageryInput m_panoramax;
     MapViewPrivate::ImageryInput m_mapillary;
     QPointer<TrackRecorder> m_recorder;
-    bool m_gestureActive = false;
-    TwoFingerGesturePolicy::Mode m_twoFingerMode = TwoFingerGesturePolicy::Mode::Pending;
-    float m_gestureElevation = 90;
-    float m_elevation = 90;
-    float m_preferredTilt = 90;
+    MapOrientationState m_orientationState;
     Orientation m_orientation = ManualRotation;
-    quint64 m_orientationRevision = 0;
-    float m_azimuth = 0;
-    float m_manualAzimuth = 0;
-    float m_requestedAzimuth = 0;
-    QCompass m_compass;
-    bool m_relativeBearingEnabled = false;
-    double m_compassHeading = std::numeric_limits<double>::quiet_NaN();
-    QElapsedTimer m_northReset;
 };
