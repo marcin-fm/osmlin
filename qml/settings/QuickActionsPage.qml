@@ -104,6 +104,7 @@ Kirigami.ScrollablePage {
         }
         QQC.Label { text: qsTranslate("Main", "Keyboard and controller buttons"); font.bold: true }
         QQC.ComboBox {
+            id: inputDeviceProfile
             objectName: "inputDeviceProfile"
             Layout.fillWidth: true
             model: [
@@ -115,6 +116,10 @@ Kirigami.ScrollablePage {
             valueRole: "id"
             currentIndex: model.findIndex(device => device.id === quickSettings.profiles.inputDeviceProfile)
             onActivated: quickSettings.profiles.setInputDeviceProfile(currentValue)
+            Connections {
+                target: quickSettings.flickable
+                function onMovementStarted() { inputDeviceProfile.popup.close() }
+            }
         }
         QQC.Label {
             visible: quickSettings.profiles.inputDeviceProfile === "wunderlinq"
