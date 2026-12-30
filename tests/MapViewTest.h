@@ -464,6 +464,7 @@ private slots:
     void averageSpeedDialogFitsWindow();
     void coordinateFormatDialogFitsWindow();
     void coordinateWidgetLabelTouchTargets();
+    void widgetSettingsAndPlacementTargets();
     void showsIntermediateWidgetsWithTouch();
     void opensProfilesAndLauncherActions();
     void switchesDrawerProfileInRtlWithTouch();
