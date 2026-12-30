@@ -271,6 +271,8 @@ Item {
         property string group
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(groupManager.availableWidth - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        height: Math.min(implicitHeight, Math.max(0, (QQC.Overlay.overlay?.height ?? implicitHeight)
+                                                   - Math.max(0, topMargin) - Math.max(0, bottomMargin)))
         modal: true
         title: qsTranslate("FavoritesPage", "Edit favorites group")
         focus: true
@@ -288,7 +290,25 @@ Item {
             recolor.checked = false
         }
 
-        contentItem: ColumnLayout {
+        contentItem: Flickable {
+            id: groupAppearanceScroll
+            objectName: "favoriteGroupAppearanceScroll"
+            implicitHeight: groupAppearanceFields.implicitHeight
+            contentWidth: width
+            contentHeight: groupAppearanceFields.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+
+            function reveal(item: Item) {
+                const top = item.mapToItem(groupAppearanceFields, 0, 0).y
+                contentY = Math.max(0, Math.min(Math.max(0, contentHeight - height),
+                                                Math.max(top + item.height - height, Math.min(contentY, top))))
+            }
+
+            ColumnLayout {
+            id: groupAppearanceFields
+            width: groupAppearanceScroll.width
             QQC.Label { text: qsTranslate("FavoritesPage", "Group name") }
             QQC.TextField {
                 id: groupName
@@ -296,6 +316,7 @@ Item {
                 Layout.fillWidth: true
                 placeholderText: qsTranslate("FavoritesPage", "Favorites")
                 Accessible.name: qsTranslate("FavoritesPage", "Group name")
+                onActiveFocusChanged: if (activeFocus) groupAppearanceScroll.reveal(groupName)
             }
             QQC.Label { text: qsTranslate("FavoritesPage", "Default color") }
             QQC.TextField {
@@ -303,6 +324,7 @@ Item {
                 objectName: "favoriteGroupColor"
                 Layout.fillWidth: true
                 Accessible.name: qsTranslate("FavoritesPage", "Default color")
+                onActiveFocusChanged: if (activeFocus) groupAppearanceScroll.reveal(groupColor)
             }
             QQC.Label { text: qsTranslate("FavoritesPage", "Default icon") }
             QQC.TextField {
@@ -311,6 +333,7 @@ Item {
                 Layout.fillWidth: true
                 placeholderText: qsTranslate("FavoritesPage", "Original icon")
                 Accessible.name: qsTranslate("FavoritesPage", "Default icon")
+                onActiveFocusChanged: if (activeFocus) groupAppearanceScroll.reveal(groupIcon)
             }
             QQC.Label { text: qsTranslate("FavoritesPage", "Default shape") }
             QQC.ComboBox {
@@ -321,16 +344,19 @@ Item {
                 textRole: "label"
                 valueRole: "value"
                 Accessible.name: qsTranslate("FavoritesPage", "Default shape")
+                onActiveFocusChanged: if (activeFocus) groupAppearanceScroll.reveal(shapes)
             }
             QQC.CheckBox {
                 id: recolor
                 objectName: "recolorFavorites"
                 text: qsTranslate("FavoritesPage", "Apply appearance to existing favorites")
+                onActiveFocusChanged: if (activeFocus) groupAppearanceScroll.reveal(recolor)
             }
             QQC.Switch {
                 id: groupVisible
                 objectName: "favoriteGroupVisible"
                 text: qsTranslate("FavoritesPage", "Show on map")
+                onActiveFocusChanged: if (activeFocus) groupAppearanceScroll.reveal(groupVisible)
             }
             Kirigami.InlineMessage {
                 objectName: "favoriteGroupError"
@@ -344,14 +370,18 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 QQC.Button {
+                    id: deleteGroupButton
                     objectName: "deleteFavoriteGroup"
                     text: qsTranslate("FavoritesPage", "Delete group…")
+                    onActiveFocusChanged: if (activeFocus) groupAppearanceScroll.reveal(deleteGroupButton)
                     onClicked: deleteGroup.openFor(editGroup.group)
                 }
                 Item { Layout.fillWidth: true }
                 QQC.Button {
+                    id: saveGroupButton
                     objectName: "saveFavoriteGroup"
                     text: qsTranslate("FavoritesPage", "Save")
+                    onActiveFocusChanged: if (activeFocus) groupAppearanceScroll.reveal(saveGroupButton)
                     onClicked: {
                         if (favorites.editGroupAppearance(editGroup.group, groupName.text, groupColor.text,
                                                                groupIcon.text, shapes.currentValue,
@@ -359,6 +389,7 @@ Item {
                             editGroup.close()
                     }
                 }
+            }
             }
         }
     }

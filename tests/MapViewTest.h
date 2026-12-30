@@ -249,6 +249,7 @@ private slots:
     void routesEmbeddedFavoriteWithTouch();
     void closesFavoriteRoutesOnScroll();
     void favoriteGroupDesktopKeyboard();
+    void favoriteGroupAppearanceCompactFocus();
     void favoriteGroupActionsKeyboard();
     void sortsSavedTracks();
     void speedGradientPersistence();
