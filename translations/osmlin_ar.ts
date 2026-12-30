@@ -305,6 +305,7 @@
 <message><source>Following maneuver: %1</source><translation>المناورة التي تليها: %1</translation></message>
 </context>
 <context><name>TracksPage</name>
+<message numerus="yes"><source>%Ln results</source><translation><numerusform>لا توجد نتائج</numerusform><numerusform>نتيجة واحدة</numerusform><numerusform>نتيجتان</numerusform><numerusform>%Ln نتائج</numerusform><numerusform>%Ln نتيجة</numerusform><numerusform>%Ln نتيجة</numerusform></translation></message>
 <message><source>Import tracks…</source><translation>استيراد مسارات…</translation></message>
 <message><source>Import track</source><translation>استيراد مسار</translation></message>
 <message><source>Track files (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</source><translation>ملفات المسارات (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</translation></message>
