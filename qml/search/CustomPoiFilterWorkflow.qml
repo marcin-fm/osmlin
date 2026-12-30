@@ -150,11 +150,15 @@ Item {
         title: qsTranslate("SearchPage", "Opening hours and attributes")
         anchors.centerIn: QQC.Overlay.overlay
         width: filterEditor.width
+        height: Math.min(implicitHeight, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing)
         modal: true
         standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
         property var groups: []
         property var selected: ({})
-        onOpened: standardButton(QQC.Dialog.Ok).objectName = "confirmCustomPoiConditions"
+        onOpened: {
+            standardButton(QQC.Dialog.Ok).objectName = "confirmCustomPoiConditions"
+            standardButton(QQC.Dialog.Cancel).objectName = "cancelCustomPoiConditions"
+        }
         onAccepted: filterEditor.conditions = ({
             openNow: openNow.checked,
             openAlways: openAlways.checked,
@@ -181,48 +185,57 @@ Item {
             selected = next
         }
 
-        contentItem: ColumnLayout {
-            QQC.CheckBox {
-                id: openNow
-                objectName: "customPoiOpenNow"
-                text: qsTranslate("SearchPage", "Open now")
-            }
-            QQC.CheckBox {
-                id: openAlways
-                objectName: "customPoiOpenAlways"
-                text: qsTranslate("SearchPage", "Open 24/7")
-            }
-            QQC.ComboBox {
-                id: conditionGroup
-                objectName: "customPoiConditionGroup"
-                Layout.fillWidth: true
-                visible: count > 0
-                model: conditionPicker.groups
-                textRole: "title"
-                valueRole: "key"
-                Accessible.name: qsTranslate("SearchPage", "Attribute group")
-            }
-            ListView {
-                id: conditionList
-                Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(contentHeight, workflow.availableHeight * 0.38)
-                clip: true
-                readonly property var group: conditionPicker.groups[conditionGroup.currentIndex]
-                model: group?.values ?? []
-                delegate: QQC.CheckDelegate {
-                    required property var modelData
-                    objectName: "customPoiCondition-" + modelData.key
-                    width: conditionList.width
-                    text: modelData.title
-                    checked: (conditionPicker.selected[conditionList.group.key] ?? []).includes(modelData.key)
-                    onToggled: conditionPicker.choose(conditionList.group.key, modelData.key, checked)
+        contentItem: QQC.ScrollView {
+            id: conditionScroll
+            objectName: "customPoiConditionScroll"
+            clip: true
+            contentWidth: availableWidth
+            implicitHeight: conditionColumn.implicitHeight
+            ColumnLayout {
+                id: conditionColumn
+                width: conditionScroll.availableWidth
+                QQC.CheckBox {
+                    id: openNow
+                    objectName: "customPoiOpenNow"
+                    text: qsTranslate("SearchPage", "Open now")
                 }
-                QQC.ScrollBar.vertical: QQC.ScrollBar {}
-            }
-            QQC.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: qsTranslate("SearchPage", "Any selected value may match within a group. All selected groups must match.")
+                QQC.CheckBox {
+                    id: openAlways
+                    objectName: "customPoiOpenAlways"
+                    text: qsTranslate("SearchPage", "Open 24/7")
+                }
+                QQC.ComboBox {
+                    id: conditionGroup
+                    objectName: "customPoiConditionGroup"
+                    Layout.fillWidth: true
+                    visible: count > 0
+                    model: conditionPicker.groups
+                    textRole: "title"
+                    valueRole: "key"
+                    Accessible.name: qsTranslate("SearchPage", "Attribute group")
+                }
+                ColumnLayout {
+                    id: conditionList
+                    Layout.fillWidth: true
+                    spacing: 0
+                    readonly property var group: conditionPicker.groups[conditionGroup.currentIndex]
+                    Repeater {
+                        model: conditionList.group?.values ?? []
+                        QQC.CheckDelegate {
+                            required property var modelData
+                            objectName: "customPoiCondition-" + modelData.key
+                            Layout.fillWidth: true
+                            text: modelData.title
+                            checked: (conditionPicker.selected[conditionList.group.key] ?? []).includes(modelData.key)
+                            onToggled: conditionPicker.choose(conditionList.group.key, modelData.key, checked)
+                        }
+                    }
+                }
+                QQC.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: qsTranslate("SearchPage", "Any selected value may match within a group. All selected groups must match.")
+                }
             }
         }
     }
