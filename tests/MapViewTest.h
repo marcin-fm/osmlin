@@ -237,6 +237,8 @@ private slots:
     void rollsBackPlaceBackupWhenFavoritesCannotBeSaved();
     void opensPlaceBackupWithTouch_data();
     void opensPlaceBackupWithTouch();
+    void navigatesBackupCategoriesWithKeyboard_data();
+    void navigatesBackupCategoriesWithKeyboard();
     void importsExternalBackupWithTouch();
     void managesFavoriteGroups();
     void deletesFavoriteGroupsWithTouch();

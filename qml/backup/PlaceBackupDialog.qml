@@ -129,6 +129,7 @@ Kirigami.Dialog {
 
     component BackupCategory: QQC.CheckDelegate {
         property bool available: true
+        activeFocusOnTab: true
         visible: available
         Layout.fillWidth: true
         implicitHeight: Math.max(implicitContentHeight + topPadding + bottomPadding,
@@ -160,6 +161,7 @@ Kirigami.Dialog {
             spacing: 0
             QQC.ItemDelegate {
                 id: heading
+                activeFocusOnTab: true
                 objectName: group.controlName
                 Layout.fillWidth: true
                 implicitHeight: Kirigami.Units.gridUnit * 3.5
@@ -171,6 +173,8 @@ Kirigami.Dialog {
 
                 background: Rectangle {
                     color: heading.down ? Kirigami.Theme.highlightColor : Kirigami.Theme.backgroundColor
+                    border.width: heading.visualFocus ? 2 : 0
+                    border.color: Kirigami.Theme.highlightColor
                 }
                 contentItem: RowLayout {
                     spacing: heading.spacing
@@ -197,6 +201,7 @@ Kirigami.Dialog {
                 }
             }
             QQC.CheckDelegate {
+                activeFocusOnTab: true
                 objectName: group.controlName + "Selection"
                 Accessible.name: qsTr("Select all: %1").arg(group.title)
                 Layout.minimumWidth: Kirigami.Units.gridUnit * 3
