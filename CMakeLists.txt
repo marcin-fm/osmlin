@@ -868,6 +868,8 @@ target_compile_definitions(osmlin-shared-objects PRIVATE
 
 qt_add_executable(osmlin
     src/main.cpp
+    src/location/LinuxPositionSource.cpp src/location/LocationSession.h
+    src/location/NativeLocationSession.cpp src/location/PortalLocationSession.cpp
     src/desktop/DesktopActivation.cpp src/desktop/DesktopActivation.h
     src/desktop/LaunchInputs.cpp src/desktop/LaunchInputs.h
     src/desktop/PhonePalette.h

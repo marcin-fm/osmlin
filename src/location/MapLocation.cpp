@@ -8,11 +8,24 @@
 #include <QScopeGuard>
 
 #include <cmath>
+#include <utility>
 
 Q_LOGGING_CATEGORY(locationDiagnostic, "osmlin.location.diagnostic")
 
 namespace {
 constexpr qint64 deviceFixClockToleranceMs = 20 * 60 * 1000;
+// OsmAnd's network fallback interval. Neither Linux API names the provider.
+constexpr qint64 fallbackDelayMs = 12'000;
+
+bool deferCoarseFix(const QGeoPositionInfo &current, const QGeoPositionInfo &next)
+{
+    const auto error = QGeoPositionInfo::HorizontalAccuracy;
+    return current.hasAttribute(error) && current.attribute(error) >= 0
+        && current.attribute(error) < 50 && next.hasAttribute(error)
+        && next.attribute(error) >= 50
+        && current.coordinate().distanceTo(next.coordinate()) <= next.attribute(error);
+}
+
 bool diagnosticEnabled()
 {
     return qgetenv("OSMLIN_LOCATION_DIAGNOSTIC") == "1";
@@ -40,12 +53,63 @@ void logFix(const char *origin, const char *result, const QGeoPositionInfo &fix,
 }
 }
 
-MapLocation::MapLocation(QGeoPositionInfoSource *source, QObject *parent)
-    : QObject(parent), m_source(source)
+MapLocation::MapLocation(QGeoPositionInfoSource *source, QObject *parent, std::function<QDateTime()> now)
+    : QObject(parent), m_now(std::move(now)), m_source(source)
 {
+    m_refresh.setSingleShot(true);
+    m_refresh.setTimerType(Qt::PreciseTimer);
+    connect(&m_refresh, &QTimer::timeout, this, &MapLocation::refreshDeviceFix);
     if (m_source) {
         m_source->setParent(this);
         connectSource();
+    }
+}
+
+void MapLocation::invalidateDeviceFix()
+{
+    m_waitingForFreshFix = true;
+    m_refresh.stop();
+    m_fallback = {};
+    m_recoveryTime = m_now();
+}
+
+QGeoPositionInfo MapLocation::currentDeviceFix() const
+{
+    if (m_sleeping || m_waitingForFreshFix || !m_deviceFix.isValid()
+        || m_deviceFix.timestamp().msecsTo(m_now()) > deviceFixClockToleranceMs)
+        return {};
+    return m_deviceFix;
+}
+
+void MapLocation::scheduleRefresh()
+{
+    const auto age = qMax<qint64>(0, m_deviceFix.timestamp().msecsTo(m_now()));
+    const auto deadline = m_fallback.isValid() ? fallbackDelayMs : deviceFixClockToleranceMs + 1;
+    m_refresh.start(int(qMax<qint64>(1, deadline - age)));
+}
+
+void MapLocation::refreshDeviceFix()
+{
+    if (m_sleeping || m_waitingForFreshFix || !m_deviceFix.isValid())
+        return;
+    if (m_fallback.isValid() && m_deviceFix.timestamp().msecsTo(m_now()) >= fallbackDelayMs) {
+        const auto fallback = std::exchange(m_fallback, QGeoPositionInfo());
+        if (acceptFix(fallback, "fallback")) {
+            emit devicePositionUpdated(fallback.coordinate());
+            return;
+        }
+    }
+    if (currentDeviceFix().isValid()) {
+        scheduleRefresh();
+        return;
+    }
+    // Expiry alone is not a session boundary: a recent, delayed update
+    // can still be useful even if measured shortly before this timer ran.
+    m_refresh.stop();
+    if (!m_simulating && !m_estimated) {
+        displayFix({}, false, false);
+        if (m_following)
+            setMessage(tr("Waiting for your location…"), true);
     }
 }
 
@@ -153,6 +217,7 @@ void MapLocation::prepareForSleep(bool sleeping)
             ? "OSMLIN_LOCATION_DIAG {\"event\":\"sleep\"}"
             : "OSMLIN_LOCATION_DIAG {\"event\":\"wake\"}");
     if (!sleeping) {
+        m_recoveryTime = m_now();
         if (m_restartOnWake) {
             m_restartOnWake = false;
             if (!startUpdates())
@@ -162,7 +227,7 @@ void MapLocation::prepareForSleep(bool sleeping)
     }
 
     m_restartOnWake = m_started;
-    m_waitingForFreshFix = true;
+    invalidateDeviceFix();
     if (m_started) {
         m_started = false;
         m_source->stopUpdates();
@@ -224,7 +289,7 @@ void MapLocation::setEstimatedFix(const QGeoPositionInfo &fix)
 void MapLocation::clearEstimatedFix()
 {
     if (m_estimated)
-        displayFix(m_sleeping || m_waitingForFreshFix ? QGeoPositionInfo() : m_deviceFix, false, false);
+        displayFix(currentDeviceFix(), false, false);
 }
 
 void MapLocation::clearLostFix()
@@ -233,7 +298,7 @@ void MapLocation::clearLostFix()
         return;
     // Keep the last device fix for ordering and history, but do not restore
     // it after a simulation or tunnel estimate until a newer fix arrives.
-    m_waitingForFreshFix = true;
+    invalidateDeviceFix();
     displayFix({}, false, false);
     if (m_following)
         setMessage(tr("Waiting for your location…"), true);
@@ -250,17 +315,24 @@ void MapLocation::endSimulation()
     unlink();
     if (!self || generation != m_simulationGeneration)
         return;
-    displayFix(m_sleeping || m_waitingForFreshFix ? QGeoPositionInfo() : m_deviceFix);
+    displayFix(currentDeviceFix());
 }
 
 void MapLocation::connectSource()
 {
     connect(m_source, &QGeoPositionInfoSource::positionUpdated, this, [this](const QGeoPositionInfo &fix) {
+        // Replaying either side of a pending downgrade must neither cancel
+        // its original deadline nor submit either measurement a second time.
+        // Compare the entire fix: GeoClue can improve within the same second.
+        if (m_fallback.isValid() && (fix == m_deviceFix || fix == m_fallback)) {
+            logFix("update", "replay", fix, false);
+            return;
+        }
         // A provider callback can be older than the display fix. Unlike an
         // explicit lastKnownPosition lookup it is eligible for recording.
         // Do not let a future timestamp prevent later recorder samples.
         if (!m_sleeping && !m_simulating && fix.isValid()
-            && fix.timestamp().msecsTo(QDateTime::currentDateTimeUtc()) >= -deviceFixClockToleranceMs
+            && fix.timestamp().msecsTo(m_now()) >= -deviceFixClockToleranceMs
             && (!m_waitingForFreshFix || !m_deviceFix.isValid()
                 || fix.timestamp() > m_deviceFix.timestamp()))
             emit recordingFix(fix);
@@ -278,8 +350,11 @@ void MapLocation::connectSource()
         case QGeoPositionInfoSource::ClosedError:
         case QGeoPositionInfoSource::UnknownSourceError:
             m_started = false;
+            if (m_deviceFix.isValid())
+                invalidateDeviceFix();
             if (!m_simulating) {
                 unlink();
+                displayFix({});
                 setMessage(error == QGeoPositionInfoSource::AccessError
                     ? tr("Location access is unavailable. Check location permissions and services.")
                     : tr("The location service is unavailable."));
@@ -305,26 +380,42 @@ bool MapLocation::acceptFix(const QGeoPositionInfo &fix, const char *origin)
 
     // Providers may return a cached position as their first callback even
     // when lastKnownPosition() is empty. Do not display it as current.
-    const auto ageMs = fix.timestamp().msecsTo(QDateTime::currentDateTimeUtc());
+    const auto now = m_now();
+    const auto ageMs = fix.timestamp().msecsTo(now);
     // A provider timestamp far ahead of the system clock can prevent
     // subsequent valid fixes from passing the timestamp order check.
     const char *rejection = nullptr;
     if (ageMs < -deviceFixClockToleranceMs)
         rejection = "too_far_in_future";
-    else if (!m_deviceFix.isValid() && ageMs > deviceFixClockToleranceMs)
-        rejection = "stale_initial";
     else if (m_deviceFix.isValid() && fix.timestamp() < m_deviceFix.timestamp())
         rejection = "older";
+    else if (ageMs > deviceFixClockToleranceMs)
+        rejection = m_deviceFix.isValid() ? "stale" : "stale_initial";
     else if (m_waitingForFreshFix && m_deviceFix.isValid() && fix.timestamp() == m_deviceFix.timestamp())
         rejection = "same_after_wake";
+    // GeoClue timestamps can be truncated to whole seconds.
+    else if (m_waitingForFreshFix && fix.timestamp().toSecsSinceEpoch() < m_recoveryTime.toSecsSinceEpoch())
+        rejection = "before_recovery";
     if (rejection) {
         logFix(origin, rejection, fix, false);
         return false;
     }
+    if (!m_waitingForFreshFix && m_deviceFix.isValid() && m_deviceFix.timestamp() <= now
+        && m_deviceFix.timestamp().msecsTo(now) < fallbackDelayMs
+        && m_deviceFix.timestamp().msecsTo(fix.timestamp()) < fallbackDelayMs
+        && deferCoarseFix(m_deviceFix, fix)) {
+        if (!m_fallback.isValid() || fix.timestamp() >= m_fallback.timestamp())
+            m_fallback = fix;
+        scheduleRefresh();
+        logFix(origin, "deferred", fix, false);
+        return false;
+    }
+    m_fallback = {};
     m_waitingForFreshFix = false;
     const bool changed = m_deviceFix != fix;
     if (changed) {
         m_deviceFix = fix;
+        scheduleRefresh();
         emit deviceFixChanged(fix);
         emit deviceCoordinateChanged();
     }

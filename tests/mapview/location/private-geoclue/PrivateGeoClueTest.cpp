@@ -1,4 +1,5 @@
 #include "location/MapLocation.h"
+#include "location/LinuxPositionSource.h"
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusInterface>
@@ -13,6 +14,10 @@ class PrivateGeoClueTest : public QObject {
     Q_OBJECT
 private slots:
     void staleThenRecent();
+    void nativeSession();
+    void portalSession();
+    void portalLifecycle();
+    void portalResume();
 };
 
 void PrivateGeoClueTest::staleThenRecent()
@@ -72,6 +77,144 @@ void PrivateGeoClueTest::staleThenRecent()
     QCOMPARE(centers.size(), 1);
     QCOMPARE(qvariant_cast<QGeoCoordinate>(centers.at(0).at(0)), QGeoCoordinate(2, 2));
     QCOMPARE(centers.at(0).at(1).toFloat(), 15.0f);
+}
+
+void PrivateGeoClueTest::nativeSession()
+{
+    QDBusInterface mock("org.freedesktop.GeoClue2", "/org/freedesktop/GeoClue2/Client/1",
+                        "org.osmlin.TestControl", QDBusConnection::sessionBus());
+    const auto token = qEnvironmentVariable("OSMLIN_MOCK_TOKEN");
+    const auto control = [&](QString action) { return mock.call("Control", action).arguments().value(0).toUInt(); };
+    QCOMPARE(control("coarse"), 0u);
+    auto *source = new LinuxPositionSource(false);
+    MapLocation location(source);
+    QSignalSpy stopped(&location, &MapLocation::updatesStopped);
+    location.recenter();
+    QTRY_COMPARE(stopped.size(), 1);
+    QCOMPARE(source->error(), QGeoPositionInfoSource::AccessError);
+    QTRY_COMPARE(control("deleted"), 1u);
+    location.recenter();
+    QTRY_VERIFY(mock.call("Status", token).arguments().value(0).toBool());
+    const auto status = mock.call("Status", token).arguments();
+    QCOMPARE(status.value(1).toString(), QStringLiteral("osmlin-mock-test"));
+    QCOMPARE(status.value(2).toUInt(), 8u);
+    const quint64 now = QDateTime::currentSecsSinceEpoch();
+    mock.call("Emit", token, now, quint64(1000), 2.0, 3.0, 5000.0);
+    QTRY_VERIFY(location.fix().isValid());
+    QCOMPARE(location.fix().attribute(QGeoPositionInfo::HorizontalAccuracy), 5000.0);
+    QVERIFY(!location.fix().hasAttribute(QGeoPositionInfo::Direction));
+    QVERIFY(!location.fix().hasAttribute(QGeoPositionInfo::GroundSpeed));
+    QVERIFY(qIsNaN(location.fix().coordinate().altitude()));
+    mock.call("Emit", token, now, quint64(987654), 2.0, 3.0, 4.0);
+    QTRY_COMPARE(location.fix().attribute(QGeoPositionInfo::HorizontalAccuracy), 4.0);
+    QCOMPARE(location.fix().timestamp().time().msec(), 987);
+    control("revoke");
+    QTRY_COMPARE(stopped.size(), 2);
+    QVERIFY(!location.fix().isValid());
+    QTRY_COMPARE(control("deleted"), 2u);
+    location.startUpdates();
+    location.prepareForSleep(true);
+    QTRY_COMPARE(control("deleted"), 3u);
+}
+
+void PrivateGeoClueTest::portalSession()
+{
+    QDBusInterface mock("org.freedesktop.GeoClue2", "/org/freedesktop/GeoClue2/Client/1",
+                        "org.osmlin.TestControl", QDBusConnection::sessionBus());
+    auto *source = new LinuxPositionSource(true);
+    MapLocation location(source);
+    QSignalSpy stopped(&location, &MapLocation::updatesStopped);
+    QSignalSpy raw(source, &QGeoPositionInfoSource::positionUpdated);
+    location.recenter();
+    QTRY_COMPARE(stopped.size(), 1);
+    QCOMPARE(source->error(), QGeoPositionInfoSource::AccessError);
+    QVERIFY(raw.isEmpty());
+    location.recenter();
+    QTRY_VERIFY(location.fix().isValid());
+    QCOMPARE(location.fix().coordinate(), QGeoCoordinate(3, 4, -5));
+    QCOMPARE(location.fix().attribute(QGeoPositionInfo::HorizontalAccuracy), 3500.0);
+    QCOMPARE(location.fix().attribute(QGeoPositionInfo::GroundSpeed), 0.0);
+    QCOMPARE(location.fix().attribute(QGeoPositionInfo::Direction), 0.0);
+    QCOMPARE(location.fix().timestamp().time().msec(), 125);
+    location.prepareForSleep(true);
+    QTRY_COMPARE(mock.call("Control", QStringLiteral("portal")).arguments().value(0).toUInt(), 2u);
+    QCOMPARE(raw.size(), 1);
+}
+
+void PrivateGeoClueTest::portalLifecycle()
+{
+    QDBusInterface mock("org.freedesktop.GeoClue2", "/org/freedesktop/GeoClue2/Client/1",
+                        "org.osmlin.TestControl", QDBusConnection::sessionBus());
+    const auto control = [&](QString action) { return mock.call("Control", action).arguments().value(0).toUInt(); };
+    control("reset");
+    auto *source = new LinuxPositionSource(true);
+    MapLocation location(source);
+    QSignalSpy stopped(&location, &MapLocation::updatesStopped);
+    QSignalSpy raw(source, &QGeoPositionInfoSource::positionUpdated);
+    location.recenter();
+    QTRY_COMPARE(raw.size(), 1);
+    control("close");
+    QTRY_COMPARE(stopped.size(), 1);
+    QVERIFY(!location.fix().isValid());
+    QCOMPARE(source->error(), QGeoPositionInfoSource::ClosedError);
+    location.recenter();
+    QTRY_COMPARE(raw.size(), 2);
+    auto *bus = QDBusConnection::sessionBus().interface();
+    const QString portal = QStringLiteral("org.freedesktop.portal.Desktop");
+    const auto previous = bus->serviceOwner(portal).value();
+    QVERIFY(!previous.isEmpty());
+    control("release");
+    QTRY_COMPARE(stopped.size(), 2);
+    QVERIFY(!location.fix().isValid());
+    control("acquire");
+    const auto current = bus->serviceOwner(portal).value();
+    QVERIFY(!current.isEmpty() && current != previous);
+    location.recenter();
+    QTRY_COMPARE(raw.size(), 3);
+    QVERIFY(location.fix().isValid());
+}
+
+void PrivateGeoClueTest::portalResume()
+{
+    QDBusInterface mock("org.freedesktop.GeoClue2", "/org/freedesktop/GeoClue2/Client/1",
+                        "org.osmlin.TestControl", QDBusConnection::sessionBus());
+    const auto control = [&](QString action) { return mock.call("Control", action).arguments().value(0).toUInt(); };
+    control("reset");
+    control("hold");
+    qint64 suspended = 0;
+    auto *source = new LinuxPositionSource(true, [&] { return suspended; });
+    MapLocation location(source);
+    connect(source, &LinuxPositionSource::resumed, &location, [&] {
+        location.prepareForSleep(true);
+        location.prepareForSleep(false);
+    });
+    QSignalSpy sleep(&location, &MapLocation::suspending);
+    QSignalSpy raw(source, &QGeoPositionInfoSource::positionUpdated);
+    QSignalSpy recorded(&location, &MapLocation::recordingFix);
+    QSignalSpy stopped(&location, &MapLocation::updatesStopped);
+    location.recenter();
+    QTRY_COMPARE(control("pending"), 1u);
+    QVERIFY(raw.isEmpty());
+    suspended += 5000;
+    QTRY_COMPARE_WITH_TIMEOUT(sleep.size(), 1, 5000);
+    QTRY_COMPARE(control("cancelled"), 1u);
+    QTRY_COMPARE(control("portal"), 1u);
+    QTRY_COMPARE(raw.size(), 1);
+    control("old");
+    control("update");
+    QTRY_COMPARE(location.fix().coordinate().latitude(), 7.0);
+    QCOMPARE(raw.size(), 2);
+    QCOMPARE(recorded.size(), 2);
+    QVERIFY(stopped.isEmpty());
+    // A queued update can reach us before the next timer tick.
+    suspended += 10000;
+    control("update");
+    QTRY_COMPARE(sleep.size(), 2);
+    QTRY_COMPARE(location.fix().coordinate().latitude(), 3.0);
+    QCOMPARE(raw.size(), 3);
+    QCOMPARE(recorded.size(), 3);
+    QCOMPARE(control("cancelled"), 1u);
+    QVERIFY(stopped.isEmpty());
 }
 
 int main(int argc, char **argv)

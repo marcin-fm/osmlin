@@ -246,6 +246,7 @@ void LocationTest::locationSuspendDoesNotRestoreStaleFix()
     QVERIFY(!location.fix().isValid());
     source->report(QPointF(1, 1), 1);
     QVERIFY(!location.fix().isValid());
+    source->epoch = QDateTime::currentDateTimeUtc();
     source->report(QPointF(2, 2), 2);
     QVERIFY(location.fix().isValid());
     const auto freshFix = location.fix();

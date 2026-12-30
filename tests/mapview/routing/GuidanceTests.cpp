@@ -436,8 +436,21 @@ void MapViewTest::estimatesTunnelPositionDuringGpsLoss()
     location.endSimulation();
     QVERIFY(!location.fix().isValid());
     QCOMPARE(location.deviceCoordinate(), lastMeasured.coordinate());
+    // The simulated fix was also sent to the planner. Trigger a new
+    // measured loss before testing provider-only recovery.
+    navigation->m_gpsObservation.lossCheckExpired();
+    QVERIFY(navigation->m_gpsObservation.lost());
     emit source->positionUpdated(lastMeasured);
     QVERIFY(!location.fix().isValid());
+    source->report({0, 0.00295}, 4, 10, 0, 18); // Newer, but measured before loss.
+    QVERIFY(!location.fix().isValid());
+    QVERIFY(navigation->m_gpsObservation.lost());
+    QCOMPARE(navigation->m_progressSession.latestFix(), lastMeasured);
+    source->epoch = QDateTime::currentDateTimeUtc();
+    source->report({0, 0.00295}, 3, 5000);
+    QVERIFY(location.fix().isValid());
+    QVERIFY(navigation->m_gpsObservation.lost());
+    QCOMPARE(navigation->m_progressSession.latestFix(), lastMeasured);
     source->report({0, 0.00295}, 4, 10, 0, 18);
     QVERIFY(location.fix().isValid());
     QVERIFY(!navigation->m_gpsObservation.lost());

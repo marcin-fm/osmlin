@@ -836,6 +836,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Import KML and KMZ waypoints and tracks as GPX from the track library or desktop launcher.
     - [x] Forward launcher activation tokens and recover after an interrupted desktop activation.
     - [ ] Verify launcher activation and file associations on physical Phosh.
+  - [x] Request [native GeoClue or Flatpak portal location](docs/location.md), retain reported uncertainty and restart after denial.
+  - [x] Discard pre-recovery positions, expire silent device fixes and briefly retain a recent precise position during overlapping coarse fallback.
   - [ ] Handle missing location/compass services and suspend/resume during navigation and recording.
     - [x] Resume requested positioning with a fresh fix after system sleep.
     - [x] Start a new recording segment after sleep and recover the unfinished track.

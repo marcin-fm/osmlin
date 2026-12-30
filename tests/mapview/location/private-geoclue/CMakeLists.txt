@@ -5,6 +5,10 @@ set(CMAKE_CXX_STANDARD 17)
 find_package(Qt6 REQUIRED COMPONENTS Core Gui DBus Positioning Qml Test)
 add_executable(private-geoclue-test
     PrivateGeoClueTest.cpp
+    ../../../../src/location/LinuxPositionSource.cpp
+    ../../../../src/location/LocationSession.h
+    ../../../../src/location/NativeLocationSession.cpp
+    ../../../../src/location/PortalLocationSession.cpp
     ../../../../src/location/MapLocation.cpp
     ../../../../src/location/MapLocation.h
     ../../../../src/map/AndroidGeomagneticField.cpp)

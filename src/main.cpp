@@ -11,6 +11,7 @@
 #include "desktop/DesktopActivation.h"
 #include "desktop/LaunchInputs.h"
 #include "location/MapLocation.h"
+#include "location/LinuxPositionSource.h"
 #include "places/MapMarkers.h"
 #include "places/LinkedGpxArchive.h"
 #include "media/MediaCapture.h"
@@ -59,6 +60,7 @@
 #include <QProcess>
 #include <QSettings>
 #include <QDBusConnection>
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <QMediaPlayer>
 #include <QAudioOutput>
@@ -466,10 +468,19 @@ int main(int argc, char **argv)
         MapMarkers markers(dataDir.filePath(QStringLiteral("markers.json")), &favorites, &tracks);
         QObject::connect(&downloads, &MapDownloads::localOperationsRefreshing, &markers, &MapMarkers::beginLocalOperationsRefresh);
         QObject::connect(&downloads, &MapDownloads::gpxMetadataChanged, &markers, &MapMarkers::reloadAfterGpxMove);
-        MapLocation location;
-        QDBusConnection::systemBus().connect(QStringLiteral("org.freedesktop.login1"),
-            QStringLiteral("/org/freedesktop/login1"), QStringLiteral("org.freedesktop.login1.Manager"),
-            QStringLiteral("PrepareForSleep"), &location, SLOT(prepareForSleep(bool)));
+        const bool sandboxed = QFileInfo::exists(QStringLiteral("/.flatpak-info"));
+        auto *positions = new LinuxPositionSource(sandboxed);
+        MapLocation location(positions);
+        if (sandboxed) {
+            QObject::connect(positions, &LinuxPositionSource::resumed, &location, [&location] {
+                location.prepareForSleep(true);
+                location.prepareForSleep(false);
+            });
+        } else {
+            QDBusConnection::systemBus().connect(QStringLiteral("org.freedesktop.login1"),
+                QStringLiteral("/org/freedesktop/login1"), QStringLiteral("org.freedesktop.login1.Manager"),
+                QStringLiteral("PrepareForSleep"), &location, SLOT(prepareForSleep(bool)));
+        }
         AverageSpeed averageSpeed;
         connectAverageSpeed(location, averageSpeed, profiles);
         NavigationInfo navigationInfo(location, profiles, settings);
