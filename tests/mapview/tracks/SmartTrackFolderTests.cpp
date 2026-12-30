@@ -353,6 +353,7 @@ void SmartTrackFolderTest::positionsCompactSmartFolderSortSheet()
     auto *heading = item("trackResultsHeading");
     QVERIFY(heading);
     QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("0 results"));
+    QVERIFY(heading->width() >= heading->implicitWidth());
     const auto first = directory.filePath("first.gpx");
     const auto second = directory.filePath("second.gpx");
     const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.001"/></trkseg></trk></gpx>)";
@@ -360,19 +361,29 @@ void SmartTrackFolderTest::positionsCompactSmartFolderSortSheet()
     QVERIFY(MapDownloadFixtures::writeFile(second, gpx));
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(first)));
     QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("1 result"));
+    QVERIFY(heading->width() >= heading->implicitWidth());
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(second)));
     QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("2 results"));
-    for (const int width : {320, 360, 640}) {
+    QVERIFY(heading->width() >= heading->implicitWidth());
+    const auto originalDirection = QGuiApplication::layoutDirection();
+    struct RestoreDirection {
+        Qt::LayoutDirection direction;
+        ~RestoreDirection() { QGuiApplication::setLayoutDirection(direction); }
+    } restoreDirection{originalDirection};
+    for (const auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+        QGuiApplication::setLayoutDirection(direction);
+        for (const int width : {320, 360, 640}) {
         window->resize(width, 720);
         QTRY_COMPARE(window->width(), width);
+        QTRY_VERIFY(heading->width() >= heading->implicitWidth());
         for (const char *name : {"trackResultsHeading", "filterTracks", "closeTrackResults",
                                  "deleteSmartTrackFolder", "showFilteredTracks"}) {
             auto *control = item(name);
             QVERIFY(control && control->isVisible());
-            const auto left = control->mapToScene(QPointF(0, 0));
-            const auto right = control->mapToScene(QPointF(control->width(), control->height()));
-            QVERIFY(left.x() >= 0);
-            QVERIFY(right.x() <= window->width());
+            QTRY_VERIFY(control->mapToScene(QPointF(0, 0)).x() >= 0);
+            QTRY_VERIFY(control->mapToScene(QPointF(control->width(), control->height())).x()
+                        <= window->width());
+        }
         }
     }
     auto *sort = window->findChild<QObject *>(QStringLiteral("sortTracksAction"));
@@ -388,6 +399,47 @@ void SmartTrackFolderTest::positionsCompactSmartFolderSortSheet()
     QVERIFY(qAbs(sheet->property("x").toReal()) < 1);
     QVERIFY(qAbs(sheet->property("y").toReal() + sheet->property("height").toReal()
                  - overlay->height()) < 1);
+}
+
+void SmartTrackFolderTest::boundsLongTrackFolderHeading()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath("tracks"));
+    const QString folder = QStringLiteral("An exceptionally long ordinary track folder name that must remain inside the phone screen and also remain elided at wider landscape sizes instead of overflowing the available content");
+    QVERIFY(tracks.createFolder({}, folder));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(
+        engine, {{QStringLiteral("width"), 320}, {QStringLiteral("height"), 720},
+                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+        MainWindowReady::Exposed);
+    QVERIFY(window);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("tracksAction")), "trigger"));
+    QVERIFY(layersReady(window));
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("tracksPage"));
+    QVERIFY(page);
+    QVERIFY(page->setProperty("folder", folder));
+    auto *heading = sceneItem(window->contentItem(), QStringLiteral("trackResultsHeading"));
+    QVERIFY(heading);
+    QTRY_VERIFY(heading->isVisible());
+    QTRY_VERIFY(heading->property("text").toString().contains(folder));
+    const auto originalDirection = QGuiApplication::layoutDirection();
+    struct RestoreDirection {
+        Qt::LayoutDirection direction;
+        ~RestoreDirection() { QGuiApplication::setLayoutDirection(direction); }
+    } restoreDirection{originalDirection};
+    for (const auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+        QGuiApplication::setLayoutDirection(direction);
+        for (const int width : {320, 360, 640}) {
+            window->resize(width, 720);
+            QTRY_COMPARE(window->width(), width);
+            QTRY_VERIFY(heading->implicitWidth() > heading->width());
+            QTRY_VERIFY(heading->mapToScene(QPointF(0, 0)).x() >= 0);
+            QTRY_VERIFY(heading->mapToScene(QPointF(heading->width(), heading->height())).x()
+                        <= window->width());
+            QCOMPARE(heading->property("elide").toInt(), int(Qt::ElideLeft));
+        }
+    }
 }
 
 void SmartTrackFolderTest::organizesSmartFolderWithTouch()

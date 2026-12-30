@@ -464,7 +464,7 @@ Kirigami.ScrollablePage {
                 visible: !page.selecting
                 QQC.Label {
                     objectName: "trackResultsHeading"
-                    width: page.filtering ? parent.width : implicitWidth
+                    width: page.filtering ? parent.width : Math.min(implicitWidth, parent.width)
                     visible: !page.libraryRoot
                     text: files.groups.length > 0 ? qsTr("%L1 groups").arg(files.groups.length)
                         : page.filtering ? files.count === 1 ? qsTr("1 result") : qsTr("%Ln results", "", files.count)
