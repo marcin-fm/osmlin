@@ -1,6 +1,7 @@
 #include "MapViewTest.h"
 #include "mapview/tracks/TrackBackupExportTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/CheckedTouch.h"
 #include "fixtures/WaypointGroup.h"
 #include "mapview/MainWindow.h"
 #include "backup/PlaceBackup.h"
@@ -101,6 +102,80 @@ struct TrackFolderMenu : TrackFolderControls
         return tap(name);
     }
 };
+}
+
+void MapViewTest::restoresTrackFolderPositionWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.path());
+    QVERIFY(tracks.createFolder({}, QStringLiteral("Sample 01")));
+    for (int index = 0; index < 40; ++index)
+        QVERIFY(tracks.createFolder(QStringLiteral("Sample 01"), QStringLiteral("Subfolder %1").arg(index)));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 360}, {QStringLiteral("height"), 580},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    const TrackFolderMenu menu{{window}};
+    QVERIFY(menu.trigger("tracksAction"));
+    QTRY_VERIFY(menu.item("trackFolder-Sample 01"));
+    waitForLayers(window);
+    QVERIFY(menu.tap("trackFolder-Sample 01"));
+    QTRY_COMPARE(menu.item("tracksPage")->property("folder").toString(), QStringLiteral("Sample 01"));
+    auto *list = menu.item("trackFiles");
+    QVERIFY(list);
+    waitForLayers(window);
+    QTRY_VERIFY(list->property("contentHeight").toReal() > list->height());
+    QTest::qWait(300);
+    const qreal initialY = list->property("contentY").toReal();
+    const QPoint start = list->mapToScene(QPointF(list->width() * 0.5, list->height() * 0.8)).toPoint();
+    const QPoint end = list->mapToScene(QPointF(list->width() * 0.5, list->height() * 0.25)).toPoint();
+    for (const QString &child : {QStringLiteral("Subfolder 20"), QStringLiteral("Subfolder 7")}) {
+        const QString path = QStringLiteral("Sample 01/") + child;
+        const QByteArray name = (QStringLiteral("trackFolder-") + path).toUtf8();
+        for (int attempt = 0; attempt < 8; ++attempt) {
+            auto *candidate = menu.item(name.constData());
+            if (candidate && list->contains(list->mapFromScene(sceneCenter(candidate)))
+                && qAbs(list->property("contentY").toReal() - initialY) > 1)
+                break;
+            QTest::touchEvent(window, menu.touch).press(0, start, window);
+            for (int step = 1; step <= 8; ++step) {
+                QTest::qWait(35);
+                QTest::touchEvent(window, menu.touch).move(0, start + (end - start) * step / 8, window);
+            }
+            QTest::touchEvent(window, menu.touch).release(0, end, window);
+            QTRY_VERIFY(!list->property("moving").toBool());
+        }
+        auto *row = menu.item(name.constData());
+        QVERIFY(row && list->contains(list->mapFromScene(sceneCenter(row))));
+        QVERIFY(qAbs(list->property("contentY").toReal() - initialY) > 1);
+        if (child == QStringLiteral("Subfolder 20")) {
+            QVERIFY(!list->property("atYBeginning").toBool());
+            QVERIFY(!list->property("atYEnd").toBool());
+        } else
+            QVERIFY(list->property("atYEnd").toBool());
+        for (int repeat = 0; repeat < 2; ++repeat) {
+            const qreal before = list->property("contentY").toReal();
+            const qreal rowOffset = list->mapFromScene(sceneCenter(row)).y();
+            QPointF center;
+            QVERIFY(CheckedTouch::centerVisibleThroughClips(row, center));
+            QSignalSpy clicked(row, SIGNAL(clicked()));
+            QVERIFY(clicked.isValid());
+            QVERIFY(menu.tap(name.constData()));
+            QTRY_COMPARE(clicked.count(), 1);
+            QTRY_COMPARE(menu.item("tracksPage")->property("folder").toString(), path);
+            QVERIFY(menu.trigger("backFromTracksAction"));
+            QTRY_COMPARE(menu.item("tracksPage")->property("folder").toString(), QStringLiteral("Sample 01"));
+            QTRY_VERIFY(qAbs(list->property("contentY").toReal() - before) < 2);
+            row = menu.item(name.constData());
+            QVERIFY(row && list->contains(list->mapFromScene(sceneCenter(row))));
+            qInfo() << "folder return" << child << repeat << "contentY" << before
+                    << list->property("contentY") << "row offset" << rowOffset
+                    << list->mapFromScene(sceneCenter(row)).y();
+            QVERIFY(qAbs(list->mapFromScene(sceneCenter(row)).y() - rowOffset) < 2);
+        }
+    }
 }
 
 void MapViewTest::managesTrackFoldersWithTouch()

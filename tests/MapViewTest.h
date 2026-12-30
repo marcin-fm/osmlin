@@ -284,6 +284,7 @@ private slots:
     void importsTrackColoring();
     void summarizesTrackFolders();
     void managesTrackFoldersWithTouch();
+    void restoresTrackFolderPositionWithTouch();
     void exportsSelectedTracks();
     void selectsTracksAndFoldersWithTouch();
     void resolvesTrackMoveConflicts();
