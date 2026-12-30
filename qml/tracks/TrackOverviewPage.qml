@@ -19,6 +19,7 @@ Kirigami.ScrollablePage {
     required property string entryIdentity
     required property bool mapAvailable
     required property bool navigationActive
+    property bool returnsToArticle: false
     property int overviewRevision: 0
     readonly property var overview: {
         overviewRevision
@@ -50,7 +51,7 @@ Kirigami.ScrollablePage {
     actions: [
         Kirigami.Action {
             objectName: "closeTrackOverviewAction"
-            text: qsTr("Back to tracks")
+            text: page.returnsToArticle ? qsTr("Back to article") : qsTr("Back to tracks")
             icon.name: "go-previous"
             onTriggered: page.closeRequested()
         },

@@ -550,6 +550,9 @@ void MapViewTest::readsTravelGuideWithTouch()
     auto *linkedArticle = currentPageAfterTransition();
     QVERIFY(linkedArticle);
     QCOMPARE(linkedArticle->property("title").toString(), QStringLiteral("Docks"));
+    auto *linkedBack = linkedArticle->findChild<QObject *>(QStringLiteral("closeTravelArticle"));
+    QVERIFY(linkedBack);
+    QCOMPARE(linkedBack->property("text").toString(), QStringLiteral("Back to article"));
     auto linkedData = linkedArticle->property("article").toMap();
     auto linkedTranslations = linkedData.value(QStringLiteral("translations")).toMap();
     auto linkedEnglish = linkedTranslations.value(QStringLiteral("en")).toMap();
@@ -576,11 +579,17 @@ void MapViewTest::readsTravelGuideWithTouch()
     linkedArticle = currentPageAfterTransition();
     QVERIFY(linkedArticle);
     QCOMPARE(linkedArticle->property("title").toString(), QStringLiteral("Docks"));
-    QVERIFY(QMetaObject::invokeMethod(linkedArticle, "closeRequested"));
+    linkedBack = linkedArticle->findChild<QObject *>(QStringLiteral("closeTravelArticle"));
+    QVERIFY(linkedBack);
+    QCOMPARE(linkedBack->property("text").toString(), QStringLiteral("Back to article"));
+    QVERIFY(QMetaObject::invokeMethod(linkedBack, "trigger"));
     QTRY_COMPARE(layers->property("depth").toInt(), 3);
     auto *currentArticle = qobject_cast<QQuickItem *>(currentPageAfterTransition());
     QVERIFY(currentArticle);
     QCOMPARE(currentArticle->property("title").toString(), QStringLiteral("Introduction"));
+    const auto *parentBack = currentArticle->findChild<QObject *>(QStringLiteral("closeTravelArticle"));
+    QVERIFY(parentBack);
+    QCOMPARE(parentBack->property("text").toString(), QStringLiteral("Back to travel guides"));
     QVERIFY(tap("travelArticleContents"));
     const auto outline = currentArticle->findChild<QObject *>(QStringLiteral("travelArticleOutline"));
     QTRY_VERIFY(outline && outline->property("opened").toBool());
@@ -721,6 +730,33 @@ static void verifyOfflineDocksTrack(TravelGuide &restarted, Tracks &tracks)
     QVERIFY(tracks.bounds(1).isValid());
 }
 
+void MapViewTest::returnsFromRegularTrackOverview()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("walk.gpx")),
+        R"(<gpx version="1.1"><trk><name>Walk</name><trkseg><trkpt lat="0" lon="0"/></trkseg></trk></gpx>)"));
+    Tracks tracks(directory.path());
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    QVERIFY(window);
+    auto *open = window->findChild<QObject *>(QStringLiteral("tracksAction"));
+    QVERIFY(open && QMetaObject::invokeMethod(open, "trigger"));
+    const auto item = articleItemLookup(window);
+    QTRY_VERIFY(item("tracksPage") && item("tracksPage")->isVisible());
+    QVERIFY(layersReady(window));
+    QVERIFY(QMetaObject::invokeMethod(item("tracksPage"), "trackChosen",
+                                      Q_ARG(int, 0), Q_ARG(QString, QStringLiteral("Walk"))));
+    QTRY_VERIFY(item("trackOverviewPage") && item("trackOverviewPage")->isVisible());
+    QVERIFY(layersReady(window));
+    auto *back = item("trackOverviewPage")->findChild<QObject *>(QStringLiteral("closeTrackOverviewAction"));
+    QVERIFY(back);
+    QCOMPARE(back->property("text").toString(), QStringLiteral("Back to tracks"));
+    QVERIFY(QMetaObject::invokeMethod(back, "trigger"));
+    QTRY_VERIFY(item("tracksPage") && item("tracksPage")->isVisible());
+}
+
 void MapViewTest::showsTravelArticleTrackWithTouch()
 {
     const QLocale previousLocale;
@@ -823,4 +859,10 @@ void MapViewTest::showsTravelArticleTrackWithTouch()
     }
     QVERIFY(CheckedTouch::tapControl(window, touch, item("showTravelArticleTrack")));
     QTRY_COMPARE(tracks.rowCount(), 3);
+    QTRY_VERIFY(item("trackOverviewPage") && item("trackOverviewPage")->isVisible());
+    auto *trackBack = item("trackOverviewPage")->findChild<QObject *>(QStringLiteral("closeTrackOverviewAction"));
+    QVERIFY(trackBack);
+    QCOMPARE(trackBack->property("text").toString(), QStringLiteral("Back to article"));
+    QVERIFY(QMetaObject::invokeMethod(trackBack, "trigger"));
+    QTRY_VERIFY(item("showTravelArticleTrack") && item("showTravelArticleTrack")->isVisible());
 }

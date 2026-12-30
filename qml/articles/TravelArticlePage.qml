@@ -13,6 +13,7 @@ Kirigami.ScrollablePage {
     required property var article
     property bool wikipediaDownloadsAvailable: false
     property string language: article.languages[0]
+    property bool returnsToArticle: false
     property real restoredScrollY: -1
     readonly property var translation: article.translations[language]
     readonly property var sections: translation.sections || []
@@ -39,7 +40,7 @@ Kirigami.ScrollablePage {
     actions: [
         Kirigami.Action {
             objectName: "closeTravelArticle"
-            text: qsTr("Back to travel guides")
+            text: page.returnsToArticle ? qsTr("Back to article") : qsTr("Back to travel guides")
             icon.name: "go-previous"
             onTriggered: page.closeRequested()
         },

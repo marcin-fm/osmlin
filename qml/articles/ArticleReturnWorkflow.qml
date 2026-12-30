@@ -111,7 +111,7 @@ Item {
                 workflow.mapDownloadsRequested()
             }
             onLinkedArticleRequested: entry => workflow.layers.push(workflow.articlePage,
-                {article: entry, guides: article.guides})
+                {article: entry, guides: article.guides, returnsToArticle: true})
             onLinkedLocationRequested: target => {
                 workflow.rememberTravel()
                 workflow.geoLinkRequested(target)
@@ -218,10 +218,10 @@ Item {
         }
         const articles = context.articles || [context]
         Qt.callLater(() => {
-            for (const entry of articles)
+            for (const [index, entry] of articles.entries())
                 workflow.layers.push(workflow.articlePage,
                     {article: entry.article, language: entry.language, guides: guides,
-                     restoredScrollY: entry.scrollY ?? -1})
+                     restoredScrollY: entry.scrollY ?? -1, returnsToArticle: index > 0})
         })
     }
 

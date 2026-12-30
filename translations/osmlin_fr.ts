@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="fr">
+<context><name>TravelArticlePage</name>
+<message><source>Back to article</source><translation>Retour à l’article</translation></message>
+</context>
+<context><name>TrackOverviewPage</name>
+<message><source>Back to article</source><translation>Retour à l’article</translation></message>
+</context>
 <context><name>SearchPage</name>
 <message><source>Back to route stops</source><translation>Retour aux étapes de l’itinéraire</translation></message>
 </context>
