@@ -13,11 +13,14 @@ Kirigami.ScrollablePage {
     required property var article
     property bool wikipediaDownloadsAvailable: false
     property string language: article.languages[0]
+    property bool returnsToArticle: false
     property real restoredScrollY: -1
     property string initialSection: ""
     property string pendingSection: ""
     property string pendingSectionArticle: ""
     property string pendingSectionLanguage: ""
+    property var linkedPositionToRestore: null
+    property var settlingImages: []
     readonly property var translation: article.translations[language]
     readonly property var sections: translation.sections || []
     readonly property bool saved: guide.saved.some(entry => entry.id === article.id)
@@ -36,6 +39,64 @@ Kirigami.ScrollablePage {
     signal mapDownloadRequested(point location, string title)
 
     title: translation.title
+    function captureLinkedPosition() {
+        let index = -1
+        let offset = 0
+        for (let i = 0; i < sectionItems.count; ++i) {
+            const section = sectionItems.itemAt(i)
+            if (!section)
+                continue
+            const top = section.mapToItem(flickable.contentItem, 0, 0).y
+            if (top > flickable.contentY)
+                break
+            index = i
+            offset = flickable.contentY - top
+        }
+        return { index, offset, position: flickable.contentY, articleId: article.id, language }
+    }
+    function restoreLinkedPosition(position) {
+        linkedPositionToRestore = position
+        settlingImages = []
+        for (let i = 0; i < articleImages.count; ++i) {
+            const image = articleImages.itemAt(i)
+            if (image && image.loading)
+                settlingImages.push(image)
+        }
+        if (visible)
+            Qt.callLater(() => page.applyLinkedPosition())
+    }
+    function applyLinkedPosition() {
+        const saved = linkedPositionToRestore
+        if (!saved || !visible || flickable.moving)
+            return
+        if (saved.articleId !== article.id || saved.language !== language) {
+            linkedPositionToRestore = null
+            return
+        }
+        const section = saved.index >= 0 ? sectionItems.itemAt(saved.index) : null
+        if (saved.index >= 0 && (!section || section.height <= 0))
+            return
+        const target = section ? section.mapToItem(flickable.contentItem, 0, 0).y + saved.offset
+                               : saved.position
+        const maximum = flickable.originY + Math.max(0, flickable.contentHeight - flickable.height)
+        flickable.contentY = Math.max(flickable.originY, Math.min(target, maximum))
+        if (!settlingImages.some(image => image && image.loading))
+            linkedPositionToRestore = null
+    }
+    onVisibleChanged: {
+        if (!visible)
+            linkedPositionToRestore = null
+        else if (linkedPositionToRestore)
+            Qt.callLater(() => page.applyLinkedPosition())
+    }
+    Connections {
+        target: page.flickable
+        function onMovementStarted() { page.linkedPositionToRestore = null }
+        function onContentHeightChanged() {
+            if (page.visible && page.linkedPositionToRestore)
+                Qt.callLater(() => page.applyLinkedPosition())
+        }
+    }
     Component.onCompleted: {
         if (restoredScrollY >= 0)
             Qt.callLater(() => page.flickable.contentY = restoredScrollY)
@@ -104,7 +165,7 @@ Kirigami.ScrollablePage {
     actions: [
         Kirigami.Action {
             objectName: "closeTravelArticle"
-            text: qsTr("Back to travel guides")
+            text: page.returnsToArticle ? qsTr("Back to article") : qsTr("Back to travel guides")
             icon.name: "go-previous"
             onTriggered: page.closeRequested()
         },
@@ -245,6 +306,7 @@ Kirigami.ScrollablePage {
             onActivated: page.guide.imageDownloadPolicy = currentIndex
         }
         Repeater {
+            id: articleImages
             model: page.translation.images || []
             delegate: ArticleImageDelegate {
                 required property var modelData
@@ -255,6 +317,10 @@ Kirigami.ScrollablePage {
                 genericImageName: qsTr("Article image")
                 unavailableImageText: modelData.alt ? qsTr("Image unavailable: %1").arg(modelData.alt)
                                                     : qsTr("Image unavailable")
+                onLoadingMayHaveChanged: {
+                    if (page.linkedPositionToRestore)
+                        Qt.callLater(() => Qt.callLater(() => page.applyLinkedPosition()))
+                }
             }
         }
         QQC.Label {

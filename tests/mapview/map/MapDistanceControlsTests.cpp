@@ -11,6 +11,8 @@
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QStyleHints>
@@ -18,6 +20,59 @@
 #include <QtTest>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::radiusRulerLabelContrast()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Window
+        Window {
+            width: 400; height: 600; visible: true; color: "#61bdda"
+            RadiusRuler {
+                anchors.fill: parent
+                location: null
+                mapView: QtObject { property real metersPerPixel: 1.6666667 }
+                profiles: QtObject {
+                    property int radiusRulerMode: 0
+                    property int distanceUnit: 0
+                    signal unitsChanged()
+                }
+            }
+        }
+    )", QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/RadiusRulerTest.qml")));
+    std::unique_ptr<QObject> object(component.create());
+    QVERIFY2(object, qPrintable(component.errorString()));
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QTest::qWait(500);
+    auto *ruler = window->findChild<QObject *>(QStringLiteral("radiusRulerLayer"));
+    QVERIFY(ruler);
+    QCOMPARE(ruler->property("roundedDistance").toDouble(), 200.0);
+    auto *profiles = ruler->property("profiles").value<QObject *>();
+    QVERIFY(profiles);
+    for (int mode : {0, 1}) {
+        QVERIFY(profiles->setProperty("radiusRulerMode", mode));
+        QTest::qWait(300);
+        const QImage image = window->grabWindow();
+        QVERIFY(!image.isNull());
+        int dark = 0, light = 0;
+        // The label is above the first ring; exclude the ring itself.
+        for (int y = 160; y < 179; ++y) {
+            for (int x = 170; x < 230; ++x) {
+                const QColor color = image.pixelColor(x, y);
+                if (color.red() < 70 && color.green() < 70 && color.blue() < 70)
+                    ++dark;
+                if (color.red() > 225 && color.green() > 225 && color.blue() > 225)
+                    ++light;
+            }
+        }
+        QVERIFY2(dark > 5 && light > 5, "Label must contain both ink and contrasting halo");
+        saveScreenshot(window, QStringLiteral("synthetic-radius-label-%1.png").arg(mode));
+    }
+}
 
 template<typename Item, typename Tap>
 static void enableRadiusWidget(QQuickWindow *window, const Item &item, const Tap &tap)

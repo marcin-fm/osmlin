@@ -197,6 +197,28 @@ static bool checkPlaceMarkerMessages(const QLocale &locale)
     return true;
 }
 
+static bool checkTrackResultCounts(const QLocale &locale)
+{
+    const auto count = [](int n) {
+        return QCoreApplication::translate("TracksPage", "%Ln results", nullptr, n);
+    };
+    switch (locale.language()) {
+    case QLocale::French:
+        return count(0) == QStringLiteral("0 résultat") && count(1) == QStringLiteral("1 résultat")
+            && count(2) == QStringLiteral("2 résultats") && count(1234).contains(locale.toString(1234));
+    case QLocale::German:
+        return count(0) == QStringLiteral("0 Ergebnisse") && count(1) == QStringLiteral("1 Ergebnis")
+            && count(2) == QStringLiteral("2 Ergebnisse") && count(1234).contains(locale.toString(1234));
+    case QLocale::Arabic:
+        return count(0) == QStringLiteral("لا توجد نتائج") && count(1) == QStringLiteral("نتيجة واحدة")
+            && count(2) == QStringLiteral("نتيجتان") && count(3) == QStringLiteral("٣ نتائج")
+            && count(11) == QStringLiteral("١١ نتيجة") && count(100) == QStringLiteral("١٠٠ نتيجة")
+            && count(1234).contains(locale.toString(1234));
+    default:
+        return false;
+    }
+}
+
 static bool checkRegionMessages(const QTranslator &translator)
 {
     for (const auto *message : {"Download data to browse maps by region.", "Download region data",
@@ -276,6 +298,10 @@ int main(int argc, char **argv)
     if (!translator.load(locale, QStringLiteral("osmlin"), QStringLiteral("_"), QString::fromLocal8Bit(argv[2])))
         return 3;
     app.installTranslator(&translator);
+    if (!checkTrackResultCounts(locale)) {
+        std::fprintf(stderr, "Incorrect TracksPage result counts for %s\n", argv[1]);
+        return 1;
+    }
     if (!checkRegionMessages(translator))
         return 1;
     if (!checkMeasurementSummary(locale)) {

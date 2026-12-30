@@ -20,6 +20,7 @@ private slots:
     void savesActiveMarkersAsGpx();
     void savesMarkerTrackWithTouch();
     void plansMarkerRouteWithTouch();
+    void markerRouteFitsLandscape();
     void retriesMarkerRouteAfterLocationFix();
     void clearsMarkerRouteRetryOnSelectionChange();
     void clearsMarkerRouteRetryOnModelReset();
@@ -37,8 +38,11 @@ private slots:
     void synchronizesTrackWaypointMarkers();
     void selectsTrackWaypointCategoriesWithTouch();
     void managesMapMarkersWithTouch();
+    void closesMarkerActionsOnScroll();
     void scrollsEmptyMarkerInstructionsWithTouch();
     void scrollsPlaceCoordinatesWithoutPanningMap();
+    void compactPlaceCoordinatesRemainReachable();
+    void savedFavoriteCoordinatesRemainReachable();
     void observesPlaceSelectionPublicationOrder();
     void observesReentrantPlaceReplacementDuringDismissal();
     void revealsSelectedPlaceAboveCompactSheet();

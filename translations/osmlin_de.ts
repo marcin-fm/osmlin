@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="de">
+<context><name>TravelArticlePage</name>
+<message><source>Back to article</source><translation>Zurück zum Artikel</translation></message>
+</context>
+<context><name>TrackOverviewPage</name>
+<message><source>Back to article</source><translation>Zurück zum Artikel</translation></message>
+</context>
 <context><name>SearchPage</name>
 <message><source>Back to route stops</source><translation>Zurück zu den Routenstopps</translation></message>
 </context>
@@ -305,6 +311,7 @@
 <message><source>Following maneuver: %1</source><translation>Darauffolgendes Manöver: %1</translation></message>
 </context>
 <context><name>TracksPage</name>
+<message numerus="yes"><source>%Ln results</source><translation><numerusform>%Ln Ergebnis</numerusform><numerusform>%Ln Ergebnisse</numerusform></translation></message>
 <message><source>Import tracks…</source><translation>Tracks importieren…</translation></message>
 <message><source>Import track</source><translation>Track importieren</translation></message>
 <message><source>Track files (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</source><translation>Trackdateien (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</translation></message>

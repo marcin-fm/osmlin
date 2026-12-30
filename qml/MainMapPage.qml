@@ -72,6 +72,7 @@ Kirigami.Page {
     signal mapLoadingChanged()
     signal keyboardActionRequested(string action)
     signal quickActionRequested(var type, var confirmStop, var manualLocation, var simulation)
+    signal addQuickActionRequested()
     signal notificationRequested(string message)
     signal accessibleLocationRequested()
     signal recordingRequested()
@@ -116,6 +117,7 @@ Kirigami.Page {
     }
 
     CompactMapTopActions {
+        id: topActions
         actionsVisible: mapChromeLayout.topActionsVisible
             && mapChromeLayout.fitsAbovePlace(y + height)
         nightColors: map.nightColors
@@ -315,6 +317,8 @@ Kirigami.Page {
         statusMessageVisible: mapAvailability.statusMessageItem.visible
         statusMessageY: mapAvailability.y + mapAvailability.statusMessageItem.y
         statusMessageHeight: mapAvailability.statusMessageItem.height
+        topActionsBottom: topActions.visible ? topActions.y + topActions.height : 0
+        compassBottom: page.compactMapChrome && mapZoomPanel.compassVisible ? mapZoomPanel.compassBottom : 0
         onDismissPlaceRequested: placePanel.dismiss()
     }
 
@@ -368,6 +372,7 @@ Kirigami.Page {
             actionEnabled: page.catalog.actionEnabled
             onActionSelected: (type, confirmStop, manualLocation, simulation) =>
                 page.quickActionRequested(type, confirmStop, manualLocation, simulation)
+            onAddActionRequested: page.addQuickActionRequested()
         }
     }
 

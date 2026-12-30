@@ -24,6 +24,86 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::selectionPinAppearsAfterZoom()
+{
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(static_cast<MapLocation *>(nullptr))}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_COMPARE(map->zoom(), 16.0f);
+    QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(mapImage(window)), 15000);
+    auto *touch = QTest::createTouchDevice();
+    QSignalSpy selected(map, &MapView::mapPointSelected);
+    const auto hasBluePin = [window](const QPoint &point) {
+        const QImage image = window->grabWindow();
+        const qreal factor = image.devicePixelRatio();
+        const QRect area(qRound((point.x() - 24) * factor), qRound((point.y() - 50) * factor),
+                         qRound(48 * factor), qRound(50 * factor));
+        int blue = 0;
+        for (int y = qMax(0, area.top()); y < qMin(image.height(), area.bottom()); ++y)
+            for (int x = qMax(0, area.left()); x < qMin(image.width(), area.right()); ++x) {
+                const QColor c = image.pixelColor(x, y);
+                if (qAbs(c.red() - 33) < 15 && qAbs(c.green() - 102) < 15 && qAbs(c.blue() - 202) < 15)
+                    ++blue;
+            }
+        return blue > 20;
+    };
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        const QPoint point = map->mapToScene({map->width() * (attempt % 2 ? 0.65 : 0.35), map->height() * 0.27}).toPoint();
+        const auto oldZoom = map->zoom();
+        const auto center = map->mapToScene({map->width() / 2, map->height() * 0.48}).toPoint();
+        if (attempt < 2) {
+            auto *zoomButton = sceneItem(window->contentItem(),
+                                         attempt == 0 ? QStringLiteral("mapZoomIn") : QStringLiteral("mapZoomOut"));
+            QVERIFY(zoomButton && zoomButton->isVisible());
+            QSignalSpy clicked(zoomButton, SIGNAL(clicked()));
+            QVERIFY(clicked.isValid());
+            const QPoint button = zoomButton->mapToScene({zoomButton->width() / 2, zoomButton->height() / 2}).toPoint();
+            QTest::touchEvent(window, touch).press(0, button, window);
+            QTest::qWait(65);
+            QTest::touchEvent(window, touch).release(0, button, window);
+            QCOMPARE(clicked.size(), 1);
+            QTest::qWait(50);
+        } else {
+            QTest::touchEvent(window, touch).press(0, center - QPoint(30, 0), window)
+                                       .press(1, center + QPoint(30, 0), window);
+            QTest::qWait(100);
+            QTest::touchEvent(window, touch).move(0, center - QPoint(60, 0), window)
+                                       .move(1, center + QPoint(60, 0), window);
+            QTest::qWait(50);
+            QTest::touchEvent(window, touch).move(0, center - QPoint(110, 0), window)
+                                       .move(1, center + QPoint(110, 0), window);
+            QTest::touchEvent(window, touch).release(0, center - QPoint(110, 0), window)
+                                       .release(1, center + QPoint(110, 0), window);
+            QTRY_VERIFY(map->zoom() > oldZoom);
+        }
+        QVERIFY(!hasBluePin(point));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTRY_COMPARE_WITH_TIMEOUT(selected.size(), attempt + 1,
+                                  QGuiApplication::styleHints()->mousePressAndHoldInterval() + 3000);
+        QTest::touchEvent(window, touch).release(0, point, window);
+        if (attempt == 1)
+            QTRY_VERIFY(map->zoom() < oldZoom);
+        else
+            QTRY_VERIFY(map->zoom() > oldZoom);
+        auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+        QTRY_VERIFY(panel && panel->isVisible());
+        saveScreenshot(window, QStringLiteral("selection-pin-%1.png").arg(attempt));
+        QTRY_VERIFY_WITH_TIMEOUT(hasBluePin(point), 5000);
+        QVERIFY(QMetaObject::invokeMethod(panel, "dismiss"));
+        QTRY_VERIFY(!panel->isVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(!hasBluePin(point), 5000);
+    }
+}
+
 static void checkDoubleTapZoomsWithoutSelecting()
 {
     const QTemporaryDir directory;

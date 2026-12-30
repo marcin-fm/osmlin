@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import Osmlin
 
 QQC.Dialog {
     id: dialog
@@ -42,7 +43,7 @@ QQC.Dialog {
     }
 
     contentItem: ColumnLayout {
-        QQC.TextField {
+        ClearableSearchField {
             id: search
             objectName: "projectedFormatQuery"
             Layout.fillWidth: true

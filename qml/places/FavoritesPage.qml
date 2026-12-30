@@ -49,7 +49,7 @@ Kirigami.ScrollablePage {
             Accessible.role: Accessible.AlertMessage
             Accessible.name: text
         }
-        QQC.TextField {
+        ClearableSearchField {
             id: favoriteSearch
             objectName: "favoriteSearch"
             Layout.fillWidth: true
@@ -332,6 +332,9 @@ Kirigami.ScrollablePage {
         objectName: "favoriteList"
         model: page.favorites.grouped
         clip: true
+        onContentYChanged: routeMenu.close()
+        onVisibleChanged: if (!visible) routeMenu.close()
+        onCountChanged: routeMenu.close()
         header: Loader {
             width: places.width
             active: page.compactLibrary && places.count === 0 && favoriteSearch.text.length === 0

@@ -9,6 +9,7 @@
 #include "location/MapLocation.h"
 #include "settings/ApplicationProfiles.h"
 #include "routing/RoutePlanner.h"
+#include "routing/measurement/MeasureRoute.h"
 #include "routing/RouteProvider.h"
 #include "settings/UnitFormatter.h"
 #include "search/SearchHistory.h"
@@ -709,4 +710,53 @@ void MapViewTest::plansRouteWithTouch()
     QTRY_VERIFY(QLineF(map->center(), QPointF(center.longitude(), center.latitude())).length() < 0.0001);
     QTRY_VERIFY(!item(QStringLiteral("trackOverviewPage")));
     QVERIFY(!Tracks(directory.path()).visibleSegments().isEmpty());
+}
+
+void MapViewTest::measurementPinsRenderWithoutResize()
+{
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    auto *measurement = window->findChild<MeasureRoute *>();
+    QVERIFY(map && measurement);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, QPointF(24.164603, 56.924599), 16);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *action = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(window->property("measuring").toBool());
+    auto *touch = QTest::createTouchDevice();
+    auto tap = [&](QPoint p) {
+        QTest::touchEvent(window, touch).press(0, p, window).commit();
+        QTest::qWait(70);
+        QTest::touchEvent(window, touch).release(0, p, window).commit();
+    };
+    const QPoint first(90, 150), second(255, 220);
+    auto pinAt = [&](QPoint p) {
+        const auto image = window->grabWindow();
+        if (image.isNull()) return false;
+        int count = 0;
+        for (int y = p.y()-42; y < p.y()-4; ++y)
+            for (int x = p.x()-20; x <= p.x()+20; ++x) {
+                const auto color = image.pixelColor(x, y);
+                if (color.red() > 135 && color.green() > 35 && color.green() < 130
+                    && color.blue() < 65 && ++count >= 40) return true;
+            }
+        return false;
+    };
+    tap(first);
+    QTRY_COMPARE(measurement->points().size(), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(pinAt(first), 15000);
+    tap(second);
+    QTRY_COMPARE(measurement->points().size(), 2);
+    QTRY_VERIFY_WITH_TIMEOUT(pinAt(first) && pinAt(second), 15000);
+    QVERIFY(measurement->undo());
+    QTRY_COMPARE(measurement->points().size(), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(pinAt(first) && !pinAt(second), 15000);
+    QVERIFY(measurement->redo());
+    QTRY_COMPARE(measurement->points().size(), 2);
+    QTRY_VERIFY_WITH_TIMEOUT(pinAt(first) && pinAt(second), 15000);
+    QVERIFY(measurement->clear());
+    QTRY_VERIFY_WITH_TIMEOUT(!pinAt(first) && !pinAt(second), 15000);
 }

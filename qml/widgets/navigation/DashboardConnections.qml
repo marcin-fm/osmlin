@@ -13,7 +13,10 @@ Connections {
     function onDismissRunNotice() { window.previousRunStarted = undefined }
     function onDashboardRequested() { window.pageStack.layers.push(workflow.page) }
     function onPagePushRequested(page) { window.pageStack.layers.push(page) }
-    function onPageReplaceRequested(page) { window.pageStack.layers.replace(page) }
+    function onPageReplaceRequested(page) {
+        window.pageStack.layers.pop()
+        window.pageStack.layers.push(page)
+    }
     function onCloseRequested() { window.pageStack.layers.pop() }
     function onFavoritesRequested() {
         window.pageStack.layers.pop()

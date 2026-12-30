@@ -6,6 +6,8 @@
 #include "mapview/MainWindow.h"
 #include "map/MapView.h"
 #include "places/MapMarkers.h"
+#include "places/Favorites.h"
+#include "tracks/Tracks.h"
 #include "settings/ApplicationProfiles.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "mapview/CheckedTouch.h"
@@ -30,6 +32,79 @@
 #include <cmath>
 
 using namespace MapViewTestSupport;
+
+void MapMarkerTest::closesMarkerActionsOnScroll()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")));
+    for (int i = 0; i < 26; ++i)
+        QVERIFY(markers.add(QStringLiteral("Sample %1").arg(i, 2, 10, QLatin1Char('0')), {i * .001, i * .001}));
+    const auto original = markers.activeMarkers();
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 360}, {QStringLiteral("height"), 580},
+                                           {QStringLiteral("markers"), QVariant::fromValue(&markers)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("markersAction")), "trigger"));
+    QVERIFY(layersReady(window));
+    auto *list = sceneItem(window->contentItem(), QStringLiteral("mapMarkersList"));
+    QVERIFY(list);
+    auto *touch = QTest::createTouchDevice();
+    auto *entry = sceneItem(window->contentItem(), QStringLiteral("mapMarkerEntry"));
+    QVERIFY(entry);
+    auto *button = sceneItem(entry, QStringLiteral("markerActions"));
+    QVERIFY(button);
+    QVERIFY(CheckedTouch::tapControl(window, touch, button));
+    auto *menu = entry->findChild<QObject *>(QStringLiteral("markerRowMenu"));
+    QVERIFY(menu);
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!menu->property("opened").toBool());
+    QVERIFY(CheckedTouch::tapControl(window, touch, button));
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto *oldRemove = sceneItem(window->contentItem(), QStringLiteral("removeMarkerAction"));
+    QVERIFY(oldRemove);
+    const QPoint stalePosition = sceneCenter(oldRemove);
+    const auto y = list->property("contentY").toReal();
+    const QPoint start = list->mapToScene(QPointF(list->width() * .5, list->height() * .8)).toPoint();
+    QTest::touchEvent(window, touch).press(0, start, window);
+    for (int step = 1; step <= 12; ++step) {
+        QTest::touchEvent(window, touch).move(0, start - QPoint(0, step * 12), window);
+        QTest::qWait(15);
+    }
+    QTest::touchEvent(window, touch).release(0, start - QPoint(0, 144), window);
+    QTRY_VERIFY(list->property("contentY").toReal() != y);
+    QTRY_VERIFY(!menu->property("opened").toBool());
+    QTest::touchEvent(window, touch).press(0, stalePosition, window);
+    QTest::touchEvent(window, touch).release(0, stalePosition, window);
+    QCOMPARE(markers.activeMarkers(), original);
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("markersPage"));
+    QVERIFY(page && QMetaObject::invokeMethod(page, "closeRequested"));
+    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("markersPage")));
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("markersAction")), "trigger"));
+    QTRY_VERIFY(layersReady(window));
+    list = sceneItem(window->contentItem(), QStringLiteral("mapMarkersList"));
+    QVERIFY(list);
+    list->setProperty("contentY", y);
+    QTRY_VERIFY(qAbs(list->property("contentY").toReal() - y) < 1);
+    entry = sceneItem(window->contentItem(), QStringLiteral("mapMarkerEntry"));
+    QVERIFY(entry);
+    const auto selectedId = entry->property("markerId").toString();
+    button = sceneItem(entry, QStringLiteral("markerActions"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, button));
+    menu = entry->findChild<QObject *>(QStringLiteral("markerRowMenu"));
+    QTRY_VERIFY(menu && menu->property("opened").toBool());
+    auto *remove = sceneItem(window->contentItem(), QStringLiteral("removeMarkerAction"));
+    QVERIFY(remove);
+    QVERIFY(CheckedTouch::tapControl(window, touch, remove));
+    QTRY_COMPARE(markers.activeMarkers().size(), original.size() - 1);
+    for (const auto &marker : markers.activeMarkers())
+        QVERIFY(marker.id != selectedId);
+    for (const auto &marker : original)
+        if (marker.id != selectedId)
+            QVERIFY(markers.activeMarkers().contains(marker));
+}
 
 namespace {
 struct MarkerFrames
@@ -118,6 +193,128 @@ struct MarkerFrames
         return stablePinFrames >= 3;
     }
 };
+}
+
+void MapMarkerTest::savedFavoriteCoordinatesRemainReachable()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(favorites.add(QStringLiteral("Sample 02"), QStringLiteral("Trips"), {0.002, 0.002}));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 360}, {QStringLiteral("height"), 580},
+                                           {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    QVERIFY(QMetaObject::invokeMethod(window, "openMyPlaces", Q_ARG(QVariant, QVariant(1))));
+    QTRY_VERIFY(layersReady(window));
+    QQuickItem *page = nullptr;
+    QTRY_VERIFY((page = sceneItem(window->contentItem(), QStringLiteral("myPlacesPage"))));
+    QVERIFY(QMetaObject::invokeMethod(page, "placeChosen", Q_ARG(QPointF, QPointF(0.002, 0.002)),
+                                     Q_ARG(QString, QStringLiteral("Sample 02")),
+                                     Q_ARG(QString, QStringLiteral("Trips")), Q_ARG(QString, QString())));
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    QTRY_VERIFY(panel && panel->isVisible());
+    QVERIFY(waitForFramePresentation(window));
+    QTest::qWait(500);
+    window->resize(580, 258);
+    QTRY_COMPARE(window->width(), 580);
+    QTest::qWait(500);
+    auto *details = sceneItem(window->contentItem(), QStringLiteral("placeDetailsScroll"));
+    auto *coordinates = sceneItem(window->contentItem(), QStringLiteral("togglePlaceCoordinates"));
+    QVERIFY(details && coordinates);
+    auto *touch = QTest::createTouchDevice();
+    for (int attempt = 0; attempt < 8 && !details->property("atYEnd").toBool(); ++attempt) {
+        const QPoint start = details->mapToScene({details->width() * 0.6, details->height() - 12}).toPoint();
+        const int distance = qRound(details->height() * 0.7);
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 10; ++step) {
+            QTest::qWait(25);
+            QTest::touchEvent(window, touch).move(0, start - QPoint(0, distance * step / 10), window);
+        }
+        QTest::touchEvent(window, touch).release(0, start - QPoint(0, distance), window);
+        QTRY_VERIFY(!details->property("moving").toBool());
+    }
+    QVERIFY(details->property("atYEnd").toBool());
+    QPointF center;
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(coordinates, center));
+    QVERIFY(CheckedTouch::tapControl(window, touch, coordinates));
+    QTRY_VERIFY(panel->property("coordinatesExpanded").toBool());
+}
+
+void MapMarkerTest::compactPlaceCoordinatesRemainReachable()
+{
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 580}, {QStringLiteral("height"), 258}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({testMap()}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    auto *panel = item("placePanel");
+    QVERIFY(panel);
+    const QPoint selection(280, 80);
+    QTest::touchEvent(window, touch).press(0, selection, window);
+    QTRY_VERIFY(panel->isVisible());
+    QTest::touchEvent(window, touch).release(0, selection, window);
+    auto *details = item("placeDetailsScroll");
+    auto *coordinates = item("togglePlaceCoordinates");
+    QVERIFY(details && coordinates);
+    const auto swipeToEnd = [&] {
+        for (int attempt = 0; attempt < 8 && !details->property("atYEnd").toBool(); ++attempt) {
+            const QPoint start = details->mapToScene({details->width() * 0.6, details->height() - 12}).toPoint();
+            const int distance = qRound(details->height() * 0.7);
+            QTest::touchEvent(window, touch).press(0, start, window);
+            for (int step = 1; step <= 10; ++step) {
+                QTest::qWait(25);
+                QTest::touchEvent(window, touch).move(0, start - QPoint(0, distance * step / 10), window);
+            }
+            QTest::touchEvent(window, touch).release(0, start - QPoint(0, distance), window);
+            QTRY_VERIFY(!details->property("moving").toBool());
+        }
+        QVERIFY(details->property("atYEnd").toBool());
+    };
+    swipeToEnd();
+    QPointF center;
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(coordinates, center));
+    QVERIFY(CheckedTouch::tapControl(window, touch, coordinates));
+    QTRY_VERIFY(panel->property("coordinatesExpanded").toBool());
+    QTRY_VERIFY(details->property("contentHeight").toReal() > details->height());
+    QTest::qWait(250);
+    swipeToEnd();
+    auto *link = item("copyPlaceCoordinatesMapLink");
+    QVERIFY(link && CheckedTouch::centerVisibleThroughClips(link, center));
+    window->resize(360, 580);
+    QTRY_COMPARE(window->width(), 360);
+    QTRY_VERIFY(panel->property("compactLayout").toBool());
+    QTRY_VERIFY(!details->property("moving").toBool());
+    swipeToEnd();
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(link, center));
+    window->resize(580, 258);
+    QTRY_COMPARE(window->width(), 580);
+    map->poiSelected(QPointF(24.16, 56.92), QStringLiteral("Library"), QStringLiteral("Books"), true,
+                     {{QStringLiteral("id"), QStringLiteral("synthetic-poi")}});
+    QTRY_VERIFY(panel->property("wikipedia").toBool());
+    auto *wikipedia = item("readWikipedia");
+    QTRY_VERIFY(wikipedia && wikipedia->isVisible());
+    QTest::qWait(250);
+    swipeToEnd();
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(wikipedia, center));
+    QSignalSpy action(panel, SIGNAL(wikipediaRequested()));
+    QVERIFY(action.isValid());
+    QVERIFY(CheckedTouch::tapControl(window, touch, wikipedia));
+    QTRY_COMPARE(action.size(), 1);
+    map->mapPointSelected(QPointF(24.17, 56.92));
+    QTRY_VERIFY(!panel->property("wikipedia").toBool());
+    QTRY_VERIFY(!wikipedia->isVisible());
+    window->resize(1090, 710);
+    QTRY_VERIFY(!panel->property("compactLayout").toBool());
+    QTRY_VERIFY(item("copyPlace") && item("copyPlace")->isVisible());
 }
 
 void MapMarkerTest::scrollsPlaceCoordinatesWithoutPanningMap()

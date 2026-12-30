@@ -10,6 +10,11 @@ import Osmlin
 Kirigami.ScrollablePage {
     id: page
     objectName: "tracksPage"
+    signal closeFolderActions()
+    Connections {
+        target: page.flickable
+        function onContentYChanged() { page.closeFolderActions() }
+    }
 
     required property Tracks tracks
     property bool compactLibrary: false
@@ -380,10 +385,12 @@ Kirigami.ScrollablePage {
         onScrollToStart: files.positionViewAtBeginning()
     }
 
-    ListView {
-        id: files
-        objectName: "trackFiles"
-        readonly property var groups: trackList.groups
+ListView {
+id: files
+objectName: "trackFiles"
+onContentYChanged: page.closeFolderActions()
+onVisibleChanged: if (!visible) page.closeFolderActions()
+readonly property var groups: trackList.groups
         model: groups.length > 0 ? null : trackList
         clip: true
 
@@ -459,15 +466,26 @@ Kirigami.ScrollablePage {
                     onClicked: selectionMenu.open()
                 }
             }
-            RowLayout {
+            Flow {
                 width: parent.width
                 visible: !page.selecting
                 QQC.Label {
-                    Layout.fillWidth: true
+                    objectName: "trackResultsHeading"
+                    width: page.filtering ? parent.width : Math.min(implicitWidth, parent.width)
                     visible: !page.libraryRoot
-                    text: files.groups.length > 0 ? qsTr("%L1 groups").arg(files.groups.length)
-                        : page.filtering ? qsTr("%L1 results").arg(files.count)
-                        : page.folder ? qsTr("Tracks / %1").arg(page.folder) : qsTr("Tracks")
+                    text: {
+                        if (files.groups.length > 0)
+                            return qsTr("%L1 groups").arg(files.groups.length)
+                        if (page.filtering) {
+                            const count = files.count
+                            const translated = qsTr("%Ln results", "", count)
+                            // Without a catalog Qt returns the plural source unchanged.
+                            if (count === 1 && translated === "%L1 results".arg(count))
+                                return qsTr("%L1 result").arg(count)
+                            return translated
+                        }
+                        return page.folder ? qsTr("Tracks / %1").arg(page.folder) : qsTr("Tracks")
+                    }
                     textFormat: Text.PlainText
                     leftPadding: Kirigami.Units.largeSpacing
                     elide: Text.ElideLeft
@@ -503,6 +521,10 @@ Kirigami.ScrollablePage {
                 }
                 TrackFolderManagementDialog {
                     id: folderManagement
+                    Connections {
+                        target: page
+                        function onCloseFolderActions() { folderManagement.closeActions() }
+                    }
                     visible: !page.filtering
                     tracks: page.tracks
                     folder: page.folder

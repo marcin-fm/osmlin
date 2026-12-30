@@ -39,6 +39,16 @@ Kirigami.ScrollablePage {
         const inactive = eligible.filter(plugin => !plugins.activeIds.includes(plugin.id))
         return inactive.slice(0, 1).concat(active, inactive.slice(1)).slice(0, 5)
     }
+    function closeWaypointMenus() {
+        for (let index = 0; index < waypointRows.count; ++index)
+            waypointRows.itemAt(index)?.closeActions()
+        destinationRow.closeActions()
+    }
+    onVisibleChanged: if (!visible) closeWaypointMenus()
+    Connections {
+        target: page.flickable
+        function onContentYChanged() { page.closeWaypointMenus() }
+    }
 
     title: qsTr("Dashboard")
     actions: Kirigami.Action {
@@ -77,6 +87,9 @@ Kirigami.ScrollablePage {
         required property point location
         required property string label
         property bool destination: false
+        function closeActions() { waypointActions.close() }
+        onTargetIndexChanged: waypointActions.close()
+        onLocationChanged: waypointActions.close()
 
         QQC.ItemDelegate {
             objectName: waypoint.destination ? "dashboardDestination" : "dashboardWaypoint-" + waypoint.targetIndex
@@ -113,6 +126,7 @@ Kirigami.ScrollablePage {
 
             QQC.Menu {
                 id: waypointActions
+                objectName: "dashboardWaypointMenu"
                 y: actionsButton.height
                 QQC.MenuItem {
                     objectName: "dashboardVisitBefore-" + waypoint.targetIndex
@@ -224,6 +238,7 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     spacing: Kirigami.Units.smallSpacing
                     QQC.Button {
+                        objectName: "dashboardRouteInfo"
                         text: qsTr("Info")
                         onClicked: page.routeDetailsRequested()
                     }
@@ -262,6 +277,7 @@ Kirigami.ScrollablePage {
             ColumnLayout {
                 anchors.fill: parent
                 Repeater {
+                    id: waypointRows
                     model: waypointsCard.expanded ? waypointsCard.stops : []
                     delegate: WaypointRow {
                         required property int index
@@ -273,6 +289,7 @@ Kirigami.ScrollablePage {
                     }
                 }
                 WaypointRow {
+                    id: destinationRow
                     Layout.fillWidth: true
                     targetIndex: waypointsCard.stops.length
                     destination: true
@@ -426,14 +443,26 @@ Kirigami.ScrollablePage {
             favorites: favoritesEnabled.checked, plugins: pluginsEnabled.checked, historyRows: historyRows.value,
             favoriteRows: favoriteRows.value
         })
-        ColumnLayout {
-            QQC.CheckBox { id: routeEnabled; objectName: "dashboardRouteEnabled"; text: qsTr("Current route") }
-            QQC.CheckBox { id: waypointsEnabled; objectName: "dashboardWaypointsEnabled"; text: qsTr("Waypoints") }
-            QQC.CheckBox { id: historyEnabled; objectName: "dashboardHistoryEnabled"; text: qsTr("History") }
-            QQC.SpinBox { id: historyRows; objectName: "dashboardHistoryRows"; from: 1; to: 10; enabled: historyEnabled.checked; Accessible.name: qsTr("History rows") }
-            QQC.CheckBox { id: favoritesEnabled; objectName: "dashboardFavoritesEnabled"; text: qsTr("Favorites") }
-            QQC.SpinBox { id: favoriteRows; objectName: "dashboardFavoriteRows"; from: 1; to: 10; enabled: favoritesEnabled.checked; Accessible.name: qsTr("Favorites rows") }
-            QQC.CheckBox { id: pluginsEnabled; objectName: "dashboardPluginsEnabled"; text: qsTr("Plugins") }
+        contentItem: QQC.ScrollView {
+            id: optionsScroll
+            objectName: "dashboardOptionsScroll"
+            implicitWidth: optionsFields.implicitWidth
+            implicitHeight: Math.min(contentHeight, (optionsDialog.parent?.height ?? 720) * 0.65)
+            contentWidth: availableWidth
+            contentHeight: optionsFields.implicitHeight
+            clip: true
+            QQC.ScrollBar.horizontal.policy: QQC.ScrollBar.AlwaysOff
+            ColumnLayout {
+                id: optionsFields
+                width: optionsScroll.availableWidth
+                QQC.CheckBox { id: routeEnabled; objectName: "dashboardRouteEnabled"; text: qsTr("Current route") }
+                QQC.CheckBox { id: waypointsEnabled; objectName: "dashboardWaypointsEnabled"; text: qsTr("Waypoints") }
+                QQC.CheckBox { id: historyEnabled; objectName: "dashboardHistoryEnabled"; text: qsTr("History") }
+                QQC.SpinBox { id: historyRows; objectName: "dashboardHistoryRows"; from: 1; to: 10; enabled: historyEnabled.checked; Accessible.name: qsTr("History rows") }
+                QQC.CheckBox { id: favoritesEnabled; objectName: "dashboardFavoritesEnabled"; text: qsTr("Favorites") }
+                QQC.SpinBox { id: favoriteRows; objectName: "dashboardFavoriteRows"; from: 1; to: 10; enabled: favoritesEnabled.checked; Accessible.name: qsTr("Favorites rows") }
+                QQC.CheckBox { id: pluginsEnabled; objectName: "dashboardPluginsEnabled"; text: qsTr("Plugins") }
+            }
         }
     }
 

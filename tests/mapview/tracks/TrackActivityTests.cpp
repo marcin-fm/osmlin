@@ -20,8 +20,97 @@
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QtTest>
+#include <algorithm>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::selectedTrackMenuLandscapeTouch()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath("tracks"));
+    QVERIFY(tracks.createFolder({}, "Trips"));
+    const auto source = directory.filePath("River.gpx");
+    QVERIFY(writeFile(source, waypointGroupGpx));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), "Trips"));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{"width", 640}, {"height", 280},
+                                          {"tracks", QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::ActiveMaximized);
+    QVERIFY(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto trigger = [window](const char *name) {
+        auto *action = window->findChild<QObject *>(QString::fromLatin1(name));
+        return action && QMetaObject::invokeMethod(action, "trigger");
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QPoint &point) {
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QVERIFY(trigger("tracksAction"));
+    waitForLayers(window);
+    QVERIFY(trigger("selectTracksAction"));
+    QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
+    window->grabWindow();
+    tap(sceneCenter(item("selectAllTracks")));
+    QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+    QTRY_VERIFY(item("selectedTracksOptions") && item("selectedTracksOptions")->isVisible());
+    tap(sceneCenter(item("selectedTracksOptions")));
+    QTRY_VERIFY(item("selectedTracksMenuScroll") && item("selectedTracksMenuScroll")->isVisible());
+    window->resize(640, 244);
+    QTRY_COMPARE(window->height(), 244);
+    auto *menu = window->findChild<QObject *>(QStringLiteral("selectedTracksMenu"));
+    QVERIFY(menu);
+    auto *menuItem = item("selectedTracksMenuScroll");
+    const auto cancelPoint = menuItem->mapToScene({menuItem->width() - 40, menuItem->height() + 24}).toPoint();
+    tap(cancelPoint);
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    QCOMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+    tap(sceneCenter(item("selectedTracksOptions")));
+    QTRY_VERIFY(menu->property("visible").toBool());
+    auto *scroll = item("selectedTracksMenuScroll");
+    auto *last = item("deleteSelectedTracks");
+    QVERIFY(last);
+    const auto isWithinScroll = [scroll](QQuickItem *row) {
+        const auto top = row->mapToItem(scroll, {0, 0}).y();
+        return top >= -1 && top + row->height() <= scroll->height() + 1;
+    };
+    QTRY_VERIFY(isWithinScroll(item("exportSelectedTracks")));
+    QTRY_VERIFY(isWithinScroll(item("moveSelectedTracks")));
+    saveScreenshot(window, QStringLiteral("selected-tracks-menu-top.png"));
+    const auto start = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.8}).toPoint();
+    const auto end = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.2}).toPoint();
+    for (int attempt = 0; attempt < 6 && !isWithinScroll(last); ++attempt) {
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 6; ++step) {
+            QTest::qWait(16);
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 6, window);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTest::qWait(400);
+    }
+    QTRY_VERIFY(isWithinScroll(last));
+    QVERIFY(isWithinScroll(item("setSelectedTrackActivity")));
+    QTest::qWait(1500);
+    saveScreenshot(window, QStringLiteral("selected-tracks-menu-bottom.png"));
+    QSignalSpy activityRequested(menu, SIGNAL(activityRequested()));
+    tap(sceneCenter(item("setSelectedTrackActivity")));
+    saveScreenshot(window, QStringLiteral("selected-tracks-activity-tapped.png"));
+    QTRY_COMPARE(activityRequested.size(), 1);
+    const auto activityDialogVisible = [window] {
+        const auto dialogs = window->findChildren<QObject *>(QStringLiteral("trackActivityDialog"));
+        return std::any_of(dialogs.cbegin(), dialogs.cend(), [](QObject *dialog) {
+            return dialog->property("visible").toBool();
+        });
+    };
+    QTRY_VERIFY(activityDialogVisible());
+    QCOMPARE(tracks.rowCount(), 2);
+}
 
 static void rejectMalformedActivity(Tracks &reopened, const QString &library)
 {

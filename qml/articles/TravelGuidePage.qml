@@ -17,6 +17,9 @@ Kirigami.ScrollablePage {
     required property point mapCenter
     property bool compactLayout: false
     property var travelResources: ({ status: "", items: [] })
+    readonly property string emptySearchMessage: searchField.text.trim().length === 1
+        ? qsTr("Enter at least two characters")
+        : searchField.text.trim().length ? qsTr("No matching articles") : qsTr("No nearby articles")
     property alias selectedTab: tabs.currentIndex
     property alias searchText: searchField.text
     signal closeRequested
@@ -107,7 +110,7 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             visible: !page.compactLayout
         }
-        Kirigami.SearchField {
+        ClearableSearchField {
             id: searchField
             objectName: "travelQuery"
             Layout.fillWidth: true
@@ -214,6 +217,16 @@ Kirigami.ScrollablePage {
                     onClicked: page.downloads.download(modelData.archiveName)
                 }
             }
+            QQC.Label {
+                objectName: "travelSearchFeedback"
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.largeSpacing
+                visible: page.guide.saved.length > 0 && list.count === 0 && !page.guide.busy
+                    && page.guide.books.length > 0
+                text: page.emptySearchMessage
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+            }
         }
         delegate: QQC.ItemDelegate {
             id: row
@@ -256,6 +269,7 @@ Kirigami.ScrollablePage {
         }
 
         Kirigami.PlaceholderMessage {
+            objectName: "travelEmptyResults"
             parent: list
             anchors.centerIn: parent
             width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2, Kirigami.Units.gridUnit * 24)
@@ -264,8 +278,7 @@ Kirigami.ScrollablePage {
                     && (!page.compactLayout || page.guide.books.length > 0)))
             text: tabs.currentIndex === 1 ? qsTr("No saved articles")
                 : !page.guide.books.length ? qsTr("No travel books")
-                : searchField.text.trim().length === 1 ? qsTr("Enter at least two characters")
-                : searchField.text.trim().length ? qsTr("No matching articles") : qsTr("No nearby articles")
+                : page.emptySearchMessage
             explanation: tabs.currentIndex === 0 && !page.guide.books.length
                 ? qsTr("Open a Wikivoyage travel book to read guides offline.") : ""
             helpfulAction: tabs.currentIndex === 0 && !page.guide.books.length ? openBooksAction : null

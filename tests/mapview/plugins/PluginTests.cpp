@@ -219,6 +219,46 @@ void PluginTest::togglesBundledPluginsWithTouch()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
+    QVERIFY(page);
+    auto *scroll = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll);
+    revealControl(weatherActions());
+    tap(weatherActions());
+    QTRY_VERIFY(weatherToggle() && weatherToggle()->isVisible());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!weatherToggle() || !weatherToggle()->isVisible());
+    QVERIFY(plugins.activeIds().contains(QStringLiteral("osmand.weather")));
+
+    tap(weatherActions());
+    QTRY_VERIFY(weatherToggle() && weatherToggle()->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(page, "closeRequested"));
+    QVERIFY(layersReady(window));
+    QTRY_VERIFY(!weatherToggle() || !weatherToggle()->isVisible());
+    tapDrawerAction(window, drawer, pluginsAction, drawerTouch,
+                    QStringLiteral("phone-drawer-plugins-return.png"));
+    if (QTest::currentTestFailed()) return;
+    QVERIFY(layersReady(window));
+    page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
+    QVERIFY(page);
+    scroll = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll);
+    revealControl(weatherActions());
+    tap(weatherActions());
+    QTRY_VERIFY(weatherToggle() && weatherToggle()->isVisible());
+    const QPoint stalePosition = sceneCenter(weatherToggle());
+    const auto oldY = scroll->property("contentY").toReal();
+    scroll->setProperty("contentY", oldY + 40);
+    QTRY_VERIFY(scroll->property("contentY").toReal() != oldY);
+    QTRY_VERIFY(!weatherToggle() || !weatherToggle()->isVisible());
+    QTest::touchEvent(window, touch).press(0, stalePosition, window);
+    QTest::touchEvent(window, touch).release(0, stalePosition, window);
+    QVERIFY(plugins.activeIds().contains(QStringLiteral("osmand.weather")));
+    auto *detailsAfterStaleTap = sceneItem(window->contentItem(), QStringLiteral("pluginDetailsPage"));
+    if (detailsAfterStaleTap && detailsAfterStaleTap->isVisible()) {
+        QVERIFY(QMetaObject::invokeMethod(detailsAfterStaleTap, "closeRequested"));
+        QVERIFY(layersReady(window));
+    }
     const auto toggleWeather = [&](const QString &label, const QString &state, const QString &screenshot) {
         revealControl(weatherActions());
         QVERIFY(!window->grabWindow().isNull());
@@ -254,9 +294,6 @@ void PluginTest::togglesBundledPluginsWithTouch()
         QTRY_VERIFY(icon->property("valid").toBool());
     }
 
-    auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
-    QVERIFY(page);
-    auto *scroll = page->property("flickable").value<QQuickItem *>();
     QVERIFY(scroll && scroll->property("atYEnd").isValid());
     scrollToPluginImport(window, touch, scroll);
     if (QTest::currentTestFailed())

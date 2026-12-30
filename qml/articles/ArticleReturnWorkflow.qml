@@ -19,6 +19,8 @@ Item {
     required property bool statusMessageVisible
     required property real statusMessageY
     required property real statusMessageHeight
+    required property real topActionsBottom
+    required property real compassBottom
     signal savedPlaceRequested(var location, string title, string detail)
     signal geoLinkRequested(var target)
     signal wikipediaDownloadsRequested(var location, string title)
@@ -44,11 +46,12 @@ Item {
 
     QQC.Button {
         objectName: "returnToTravelArticle"
-        y: workflow.statusMessageVisible
-           ? workflow.statusMessageY + workflow.statusMessageHeight + Kirigami.Units.largeSpacing
-           : Kirigami.Units.largeSpacing
+        y: Math.max(workflow.topActionsBottom, workflow.compassBottom,
+                    workflow.statusMessageVisible ? workflow.statusMessageY + workflow.statusMessageHeight : 0)
+           + Kirigami.Units.largeSpacing
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.margins: Kirigami.Units.largeSpacing
+        width: Math.min(implicitWidth, parent.width - 2 * Kirigami.Units.largeSpacing)
         visible: workflow.available
         text: workflow.wikipediaContext
               ? qsTranslate("Main", "Return to Wikipedia article")
@@ -98,9 +101,19 @@ Item {
         TravelArticlePage {
             id: article
             required property TravelGuidePage guides
+            property var linkedReturnPage: null
+            property var linkedReturnPosition: null
             guide: workflow.guide
             wikipediaDownloadsAvailable: workflow.downloads !== null
-            onCloseRequested: workflow.layers.pop()
+            onCloseRequested: {
+                const source = linkedReturnPage
+                const position = linkedReturnPosition
+                linkedReturnPage = null
+                linkedReturnPosition = null
+                workflow.layers.pop()
+                if (source && position)
+                    source.restoreLinkedPosition(position)
+            }
             onMapRequested: (location, title, detail) => {
                 workflow.rememberTravel()
                 workflow.savedPlaceRequested(location, title, detail)
@@ -110,8 +123,16 @@ Item {
                 workflow.downloads.selectStandardMapAt(location, title)
                 workflow.mapDownloadsRequested()
             }
-            onLinkedArticleRequested: (entry, section, language) => workflow.layers.push(workflow.articlePage,
-                {article: entry, guides: article.guides, initialSection: section, language: language})
+            onLinkedArticleRequested: (entry, section, language) => {
+                const position = article.captureLinkedPosition()
+                const child = workflow.layers.push(workflow.articlePage,
+                    {article: entry, guides: article.guides, returnsToArticle: true,
+                     initialSection: section, language: language})
+                if (child) {
+                    child.linkedReturnPage = article
+                    child.linkedReturnPosition = position
+                }
+            }
             onLinkedLocationRequested: target => {
                 workflow.rememberTravel()
                 workflow.geoLinkRequested(target)
@@ -218,10 +239,10 @@ Item {
         }
         const articles = context.articles || [context]
         Qt.callLater(() => {
-            for (const entry of articles)
+            for (const [index, entry] of articles.entries())
                 workflow.layers.push(workflow.articlePage,
                     {article: entry.article, language: entry.language, guides: guides,
-                     restoredScrollY: entry.scrollY ?? -1})
+                     restoredScrollY: entry.scrollY ?? -1, returnsToArticle: index > 0})
         })
     }
 

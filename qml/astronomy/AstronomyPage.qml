@@ -359,7 +359,7 @@ Kirigami.ScrollablePage {
             objectQuery.forceActiveFocus()
         }
 
-        ColumnLayout {
+        contentItem: ColumnLayout {
             QQC.TextField {
                 id: objectQuery
                 objectName: "astronomyObjectQuery"
@@ -371,9 +371,11 @@ Kirigami.ScrollablePage {
             QQC.ScrollView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.minimumHeight: 0
 
                 ListView {
                     id: objectResults
+                    objectName: "astronomyObjectResults"
                     clip: true
                     model: {
                         const query = objectQuery.text.trim().toLocaleLowerCase()
@@ -409,23 +411,35 @@ Kirigami.ScrollablePage {
         parent: QQC.Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, Kirigami.Units.gridUnit * 26)
+        height: Math.min(implicitHeight, parent.height - Kirigami.Units.gridUnit * 2)
         modal: true
         title: qsTr("Upcoming eclipses")
         standardButtons: QQC.Dialog.Close
 
-        ColumnLayout {
-            Repeater {
-                model: page.visibleEclipses
-                delegate: QQC.Label {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: qsTr("%1 — %2\nStarts: %3\nPeak: %4\nEnds: %5\nAltitude at peak: %6°")
-                        .arg(modelData.name).arg(modelData.kind)
-                        .arg(Qt.formatDateTime(modelData.start, Qt.DefaultLocaleShortDate))
-                        .arg(Qt.formatDateTime(modelData.peak, Qt.DefaultLocaleShortDate))
-                        .arg(Qt.formatDateTime(modelData.end, Qt.DefaultLocaleShortDate))
-                        .arg(modelData.altitude.toFixed(1))
+        contentItem: QQC.ScrollView {
+            objectName: "astronomyEclipseScroll"
+            implicitHeight: eclipseContent.implicitHeight
+            clip: true
+
+            ColumnLayout {
+                id: eclipseContent
+                width: parent.width
+
+                Repeater {
+                    model: page.visibleEclipses
+                    delegate: QQC.Label {
+                        required property int index
+                        required property var modelData
+                        objectName: "astronomyEclipse-" + index
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: qsTr("%1 — %2\nStarts: %3\nPeak: %4\nEnds: %5\nAltitude at peak: %6°")
+                            .arg(modelData.name).arg(modelData.kind)
+                            .arg(Qt.formatDateTime(modelData.start, Qt.DefaultLocaleShortDate))
+                            .arg(Qt.formatDateTime(modelData.peak, Qt.DefaultLocaleShortDate))
+                            .arg(Qt.formatDateTime(modelData.end, Qt.DefaultLocaleShortDate))
+                            .arg(modelData.altitude.toFixed(1))
+                    }
                 }
             }
         }

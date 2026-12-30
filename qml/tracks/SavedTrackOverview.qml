@@ -8,6 +8,7 @@ TrackOverviewPage {
     required property var mapView
     required property var measurementPanel
     property var travelContext: null
+    returnsToArticle: travelContext !== null
 
     signal travelContextSelected(var context)
     signal notificationRequested(string message)

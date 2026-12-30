@@ -4,6 +4,7 @@ class MapViewTest : public StartupSearchScenariosTest {
     Q_OBJECT
     friend class SpokenManeuverTest; struct SpeechExamples;
 private slots:
+    void selectionPinAppearsAfterZoom();
     void cleanup();
     void selectsCrowdedMapPoisWithTouch();
     void routesOffline();
@@ -123,6 +124,7 @@ private slots:
     void recalculatesWrongDirectionIndependently();
     void plansRouteWithTouch();
     void clearsOrdinaryRoutePixels();
+    void measurementPinsRenderWithoutResize();
     void rejectsStaleRouteStopsWithTouch();
     void replacesRouteEndpointsWithTouch();
     void retainsRoutePointSearchAfterRejectedDuplicateStop();
@@ -241,6 +243,7 @@ private slots:
     void filtersFavoritesFromPhone();
     void addsFavoriteWithTouch();
     void routesEmbeddedFavoriteWithTouch();
+    void closesFavoriteRoutesOnScroll();
     void favoriteGroupDesktopKeyboard();
     void favoriteGroupActionsKeyboard();
     void sortsSavedTracks();
@@ -267,6 +270,7 @@ private slots:
     void trackRemovedDuringPlaceDismissalDoesNotShowNextTrack();
     void trackOverviewClosedDuringPlaceDismissal();
     void trackAppearanceKeyboardFocusAndCancel();
+    void trackAppearanceShortLandscape();
     void batchTrackAppearanceKeyboardFocusAndCancel();
     void retainsTrack3dLinePositionWithTouch();
     void sortsSavedTracksWithTouch();
@@ -306,12 +310,14 @@ private slots:
     void savesFilteredTrackCopy();
     void filtersTrackWithTouch();
     void setsIndividualAndSelectedTrackActivityWithTouch();
+    void selectedTrackMenuLandscapeTouch();
     void persistsTrackVisibilitySelection();
     void refreshesDownloadedTrack();
     void stagesTrackVisibilityWithTouch();
     void showsImportedTrack();
     void joinsSinglePointTrackSegments();
     void splitsTrackIntervals();
+    void splitDialogLandscapeTouch();
     void splitsTrackByElevation();
     void selectsTrackIntervalWithTouch();
     void selectsTrackChartPointWithTouch();
@@ -326,6 +332,7 @@ private slots:
     void retriesLiveMonitoringSamples();
     void discardsLiveMonitoringSamplesOnTransition();
     void configuresLiveMonitoringWithTouch();
+    void scrollsLiveMonitoringWithoutSharing();
     void recordsStaleProviderCallbacks();
     void excludesCachedFixAfterServiceLoss();
     void rebindsRecorderToLiveProviderAfterTeardown();
@@ -341,6 +348,7 @@ private slots:
     void scrollsCoordinateGridInLandscape();
     void measuresDistanceByTap();
     void radiusRulerTouchAndState();
+    void radiusRulerLabelContrast();
     void projectsNativeCoordinateGrids();
     void invalidProfileGridClearsPreviousSelection_data();
     void invalidProfileGridClearsPreviousSelection();
@@ -348,6 +356,7 @@ private slots:
     void coordinateGridChangesOnlyOnAcceptedMutation();
     void configuresCoordinateGridRendererState();
     void switchesMapAppearanceWithTouch();
+    void mapAppearanceShortLandscape();
     void managesExternalMapStyles();
     void appliesExternalMapStyleWithTouch();
     void rendersOfflineContourLines();
@@ -429,13 +438,16 @@ private slots:
     void browsesWikipediaContentsAndLinksWithTouch();
     void readsTravelGuideWithTouch();
     void followsTravelSectionLinksWithTouch();
+    void retainsLinkedArticlePosition();
     void showsTravelArticleTrackWithTouch();
+    void returnsFromRegularTrackOverview();
     void mapControlQuickActionWorkflow();
     void persistsKeyboardBindings();
     void persistsQuickActions();
     void quickActionsWithTouch();
     void mapModeQuickActionWithTouch();
     void overlayQuickActionsWithTouch();
+    void addsFirstQuickActionWithTouch();
     void quickMapActions();
     void cyclesOrientationWithQuickAction();
     void decodesDeviceBattery();
@@ -445,6 +457,10 @@ private slots:
     void switchesDrawerProfileInRtlWithTouch();
     void opensArabicDrawerSearchWithTouch();
     void routesDashboardHistoryWithTouch();
+    void dashboardSearchNavigationWithTouch_data();
+    void dashboardSearchNavigationWithTouch();
+    void dashboardRouteNavigationWithTouch_data();
+    void dashboardRouteNavigationWithTouch();
     void opensDashboardFromDrawerWithTouch();
     void opensDashboardOnEligibleStartup();
     void doesNotPushDashboardDuringFirstRunWithDownloads();

@@ -37,8 +37,8 @@ QtObject {
         title: qsTr("Split interval")
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(workflow.pageWidth - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        height: Math.min(implicitHeight, workflow.pageHeight - 2 * Kirigami.Units.largeSpacing)
         modal: true
-        standardButtons: QQC.Dialog.Cancel
         property var saved: ({})
         property var segmentChoice: null
         onAboutToShow: {
@@ -47,7 +47,11 @@ QtObject {
             splitInterval.currentIndex = Math.max(0, splitInterval.indexOfValue(saved.interval ?? 0))
         }
 
-        contentItem: ColumnLayout {
+        contentItem: QQC.ScrollView {
+          clip: true
+          contentWidth: availableWidth
+          ColumnLayout {
+            width: parent.width
             QQC.Label { text: qsTr("Split by") }
             QQC.ComboBox {
                 id: splitType
@@ -110,10 +114,18 @@ QtObject {
                 Accessible.role: Accessible.AlertMessage
                 Accessible.name: text
             }
+          }
+        }
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                objectName: "cancelTrackSplit"
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+            }
             QQC.Button {
                 objectName: "saveTrackSplit"
-                Layout.alignment: Qt.AlignRight
                 text: qsTr("Apply")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ActionRole
                 enabled: !splitDialog.segmentChoice || splitType.currentValue !== "no_split"
                 onClicked: {
                     const interval = splitInterval.visible ? splitInterval.currentValue : 0
@@ -161,7 +173,8 @@ QtObject {
                 type: Kirigami.MessageType.Warning
                 text: qsTr("Only the first %1 intervals are shown.").arg(intervalList.count)
             }
-            delegate: QQC.ItemDelegate {
+            delegate: Item {
+                id: intervalRow
                 required property int index
                 required property var modelData
                 readonly property string title: modelData.title ?? qsTr("Interval %1").arg(index + 1)
@@ -173,13 +186,35 @@ QtObject {
                         parts.push(qsTr("%1%").arg(Number(modelData.grade).toLocaleString(Qt.locale(), 'f', 1)))
                     return parts.join(qsTr(" · "))
                 }
-                objectName: "trackInterval-" + index
                 width: intervalList.width
-                enabled: workflow.mapAvailable
-                text: qsTr("%1: %2").arg(title).arg(details)
-                onClicked: {
-                    intervalsDialog.close()
-                    workflow.intervalChosen(modelData.start, title, details)
+                implicitHeight: control.implicitHeight
+                height: implicitHeight
+                Loader {
+                    id: control
+                    width: parent.width
+                    sourceComponent: workflow.mapAvailable ? mapAction : resultText
+                }
+                component ResultLabel: QQC.Label {
+                    objectName: "trackInterval-" + intervalRow.index
+                    text: qsTr("%1: %2").arg(intervalRow.title).arg(intervalRow.details)
+                    wrapMode: Text.Wrap
+                }
+                Component {
+                    id: resultText
+                    ResultLabel {
+                        padding: Kirigami.Units.largeSpacing
+                    }
+                }
+                Component {
+                    id: mapAction
+                    QQC.ItemDelegate {
+                        objectName: "trackInterval-" + intervalRow.index
+                        text: qsTr("%1: %2").arg(intervalRow.title).arg(intervalRow.details)
+                        onClicked: {
+                            intervalsDialog.close()
+                            workflow.intervalChosen(intervalRow.modelData.start, intervalRow.title, intervalRow.details)
+                        }
+                    }
                 }
             }
         }

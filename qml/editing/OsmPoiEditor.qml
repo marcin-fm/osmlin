@@ -137,26 +137,30 @@ QQC.Dialog {
                 placeholderText: "amenity=cafe"
                 wrapMode: Text.Wrap
             }
-            Kirigami.InlineMessage {
-                objectName: "osmPoiEditorError"
-                Layout.fillWidth: true
-                visible: editor.error.length > 0
-                type: Kirigami.MessageType.Error
-                text: editor.error
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
-            }
         }
     }
-    footer: QQC.DialogButtonBox {
-        QQC.Button {
-            objectName: "saveOsmPoiDraft"
-            text: qsTr("Save draft")
-            onClicked: editor.saveDraft()
+    footer: ColumnLayout {
+        spacing: 0
+        Kirigami.InlineMessage {
+            objectName: "osmPoiEditorError"
+            Layout.fillWidth: true
+            visible: editor.error.length > 0
+            type: Kirigami.MessageType.Error
+            text: editor.error
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
-        QQC.Button {
-            text: qsTr("Cancel")
-            onClicked: editor.close()
+        QQC.DialogButtonBox {
+            Layout.fillWidth: true
+            QQC.Button {
+                objectName: "saveOsmPoiDraft"
+                text: qsTr("Save draft")
+                onClicked: editor.saveDraft()
+            }
+            QQC.Button {
+                text: qsTr("Cancel")
+                onClicked: editor.close()
+            }
         }
     }
 }

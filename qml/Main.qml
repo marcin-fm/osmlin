@@ -606,6 +606,9 @@ Kirigami.ApplicationWindow {
     }
 
     // Auto can add a breadcrumb above the map's action bar on wide touch screens.
+    // The map has no adjacent page to swipe to when it is the only column.
+    pageStack.interactive: Qt.platform.os !== "android"
+        && (root.pageStack.depth > 1 || root.pageStack.currentItem !== page)
     pageStack.globalToolBar.style: root.pageStack.layers.depth === 1
         ? page.globalToolBarStyle : Kirigami.ApplicationHeaderStyle.Auto
 
@@ -693,6 +696,7 @@ Kirigami.ApplicationWindow {
         onKeyboardActionRequested: (action) => root.runKeyboardAction(action)
         onQuickActionRequested: (type, confirmStop, manualLocation, simulation) =>
             root.runQuickAction(type, confirmStop, manualLocation, simulation)
+        onAddQuickActionRequested: settingsNavigation.openQuickActions(true)
         onNotificationRequested: (message) => root.showPassiveNotification(message)
         onAccessibleLocationRequested: navigationAccessibility.openAccessibleLocation()
         onRecordingRequested: recordingWorkflow.open()

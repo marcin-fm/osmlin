@@ -241,6 +241,89 @@ static void writeTimedTrack(const QString &path)
     input.close();
 }
 
+void MapViewTest::splitDialogLandscapeTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("synthetic.gpx"));
+    writeTimedTrack(path);
+    if (QTest::currentTestFailed())
+        return;
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(path)));
+    const auto originalOptions = tracks.splitOptions(0);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QPoint &point) {
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(layersReady(window));
+    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
+    tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint());
+    QVERIFY(layersReady(window));
+    QTRY_VERIFY(item("trackSplit") && item("trackSplit")->isVisible());
+    const auto openAndChoose = [&] {
+        tap(sceneCenter(item("trackSplit")));
+        QTRY_VERIFY(item("trackSplitType") && item("trackSplitType")->isVisible());
+        auto *type = item("trackSplitType");
+        auto *popup = type->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        tap(sceneCenter(type));
+        QTRY_VERIFY(popup->property("visible").toBool());
+        auto *choices = popup->property("contentItem").value<QQuickItem *>();
+        QVERIFY(choices);
+        auto *timed = sceneItem(choices, QStringLiteral("trackSplitType-time"));
+        QTRY_VERIFY(timed && timed->isVisible());
+        tap(sceneCenter(timed));
+        QTRY_COMPARE(item("trackSplitInterval")->property("currentValue").toDouble(), 15);
+    };
+    openAndChoose();
+    if (QTest::currentTestFailed()) return;
+    window->resize(640, 280);
+    QTRY_COMPARE(window->height(), 280);
+    window->resize(640, 244);
+    QTRY_COMPARE(window->height(), 244);
+    QTest::qWait(300);
+    auto *apply = item("saveTrackSplit");
+    auto *cancel = item("cancelTrackSplit");
+    QVERIFY(apply && cancel && apply->isVisible() && cancel->isVisible());
+    const auto rect = [](QQuickItem *control) {
+        return QRectF(control->mapToScene(QPointF()), QSizeF(control->width(), control->height()));
+    };
+    QVERIFY(window->contentItem()->contains(sceneCenter(apply)));
+    QVERIFY(window->contentItem()->contains(sceneCenter(cancel)));
+    QVERIFY(!rect(apply).intersects(rect(cancel)));
+    saveScreenshot(window, QStringLiteral("landscape-track-split.png"));
+    tap(sceneCenter(cancel));
+    QTRY_VERIFY(!item("trackSplitType") || !item("trackSplitType")->isVisible());
+    QCOMPARE(tracks.splitOptions(0), originalOptions);
+    window->resize(640, 280);
+    QTRY_COMPARE(window->height(), 280);
+    window->resize(390, 720);
+    QTRY_COMPARE(window->height(), 720);
+    openAndChoose();
+    if (QTest::currentTestFailed()) return;
+    window->resize(640, 244);
+    QTRY_COMPARE(window->height(), 244);
+    QTest::qWait(300);
+    tap(sceneCenter(item("saveTrackSplit")));
+    QTRY_COMPARE(tracks.splitOptions(0).value(QStringLiteral("type")).toString(), QStringLiteral("time"));
+    QCOMPARE(tracks.splitOptions(0).value(QStringLiteral("interval")).toDouble(), 15);
+    QCOMPARE(tracks.intervals(0).value(QStringLiteral("rows")).toList().size(), 3);
+}
+
 template<class Find, class Tap>
 static void chooseSegmentTimeInterval(QQuickWindow *window, const Find &item, const Tap &tap,
                                       QAccessibleInterface *&accessibleInterval)
@@ -265,6 +348,15 @@ static void chooseSegmentTimeInterval(QQuickWindow *window, const Find &item, co
     QCOMPARE(accessibleInterval->text(QAccessible::Name), QStringLiteral("Time interval"));
     tap(sceneCenter(item("saveTrackSplit")));
     QTRY_VERIFY(item("trackInterval-1") && item("trackInterval-1")->isVisible());
+    if (!window->findChild<MapView *>()->mapAvailable()) {
+        auto *result = item("trackInterval-1");
+        auto *accessibleResult = QAccessible::queryAccessibleInterface(result);
+        QVERIFY(accessibleResult);
+        QCOMPARE(accessibleResult->role(), QAccessible::StaticText);
+        QCOMPARE(accessibleResult->text(QAccessible::Name), result->property("text").toString());
+        tap(sceneCenter(result));
+        QVERIFY(result->isVisible());
+    }
     saveScreenshot(window, QStringLiteral("phone-track-segment-intervals.png"));
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!item("trackInterval-1") || !item("trackInterval-1")->isVisible());
@@ -293,9 +385,6 @@ void MapViewTest::selectsTrackIntervalWithTouch()
     QTRY_VERIFY(window->visibility() == QWindow::Maximized || window->visibility() == QWindow::FullScreen);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
-    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
-    QTRY_VERIFY(map->mapAvailable());
-
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -313,10 +402,13 @@ void MapViewTest::selectsTrackIntervalWithTouch()
     QTRY_VERIFY(item("trackSplit") && item("trackSplit")->isVisible());
     QVERIFY(layersReady(window));
     QVERIFY(!window->grabWindow().isNull());
+    QVERIFY(!map->mapAvailable());
     QAccessibleInterface *accessibleInterval = nullptr;
     chooseSegmentTimeInterval(window, item, tap, accessibleInterval);
     if (QTest::currentTestFailed())
         return;
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(map->mapAvailable());
     tap(sceneCenter(item("trackSplit")));
     QTRY_VERIFY(item("trackSplitType") && item("trackSplitType")->isVisible());
     auto *type = item("trackSplitType");
@@ -757,6 +849,8 @@ void MapViewTest::showsImportedTrack()
     occupied.close();
     QVERIFY(tracks.renameTrack(0, QStringLiteral("Kept")).isEmpty());
     QVERIFY(occupied.remove());
+    const auto unrelatedError = tracks.error();
+    QVERIFY(!unrelatedError.isEmpty());
 
     auto *rename = window->findChild<QObject *>(QStringLiteral("renameTrackAction"));
     QVERIFY(rename && QMetaObject::invokeMethod(rename, "trigger"));
@@ -764,21 +858,32 @@ void MapViewTest::showsImportedTrack()
     QVERIFY(name);
     QTRY_VERIFY(name->isVisible());
     QCOMPARE(name->property("text").toString(), QStringLiteral("rive"));
+    auto *renameError = sceneItem(window->contentItem(), QStringLiteral("renameTrackError"));
+    QVERIFY(renameError && !renameError->isVisible());
+    QCOMPARE(tracks.error(), unrelatedError);
     auto *renameButton = sceneItem(window->contentItem(), QStringLiteral("confirmTrackRename"));
     QVERIFY(renameButton);
     QVERIFY(name->setProperty("text", QStringLiteral("../escape")));
     tap(sceneCenter(renameButton));
-    auto *renameError = sceneItem(window->contentItem(), QStringLiteral("renameTrackError"));
     QTRY_VERIFY(renameError && renameError->isVisible());
     auto *accessibleRenameError = QAccessible::queryAccessibleInterface(renameError);
     QVERIFY(accessibleRenameError);
     QCOMPARE(accessibleRenameError->role(), QAccessible::AlertMessage);
-    QCOMPARE(accessibleRenameError->text(QAccessible::Name), tracks.error());
+    QCOMPARE(accessibleRenameError->text(QAccessible::Name), QStringLiteral("Enter a valid track name."));
+    QCOMPARE(tracks.error(), unrelatedError);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!name->isVisible());
+    QCOMPARE(tracks.error(), unrelatedError);
+    QVERIFY(QMetaObject::invokeMethod(rename, "trigger"));
+    QTRY_VERIFY(name->isVisible());
+    QVERIFY(!renameError->isVisible());
+    QCOMPARE(name->property("text").toString(), QStringLiteral("rive"));
     QVERIFY(name->setProperty("text", QStringLiteral("River walk")));
     tap(sceneCenter(renameButton));
     const auto renamedPath = QDir(path).filePath(QStringLiteral("River walk.gpx"));
     QTRY_VERIFY(QFile::exists(renamedPath));
     QTRY_VERIFY(!name->isVisible());
+    QCOMPARE(tracks.error(), unrelatedError);
     QVERIFY(!QFile::exists(QDir(path).filePath(QStringLiteral("rive.gpx"))));
     QFile renamed(renamedPath);
     QVERIFY(renamed.open(QIODevice::ReadOnly));

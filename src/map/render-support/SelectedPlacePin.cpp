@@ -20,6 +20,7 @@ void SelectedPlacePin::show(OsmAnd::IMapRenderer &renderer, const OsmAnd::PointI
         MapRenderPrimitives::anchorPlacePin(builder, scale);
         m_marker = builder.setPosition(location)
             .setBaseOrder(-200001)
+            .setUpdateAfterCreated(true)
             .setPinIcon(MarkerArtwork::placePin(scale, QColor(QStringLiteral("#2166ca"))))
             .setCaptionStyle(captionStyle)
             .setCaptionTopSpace(4 * scale)

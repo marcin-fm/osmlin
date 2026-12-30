@@ -5,6 +5,7 @@
 #include "mapview/MainWindow.h"
 #include "mapview/TestSupport.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/DrawerSwipe.h"
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
 #include "places/Favorites.h"
@@ -87,6 +88,34 @@ void verifyDashboardGuidance(QQuickWindow *window, QPointingDevice *touch, QObje
         QVERIFY(tapDashboardControl(window, touch, item("dashboardShowWaypoints")));
     QTRY_VERIFY(item("dashboardWaypoint-0") && item("dashboardWaypoint-0")->isVisible());
     QTRY_VERIFY(item("dashboardWaypointActions-1") && item("dashboardWaypointActions-1")->isVisible());
+    auto *page = item("dashboardPage");
+    auto *scroll = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll);
+    QVERIFY(tapDashboardControl(window, touch, item("dashboardWaypointActions-1")));
+    QTRY_VERIFY(item("dashboardRemoveWaypoint-1") && item("dashboardRemoveWaypoint-1")->isVisible());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!item("dashboardRemoveWaypoint-1") || !item("dashboardRemoveWaypoint-1")->isVisible());
+    QVERIFY(tapDashboardControl(window, touch, item("dashboardWaypointActions-1")));
+    QTRY_VERIFY(item("dashboardRemoveWaypoint-1") && item("dashboardRemoveWaypoint-1")->isVisible());
+    const QPoint stalePosition = sceneCenter(item("dashboardRemoveWaypoint-1"));
+    const auto previousY = scroll->property("contentY").toReal();
+    scroll->setProperty("contentY", previousY + 10);
+    QTRY_VERIFY(scroll->property("contentY").toReal() != previousY);
+    QTRY_VERIFY(!item("dashboardRemoveWaypoint-1") || !item("dashboardRemoveWaypoint-1")->isVisible());
+    QTest::touchEvent(window, touch).press(0, stalePosition, window);
+    QTest::touchEvent(window, touch).release(0, stalePosition, window);
+    auto *removal = window->findChild<QObject *>(QStringLiteral("dashboardWaypointRemoval"));
+    QVERIFY(removal && !removal->property("opened").toBool());
+    QCOMPARE(planner->stops(), QList<QPointF>{stop});
+    QCOMPARE(planner->accessibilityDestination(), QGeoCoordinate(destination.y(), destination.x()));
+    scroll->setProperty("contentY", previousY);
+    QVERIFY(tapDashboardControl(window, touch, item("dashboardWaypointActions-1")));
+    QTRY_VERIFY(item("dashboardRemoveWaypoint-1") && item("dashboardRemoveWaypoint-1")->isVisible());
+    QVERIFY(tapDashboardControl(window, touch, item("dashboardRemoveWaypoint-1")));
+    QTRY_VERIFY(removal->property("opened").toBool());
+    QCOMPARE(removal->property("label").toString(), QStringLiteral("Destination"));
+    QVERIFY(QMetaObject::invokeMethod(removal, "reject"));
+    QTRY_VERIFY(!removal->property("visible").toBool());
     auto *waypointAccessible = QAccessible::queryAccessibleInterface(item("dashboardWaypointActions-1"));
     QVERIFY(waypointAccessible);
     QCOMPARE(waypointAccessible->text(QAccessible::Name), QStringLiteral("Actions for Destination"));
@@ -99,8 +128,6 @@ void verifyDashboardGuidance(QQuickWindow *window, QPointingDevice *touch, QObje
     QVERIFY(tapDashboardControl(window, touch, item("dashboardWaypointActions-1")));
     QTRY_VERIFY(item("dashboardRemoveWaypoint-1") && item("dashboardRemoveWaypoint-1")->isVisible());
     QVERIFY(tapDashboardControl(window, touch, item("dashboardRemoveWaypoint-1")));
-    auto *removal = window->findChild<QObject *>(QStringLiteral("dashboardWaypointRemoval"));
-    QVERIFY(removal);
     QTRY_VERIFY(removal->property("opened").toBool());
     QVERIFY(QMetaObject::invokeMethod(removal, "reject"));
     QTRY_VERIFY(!removal->property("visible").toBool());
@@ -146,6 +173,51 @@ void verifyDashboardHistoryOption(QQuickWindow *window, ApplicationProfiles &pro
     QTRY_VERIFY(!item("dashboardHistory")->isVisible());
     QVERIFY(!profiles.dashboardOptions().value(QStringLiteral("history")).toBool());
 }
+}
+
+void ProfilesTest::scrollsDashboardOptionsInLandscape()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 640}, {QStringLiteral("height"), 280},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    QVERIFY(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *dashboard = window->findChild<QObject *>(QStringLiteral("dashboardAction"));
+    QVERIFY(dashboard && QMetaObject::invokeMethod(dashboard, "trigger"));
+    QTRY_VERIFY(item("dashboardConfigure") && item("dashboardConfigure")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(item("dashboardConfigure"), "clicked"));
+    auto *dialog = item("dashboardPage")->findChild<QObject *>(QStringLiteral("dashboardOptions"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *scroll = item("dashboardOptionsScroll");
+    auto *plugins = item("dashboardPluginsEnabled");
+    auto *rows = item("dashboardFavoriteRows");
+    QVERIFY(scroll && plugins && rows);
+    auto *touch = QTest::createTouchDevice();
+    QString failure;
+    QVERIFY2(swipeDrawerRowIntoView(window, touch, scroll, plugins, &failure), qPrintable(failure));
+    QTest::qWait(1000);
+    QPointF center;
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(rows, center));
+    saveScreenshot(window, QStringLiteral("dashboard-options-landscape.png"));
+    const int oldValue = rows->property("value").toInt();
+    const QPoint up = rows->mapToScene(QPointF(rows->width() * 0.93, rows->height() * 0.25)).toPoint();
+    QTest::touchEvent(window, touch).press(0, up, window);
+    QTest::qWait(100);
+    QTest::touchEvent(window, touch).release(0, up, window);
+    QTRY_COMPARE(rows->property("value").toInt(), oldValue + 1);
+    QVERIFY(dialog->property("opened").toBool());
+    QVERIFY(CheckedTouch::tapControl(window, touch, plugins));
+    QVERIFY(!plugins->property("checked").toBool());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+    QCOMPARE(profiles.dashboardOptions().value(QStringLiteral("favoriteRows")).toInt(), oldValue + 1);
+    QVERIFY(!profiles.dashboardOptions().value(QStringLiteral("plugins")).toBool());
 }
 
 void ProfilesTest::opensDashboardAndMyPlacesWithTouch()

@@ -15,8 +15,16 @@ ColumnLayout {
     required property string genericImageName
     required property string unavailableImageText
     property url resolvedSource: ""
+    property int loadingRevision: 0
+    readonly property bool loading: (loadingRevision, guide.articleImageLoading(imageData.source || ""))
+                                    || articleImage.status === Image.Loading
+    signal loadingMayHaveChanged()
 
-    function refreshImage() { resolvedSource = guide.cachedArticleImage(imageData.source || "") }
+    function refreshImage() {
+        resolvedSource = guide.cachedArticleImage(imageData.source || "")
+        ++loadingRevision
+        loadingMayHaveChanged()
+    }
     Component.onCompleted: refreshImage()
 
     Connections {
@@ -37,6 +45,7 @@ ColumnLayout {
         source: imageDelegate.resolvedSource
         fillMode: Image.PreserveAspectFit
         asynchronous: true
+        onStatusChanged: imageDelegate.loadingMayHaveChanged()
         Accessible.name: imageDelegate.imageData.alt || imageDelegate.genericImageName
     }
     QQC.Label {

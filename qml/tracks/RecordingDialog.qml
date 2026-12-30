@@ -340,7 +340,6 @@ QQC.Dialog {
     LiveMonitoringDialog {
         id: liveOptions
         parent: dialog.parent
-        width: dialog.width
         monitoring: dialog.liveMonitoring
     }
 

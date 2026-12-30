@@ -102,14 +102,6 @@ QtObject {
         model.clear()
         model.append(combined)
     }
-    function updateSourceFromSettings() {
-        const searchEnabled = history?.enabled ?? false
-        const navigationEnabled = navigationHistory?.enabled ?? false
-        if (!searchEnabled)
-            sourceFilter = navigationEnabled ? 2 : 0
-        else if (!navigationEnabled)
-            sourceFilter = 1
-    }
     function accessEntry(navigation, token) {
         if (selectingRoutePoint && !navigation)
             return
@@ -130,21 +122,19 @@ QtObject {
         if (navigationTokens.length && navigationHistory)
             navigationHistory.removeSelectedTokens(navigationTokens)
     }
-    function sourceChanged(enabledChanged) {
+    function sourceChanged() {
         revision++
-        if (enabledChanged)
-            updateSourceFromSettings()
         cancelSelection()
     }
     property Connections searchChanges: Connections {
         target: state.history
-        function onModelReset() { state.sourceChanged(false) }
-        function onEnabledChanged() { state.sourceChanged(true) }
+        function onModelReset() { state.sourceChanged() }
+        function onEnabledChanged() { state.sourceChanged() }
     }
     property Connections navigationChanges: Connections {
         target: state.navigationHistory
-        function onModelReset() { state.sourceChanged(false) }
-        function onEnabledChanged() { state.sourceChanged(true) }
+        function onModelReset() { state.sourceChanged() }
+        function onEnabledChanged() { state.sourceChanged() }
     }
     property Connections trackChanges: Connections {
         target: state.tracks

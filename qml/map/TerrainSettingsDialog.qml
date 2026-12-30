@@ -21,7 +21,16 @@ QQC.Dialog {
     standardButtons: QQC.Dialog.Close
     anchors.centerIn: QQC.Overlay.overlay
     width: Math.min(terrainSettings.pageWidth - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
-    contentItem: ColumnLayout {
+    height: Math.min(implicitHeight, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing)
+    contentItem: QQC.ScrollView {
+      id: terrainScroll
+      objectName: "terrainSettingsScroll"
+      contentWidth: availableWidth
+      implicitHeight: terrainContent.implicitHeight
+      clip: true
+      ColumnLayout {
+        id: terrainContent
+        width: terrainScroll.availableWidth
         QQC.Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
@@ -86,6 +95,7 @@ QQC.Dialog {
             text: qsTranslate("ConfigureMapPage", "Adjust palette, opacity and zoom")
             onClicked: terrainAppearance.open()
         }
+      }
     }
 
     property FileDialog terrainPickerDialog: FileDialog {

@@ -35,6 +35,11 @@ private slots:
     void opensVideoCaptureWithoutCamera();
     void autoplaysAudioLibraryRowWithTouch();
     void zoomsMediaPhotoWithTouch();
+    void showsReadableMediaGridWithTouch();
+    void restoresViewedMediaPositionWithTouch_data();
+    void restoresViewedMediaPositionWithTouch();
+    void restoresRemovedMediaPositionWithTouch_data();
+    void restoresRemovedMediaPositionWithTouch();
     void reportsPhotoLibraryFailuresWithTouch();
     void selectsMediaWithLongPress();
     void reportsPartialMediaDeletionWithTouch();

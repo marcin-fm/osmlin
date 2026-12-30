@@ -325,6 +325,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
       - [ ] Complete exit-specific recorded prompts and remaining Android maneuver and alert coverage.
     - [ ] Apply downloaded world altitude correction only when the positioning source identifies height above the ellipsoid; this requires a positioning backend that exposes the altitude datum.
 - [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
+    - [x] Offer an add-action entry when the map quick-action button has no actions.
   - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls — Android [widget types](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/WidgetType.java).
     - [ ] Add multiple instances of widgets that support duplication and configure each independently.
     - [ ] Copy a single widget panel from another profile or layout. Skip unavailable widgets, preserve the order and grouping of nonempty pages, and copy the settings each widget supports. Reuse an available default instance or create a duplicate where supported.
@@ -685,6 +686,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Filter Panoramax date-only pictures by their calendar date regardless of time zone.
     - [x] Filter Panoramax sequences by offset-bearing calendar dates or local timestamp dates.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
+    - [x] Keep the object list scrollable and selectable in short landscape windows.
   - [ ] Complete the interactive star map — Android [StarMapFragment](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/astronomy/StarMapFragment.kt); osmlin [AstronomyPage](qml/astronomy/AstronomyPage.qml).
     - [ ] Pan and zoom the sky view, select objects directly, and filter stars by magnitude.
     - [ ] Align the sky view to device orientation and overlay it on the live camera when available.

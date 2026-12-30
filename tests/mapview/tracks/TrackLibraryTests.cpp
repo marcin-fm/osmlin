@@ -22,6 +22,84 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::trackAppearanceShortLandscape()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.001"/></trkseg></trk></gpx>)";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("route.gpx"), gpx));
+    Tracks tracks(directory.path());
+    const int row = tracks.rowForFile("route.gpx");
+    QVERIFY(row >= 0);
+    QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"showArrows", false}}));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 360}, {QStringLiteral("height"), 580},
+                                           {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}},
+                                  MainWindowReady::ActiveMaximized);
+    QVERIFY(window);
+    auto *touch = QTest::createTouchDevice();
+    openTrackAppearance(window, touch);
+    QVERIFY(!QTest::currentTestFailed());
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *scroll = item("trackAppearanceScroll");
+    QVERIFY(scroll);
+    auto *flick = scroll->property("contentItem").value<QQuickItem *>();
+    auto *save = item("saveTrackAppearance");
+    auto *cancel = item("cancelTrackAppearance");
+    QVERIFY(flick && save && cancel);
+    window->showNormal();
+    for (const QSize size : {QSize(600, 244), QSize(640, 280)}) {
+        window->resize(size);
+        QTRY_COMPARE(window->size(), size);
+        QTRY_VERIFY(scroll->height() >= 70);
+        QVERIFY(window->contentItem()->contains(sceneCenter(save)));
+        QVERIFY(window->contentItem()->contains(sceneCenter(cancel)));
+        auto *last = item("track3dVisualization");
+        auto *arrows = item("trackShowArrows");
+        QVERIFY(last && arrows);
+        if (size.width() == 600) {
+            for (int attempt = 0; attempt < 20 && !scroll->contains(scroll->mapFromScene(sceneCenter(last))); ++attempt) {
+                const auto start = scroll->mapToScene({scroll->width() - 30, scroll->height() - 8}).toPoint();
+                const auto end = scroll->mapToScene({scroll->width() - 30, 8}).toPoint();
+                QTest::touchEvent(window, touch).press(0, start, window);
+                QTest::touchEvent(window, touch).move(0, end, window);
+                QTest::touchEvent(window, touch).release(0, end, window);
+                QTest::qWait(250);
+            }
+            QTRY_VERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(last))));
+        }
+        if (size.width() == 640)
+            flick->setProperty("contentY", arrows->mapToItem(flick, QPointF()).y() - 10);
+        for (int attempt = 0; attempt < 20 && !scroll->contains(scroll->mapFromScene(sceneCenter(arrows))); ++attempt) {
+            const auto start = scroll->mapToScene({scroll->width() - 30, 8}).toPoint();
+            const auto end = scroll->mapToScene({scroll->width() - 30, scroll->height() - 8}).toPoint();
+            QTest::touchEvent(window, touch).press(0, start, window);
+            QTest::touchEvent(window, touch).move(0, end, window);
+            QTest::touchEvent(window, touch).release(0, end, window);
+            QTest::qWait(250);
+        }
+        QTRY_VERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(arrows))));
+        QTRY_VERIFY(!flick->property("moving").toBool());
+        QPointF center;
+        QVERIFY(CheckedTouch::centerVisibleThroughClips(arrows, center));
+        QVERIFY(!arrows->property("checked").toBool());
+        QVERIFY(CheckedTouch::tapControl(window, touch, arrows));
+        QTRY_VERIFY(arrows->property("checked").toBool());
+        QVERIFY(CheckedTouch::tapControl(window, touch, size.width() == 600 ? cancel : save));
+        QTRY_VERIFY(!scroll->isVisible());
+        QCOMPARE(tracks.appearance(row).value("showArrows").toBool(), size.width() == 640);
+        if (size.width() == 600) {
+            window->resize(360, 580);
+            QTRY_COMPARE(window->size(), QSize(360, 580));
+            QTRY_VERIFY(item("trackAppearance") && item("trackAppearance")->isVisible());
+            QVERIFY(CheckedTouch::tapControl(window, touch, item("trackAppearance")));
+            QTRY_VERIFY(scroll->isVisible());
+        }
+    }
+}
+
 void MapViewTest::rendersRaisedTrackAndRestoresFlatLine()
 {
     const QTemporaryDir directory;

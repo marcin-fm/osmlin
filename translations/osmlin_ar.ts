@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="ar">
+<context><name>TravelArticlePage</name>
+<message><source>Back to article</source><translation>العودة إلى المقالة</translation></message>
+</context>
+<context><name>TrackOverviewPage</name>
+<message><source>Back to article</source><translation>العودة إلى المقالة</translation></message>
+</context>
 <context><name>SearchPage</name>
 <message><source>Back to route stops</source><translation>العودة إلى محطات المسار</translation></message>
 </context>
@@ -305,6 +311,7 @@
 <message><source>Following maneuver: %1</source><translation>المناورة التي تليها: %1</translation></message>
 </context>
 <context><name>TracksPage</name>
+<message numerus="yes"><source>%Ln results</source><translation><numerusform>لا توجد نتائج</numerusform><numerusform>نتيجة واحدة</numerusform><numerusform>نتيجتان</numerusform><numerusform>%Ln نتائج</numerusform><numerusform>%Ln نتيجة</numerusform><numerusform>%Ln نتيجة</numerusform></translation></message>
 <message><source>Import tracks…</source><translation>استيراد مسارات…</translation></message>
 <message><source>Import track</source><translation>استيراد مسار</translation></message>
 <message><source>Track files (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</source><translation>ملفات المسارات (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</translation></message>

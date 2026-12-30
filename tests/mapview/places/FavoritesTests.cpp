@@ -3,6 +3,8 @@
 #include "MapViewTest.h"
 #include "SavedPlaceSelectionTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/CheckedTouch.h"
+#include "mapview/search/ClearActionGeometry.h"
 #include "mapview/MainWindow.h"
 #include "mapview/places/FavoriteAccessibility.h"
 #include "map/MapView.h"
@@ -18,7 +20,10 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QSignalSpy>
+#include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QtTest>
 
 #include <OsmAndCore/GpxDocument.h>
@@ -210,15 +215,36 @@ void SavedPlaceSelectionTest::importsLegacyParkingReminder()
 void MapViewTest::managesParkingWithTouch_data()
 {
     QTest::addColumn<bool>("exportReminder");
-    QTest::newRow("set-and-remove") << false;
-    QTest::newRow("calendar-export") << true;
+    QTest::addColumn<bool>("landscape");
+    QTest::newRow("set-and-remove") << false << false;
+    QTest::newRow("calendar-export") << true << false;
+    QTest::newRow("landscape") << false << true;
+}
+
+static void tapParkingAction(QQuickWindow *window, QPointingDevice *touch)
+{
+    openPlaceActions(window, touch);
+    if (QTest::currentTestFailed())
+        return;
+    auto *sheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
+    QVERIFY(sheet && sheet->property("opened").toBool());
+    auto *content = qvariant_cast<QQuickItem *>(sheet->property("contentItem"));
+    QVERIFY(content);
+    auto *action = sceneItem(content, QStringLiteral("parkingPlace"));
+    QVERIFY(action && action->isVisible() && action->isEnabled());
+    revealControl(action);
+    QSignalSpy clicked(action, SIGNAL(clicked()));
+    QVERIFY(clicked.isValid());
+    QVERIFY(CheckedTouch::tapControl(window, touch, action));
+    QTRY_COMPARE(clicked.count(), 1);
+    QTRY_VERIFY(!sheet->property("opened").toBool());
 }
 
 template<typename Find>
 static void openParkingEditor(QQuickWindow *window, MapView *map, QPointingDevice *touch,
                               const Find &item)
 {
-    const auto position = sceneCenter(map) + QPoint(40, 35);
+    const auto position = QPoint(window->width() / 2 + 40, window->height() / 2 + 35);
     QVERIFY(QRect(QPoint(), window->size()).contains(position));
     QTest::touchEvent(window, touch).press(0, position, window);
     QTest::touchEvent(window, touch).release(0, position, window);
@@ -229,7 +255,7 @@ static void openParkingEditor(QQuickWindow *window, MapView *map, QPointingDevic
     QVERIFY(opener && opener->isVisible());
     auto *actionsSheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
     QVERIFY(actionsSheet);
-    tapPlaceAction(window, touch, "parkingPlace");
+    tapParkingAction(window, touch);
     if (QTest::currentTestFailed())
         return;
     QTRY_VERIFY(!actionsSheet->property("opened").toBool());
@@ -239,11 +265,12 @@ static void openParkingEditor(QQuickWindow *window, MapView *map, QPointingDevic
 void MapViewTest::managesParkingWithTouch()
 {
     QFETCH(bool, exportReminder);
+    QFETCH(bool, landscape);
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     QQmlApplicationEngine engine;
-    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), landscape ? 360 : 390}, {QStringLiteral("height"), landscape ? 580 : 720},
                                           {QStringLiteral("favorites"), QVariant::fromValue(&favorites)}});
     QVERIFY(window);
     auto *map = window->findChild<MapView *>();
@@ -267,9 +294,17 @@ void MapViewTest::managesParkingWithTouch()
         QTest::touchEvent(window, touch).release(0, center, window);
         return true;
     };
+    if (landscape) {
+        window->resize(640, 1000);
+        QTRY_COMPARE(window->height(), 1000);
+    }
     openParkingEditor(window, map, touch, item);
     if (QTest::currentTestFailed())
         return;
+    auto *parkingDialog = window->findChild<QObject *>(QStringLiteral("parkingDialog"));
+    QVERIFY(parkingDialog);
+    QSignalSpy parkingClosed(parkingDialog, SIGNAL(closed()));
+    QVERIFY(parkingClosed.isValid());
     QVERIFY(tap("limitedParking"));
     QTRY_VERIFY(item("parkingMinutes") && item("parkingMinutes")->isVisible());
     auto *picker = window->findChild<QObject *>(QStringLiteral("parkingReminderExport"));
@@ -283,6 +318,107 @@ void MapViewTest::managesParkingWithTouch()
         QVERIFY(tap("exportParkingReminder"));
         QTRY_VERIFY(item("exportParkingReminder")->property("checked").toBool());
     }
+    if (landscape) {
+        auto *scroll = item("parkingScroll");
+        QVERIFY(scroll);
+        QTRY_VERIFY(scroll->height() > 0);
+        auto *dialog = window->findChild<QObject *>(QStringLiteral("parkingDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(dialog->property("modal").toBool());
+        QTest::qWait(500);
+        auto *underlyingClose = item("closePlace");
+        QVERIFY(underlyingClose && underlyingClose->isVisible());
+        QSignalSpy underlyingClicked(underlyingClose, SIGNAL(clicked()));
+        QVERIFY(underlyingClicked.isValid());
+        const auto closePosition = sceneCenter(underlyingClose);
+        auto *popupItem = qvariant_cast<QQuickItem *>(dialog->property("contentItem"));
+        QVERIFY(popupItem);
+        auto *popupBounds = popupItem->parentItem();
+        QVERIFY(popupBounds);
+        QVERIFY(!popupBounds->contains(popupBounds->mapFromScene(closePosition)));
+        QVERIFY(underlyingClose->contains(underlyingClose->mapFromScene(closePosition)));
+        saveScreenshot(window, QStringLiteral("parking-modal-blocking.png"));
+        QTest::touchEvent(window, touch).press(0, closePosition, window);
+        QTest::touchEvent(window, touch).release(0, closePosition, window);
+        QTest::qWait(300);
+        QCOMPARE(underlyingClicked.count(), 0);
+        QVERIFY(item("placePanel")->isVisible());
+        if (!dialog->property("opened").toBool()) {
+            QTRY_COMPARE(parkingClosed.count(), 1);
+            tapParkingAction(window, touch);
+            if (QTest::currentTestFailed())
+                return;
+            QTRY_VERIFY(dialog->property("opened").toBool());
+        }
+        const auto findCancel = [](const auto &self, QQuickItem *parent) -> QQuickItem * {
+            if (parent->isVisible() && parent->property("text").toString() == QStringLiteral("Cancel")
+                && parent->metaObject()->indexOfSignal("clicked()") >= 0)
+                return parent;
+            for (auto *child : parent->childItems())
+                if (auto *found = self(self, child))
+                    return found;
+            return nullptr;
+        };
+        auto *cancel = findCancel(findCancel, window->contentItem());
+        QVERIFY(cancel);
+        QSignalSpy cancelClicked(cancel, SIGNAL(clicked()));
+        QVERIFY(cancelClicked.isValid());
+        QPointF cancelCenter;
+        QVERIFY(CheckedTouch::centerVisibleThroughClips(cancel, cancelCenter));
+        const int closesBeforeCancel = parkingClosed.count();
+        QVERIFY(CheckedTouch::tapControl(window, touch, cancel));
+        QTRY_COMPARE(cancelClicked.count(), 1);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_COMPARE(parkingClosed.count(), closesBeforeCancel + 1);
+        QVERIFY(favorites.parking().isEmpty());
+        QTest::touchEvent(window, touch).press(0, closePosition, window);
+        QTest::touchEvent(window, touch).release(0, closePosition, window);
+        QTRY_COMPARE(underlyingClicked.count(), 1);
+        QTRY_VERIFY(!item("placePanel")->isVisible());
+        window->resize(360, 580);
+        QTRY_COMPARE(window->height(), 580);
+        openParkingEditor(window, map, touch, item);
+        if (QTest::currentTestFailed())
+            return;
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QTRY_VERIFY(!item("limitedParking")->property("checked").toBool());
+        QVERIFY(tap("limitedParking"));
+        QTRY_VERIFY(item("parkingMinutes") && item("parkingMinutes")->isVisible());
+        window->resize(580, 258);
+        QTRY_COMPARE(window->height(), 258);
+        window->resize(580, 180);
+        QTRY_COMPARE(window->height(), 180);
+        auto *flick = qvariant_cast<QObject *>(scroll->property("contentItem"));
+        QVERIFY(flick);
+        QTRY_VERIFY(flick->property("contentHeight").toReal() > flick->property("height").toReal());
+        const qreal beforeScroll = flick->property("contentY").toReal();
+        QTest::qWait(500);
+        saveScreenshot(window, QStringLiteral("parking-landscape-initial.png"));
+        const auto center = sceneCenter(scroll);
+        const auto start = center + QPoint(0, int(scroll->height() / 3));
+        const auto end = center - QPoint(0, int(scroll->height() / 3));
+        QTest::touchEvent(window, touch).press(0, start, window);
+        QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
+        QTest::qWait(30);
+        QTest::touchEvent(window, touch).move(0, end, window);
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTRY_VERIFY(flick->property("contentY").toReal() > beforeScroll);
+        QPointF saveCenter;
+        for (int attempt = 0; attempt < 4
+             && !CheckedTouch::centerVisibleThroughClips(item("saveParking"), saveCenter); ++attempt) {
+            QTest::touchEvent(window, touch).press(0, start, window);
+            QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
+            QTest::qWait(30);
+            QTest::touchEvent(window, touch).move(0, end, window);
+            QTest::touchEvent(window, touch).release(0, end, window);
+            QTest::qWait(300);
+        }
+        QTRY_VERIFY(!flick->property("moving").toBool());
+        QVERIFY(CheckedTouch::centerVisibleThroughClips(item("saveParking"), saveCenter));
+        saveScreenshot(window, QStringLiteral("parking-landscape-scrolled.png"));
+    }
+    const int closesBeforeSave = parkingClosed.count();
     QVERIFY(tap("saveParking"));
     QTRY_VERIFY(!favorites.parking().isEmpty());
     QTRY_VERIFY(item("placePanel")->property("parkedHere").toBool());
@@ -309,10 +445,14 @@ void MapViewTest::managesParkingWithTouch()
     QTRY_VERIFY(countdown->property("text").toString().contains(QStringLiteral("0 min left")));
     auto *action = window->findChild<QObject *>(QStringLiteral("parkingAction"));
     QVERIFY(action && action->property("visible").toBool());
-    tapPlaceAction(window, touch, "parkingPlace");
+    QTRY_VERIFY(!parkingDialog->property("opened").toBool());
+    QTRY_COMPARE(parkingClosed.count(), closesBeforeSave + 1);
+    tapParkingAction(window, touch);
     if (QTest::currentTestFailed())
         return;
     QTRY_VERIFY(item("saveParking") && item("saveParking")->isVisible());
+    QPointF removeCenter;
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(item("saveParking"), removeCenter));
     QVERIFY(tap("saveParking"));
     QTRY_VERIFY(favorites.parking().isEmpty());
     QTRY_VERIFY(!item("placePanel")->isVisible());
@@ -671,6 +811,7 @@ void MapViewTest::filtersFavoritesFromPhone()
     QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("favoritesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("favoriteList")));
     auto *list = sceneItem(window->contentItem(), QStringLiteral("favoriteList"));
     QTRY_COMPARE(list->property("count").toInt(), 2);
@@ -695,8 +836,58 @@ void MapViewTest::filtersFavoritesFromPhone()
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("favoriteEntry"))
                 && sceneItem(window->contentItem(), QStringLiteral("favoriteEntry"))
                        ->property("name").toString() == QStringLiteral("City park"));
-    QVERIFY(search->setProperty("text", QString()));
+    auto *clear = sceneItem(window->contentItem(), QStringLiteral("clearSearchAction"));
+    QTRY_VERIFY(clear && clear->isVisible());
+    auto *accessibleClear = QAccessible::queryAccessibleInterface(clear);
+    QVERIFY(accessibleClear);
+    QCOMPARE(accessibleClear->role(), QAccessible::Button);
+    QCOMPARE(accessibleClear->text(QAccessible::Name), QStringLiteral("Clear search"));
+    {
+        class ClearTranslator final : public QTranslator {
+        public:
+            QString translate(const char *, const char *source, const char *, int) const override {
+                return QByteArray(source) == "Clear search" ? QStringLiteral("Suche löschen") : QString();
+            }
+            bool isEmpty() const override { return false; }
+        } translator;
+        QVERIFY(QCoreApplication::installTranslator(&translator));
+        const auto removeTranslator = qScopeGuard([&] { QCoreApplication::removeTranslator(&translator); });
+        engine.retranslate();
+        QTRY_COMPARE(accessibleClear->text(QAccessible::Name), QStringLiteral("Suche löschen"));
+    }
+    engine.retranslate();
+    QTRY_COMPARE(accessibleClear->text(QAccessible::Name), QStringLiteral("Clear search"));
+    QVERIFY(accessibleClear->actionInterface());
+    accessibleClear->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+    QTRY_COMPARE(search->property("text").toString(), QString());
+    QTRY_VERIFY(search->hasActiveFocus());
+    QVERIFY(!clear->isVisible());
     QTRY_COMPARE(list->property("count").toInt(), 2);
+    auto *touch = QTest::createTouchDevice();
+    {
+        const auto direction = QGuiApplication::layoutDirection();
+        QVERIFY(search->setProperty("text", QStringLiteral("a long favorite query that fills the search field")));
+        qInfo() << "application layout direction" << direction;
+        saveScreenshot(window, direction == Qt::RightToLeft ? QStringLiteral("favorites-clear-rtl.png")
+                                                           : QStringLiteral("favorites-clear-ltr.png"));
+        for (const bool right : {false, true}) {
+            QVERIFY(search->setProperty("text", QStringLiteral("a long favorite query that fills the search field")));
+            QTRY_VERIFY(clear->isVisible());
+            ClearActionGeometry::tapEdge(window, touch, clear, right);
+            QVERIFY(!QTest::currentTestFailed());
+            QTRY_COMPARE(search->property("text").toString(), QString());
+            QTRY_VERIFY(search->hasActiveFocus());
+            ClearActionGeometry::verifyInsetAfterClear(search, clear, direction == Qt::RightToLeft);
+            QTest::qWait(300);
+            ClearActionGeometry::verifyInsetAfterClear(search, clear, direction == Qt::RightToLeft);
+        }
+        QVERIFY(search->setProperty("text", QStringLiteral("a long favorite query that fills the search field")));
+        QTRY_VERIFY(clear->isVisible());
+        ClearActionGeometry::verify(window, search, clear, true, direction == Qt::RightToLeft);
+        QTest::qWait(300);
+        ClearActionGeometry::verify(window, search, clear, true, direction == Qt::RightToLeft);
+        QVERIFY(!QTest::currentTestFailed());
+    }
 }
 
 void MapViewTest::favoriteGroupDesktopKeyboard()

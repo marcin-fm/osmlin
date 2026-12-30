@@ -22,6 +22,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QtTest>
 
 #include <OsmAndCore/ObfsCollection.h>
@@ -327,6 +328,14 @@ void SmartTrackFolderTest::opensNearestCityGroupWithTouch()
 
 void SmartTrackFolderTest::positionsCompactSmartFolderSortSheet()
 {
+    QTranslator english;
+    QVERIFY(english.load(QLocale(QStringLiteral("en")), QStringLiteral("osmlin"), QStringLiteral("_"),
+                         QStringLiteral(OSMLIN_TEST_TRANSLATIONS)));
+    QCoreApplication::installTranslator(&english);
+    struct RemoveTranslator {
+        QTranslator *translator;
+        ~RemoveTranslator() { QCoreApplication::removeTranslator(translator); }
+    } removeTranslator{&english};
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     Tracks tracks(directory.filePath("tracks"));
@@ -350,6 +359,42 @@ void SmartTrackFolderTest::positionsCompactSmartFolderSortSheet()
     auto *page = item("tracksPage");
     QVERIFY(page);
     QTRY_COMPARE(page->property("smartFolder").toString(), QStringLiteral("Outdoors"));
+    auto *heading = item("trackResultsHeading");
+    QVERIFY(heading);
+    QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("0 results"));
+    QVERIFY(heading->width() >= heading->implicitWidth());
+    const auto first = directory.filePath("first.gpx");
+    const auto second = directory.filePath("second.gpx");
+    const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.001"/></trkseg></trk></gpx>)";
+    QVERIFY(MapDownloadFixtures::writeFile(first, gpx));
+    QVERIFY(MapDownloadFixtures::writeFile(second, gpx));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(first)));
+    QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("1 result"));
+    QVERIFY(heading->width() >= heading->implicitWidth());
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(second)));
+    QTRY_COMPARE(heading->property("text").toString(), QStringLiteral("2 results"));
+    QVERIFY(heading->width() >= heading->implicitWidth());
+    const auto originalDirection = QGuiApplication::layoutDirection();
+    struct RestoreDirection {
+        Qt::LayoutDirection direction;
+        ~RestoreDirection() { QGuiApplication::setLayoutDirection(direction); }
+    } restoreDirection{originalDirection};
+    for (const auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+        QGuiApplication::setLayoutDirection(direction);
+        for (const int width : {320, 360, 640}) {
+        window->resize(width, 720);
+        QTRY_COMPARE(window->width(), width);
+        QTRY_VERIFY(heading->width() >= heading->implicitWidth());
+        for (const char *name : {"trackResultsHeading", "filterTracks", "closeTrackResults",
+                                 "deleteSmartTrackFolder", "showFilteredTracks"}) {
+            auto *control = item(name);
+            QVERIFY(control && control->isVisible());
+            QTRY_VERIFY(control->mapToScene(QPointF(0, 0)).x() >= 0);
+            QTRY_VERIFY(control->mapToScene(QPointF(control->width(), control->height())).x()
+                        <= window->width());
+        }
+        }
+    }
     auto *sort = window->findChild<QObject *>(QStringLiteral("sortTracksAction"));
     QVERIFY(sort && QMetaObject::invokeMethod(sort, "trigger"));
     auto *sheet = window->findChild<QObject *>(QStringLiteral("trackSortDialog"));
