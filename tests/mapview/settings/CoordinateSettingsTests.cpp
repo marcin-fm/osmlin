@@ -16,6 +16,7 @@
 #include <QFile>
 #include <QGeoCoordinate>
 #include <QGuiApplication>
+#include <QJSValue>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -353,8 +354,31 @@ void PreferencesTest::changesCoordinateFormatsWithTouch()
     auto *back = window->findChild<QObject *>(QStringLiteral("backFromCoordinateFormats"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
     QTRY_VERIFY(item("keepEditingCoordinateFormats") && item("keepEditingCoordinateFormats")->isVisible());
+    const auto draft = item("coordinateFormatsPage")->property("preferred").value<QJSValue>().toVariant();
+    for (const auto size : {QSize(360, 580), QSize(1090, 710)}) {
+        window->resize(size);
+        QTest::qWait(250);
+        auto *discard = item("discardCoordinateFormats");
+        QVERIFY(discard && discard->isVisible());
+        const auto findLabel = [&](const auto &self, QQuickItem *node) -> QQuickItem * {
+            if (node->property("text").toString() == discard->property("text").toString()
+                    && node->property("truncated").isValid())
+                return node;
+            for (auto *child : node->childItems())
+                if (auto *found = self(self, child))
+                    return found;
+            return nullptr;
+        };
+        auto *label = findLabel(findLabel, discard);
+        QVERIFY(label && label->isVisible() && label->property("truncated").isValid());
+        QVERIFY(!label->property("truncated").toBool());
+        QVERIFY(label->property("contentWidth").toReal() <= label->width() + 1);
+    }
+    window->resize(390, 720);
+    QTest::qWait(250);
     QVERIFY(revealAndTap(window, touch, item("keepEditingCoordinateFormats")));
     QTRY_VERIFY(!item("keepEditingCoordinateFormats") || !item("keepEditingCoordinateFormats")->isVisible());
+    QCOMPARE(item("coordinateFormatsPage")->property("preferred").value<QJSValue>().toVariant(), draft);
     QVERIFY(QMetaObject::invokeMethod(back, "trigger"));
     QTRY_VERIFY(item("discardCoordinateFormats") && item("discardCoordinateFormats")->isVisible());
     QVERIFY(revealAndTap(window, touch, item("discardCoordinateFormats")));
