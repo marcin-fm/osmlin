@@ -36,8 +36,43 @@ Kirigami.ScrollablePage {
     required property var quickActionName
     required property var mapActionOptions
     property bool showActions: false
+    property var pendingActionAnchor: null
+    property bool adjustingActionAnchor: false
     signal closeRequested
     signal chooseSimulationTrackRequested
+    function settleActionAnchor(): void {
+        const button = pendingActionAnchor
+        if (!button)
+            return
+        const viewport = flickable
+        if (viewport.dragging || viewport.moving || viewport.contentY !== button.anchorContentY) {
+            pendingActionAnchor = null
+            return
+        }
+        const newY = button.mapToItem(viewport.contentItem, 0, 0).y
+        const delta = newY - button.anchorY
+        if (Math.abs(delta) < 0.01)
+            return
+        const minimum = viewport.originY - viewport.topMargin
+        const maximum = Math.max(minimum, viewport.originY + viewport.contentHeight
+                                 - viewport.height + viewport.bottomMargin)
+        const target = Math.max(minimum, button.anchorContentY + delta)
+        if (target > maximum + 0.01)
+            return
+        pendingActionAnchor = null
+        adjustingActionAnchor = true
+        viewport.contentY = target
+        adjustingActionAnchor = false
+    }
+    Connections {
+        target: quickSettings.flickable
+        function onMovementStarted() { quickSettings.pendingActionAnchor = null }
+        function onContentYChanged() {
+            if (!quickSettings.adjustingActionAnchor)
+                quickSettings.pendingActionAnchor = null
+        }
+        function onContentHeightChanged() { quickSettings.settleActionAnchor() }
+    }
     function updateMapQuickActionChoice(actionId: string, choiceId: string, checked: bool): void {
         let choices = quickSettings.profiles.mapQuickActionChoices(actionId)
         if (checked && !choices.includes(choiceId)) choices.push(choiceId)
@@ -464,11 +499,28 @@ Kirigami.ScrollablePage {
         Repeater {
             model: quickSettings.quickActionChoices
             delegate: QQC.Button {
+                id: actionButton
                 required property var modelData
+                property real anchorY: 0
+                property real anchorContentY: 0
                 objectName: "quickActionAdd-" + modelData.id
                 text: modelData.name
                 enabled: !quickSettings.profiles.quickActions.includes(modelData.id)
-                onClicked: quickSettings.profiles.addQuickAction(modelData.id)
+                onClicked: {
+                    const viewport = quickSettings.flickable
+                    anchorY = mapToItem(viewport.contentItem, 0, 0).y
+                    anchorContentY = viewport.contentY
+                    quickSettings.pendingActionAnchor = actionButton
+                    quickSettings.profiles.addQuickAction(modelData.id)
+                }
+                onYChanged: {
+                    if (quickSettings.pendingActionAnchor === actionButton)
+                        quickSettings.settleActionAnchor()
+                }
+                Component.onDestruction: {
+                    if (quickSettings.pendingActionAnchor === actionButton)
+                        quickSettings.pendingActionAnchor = null
+                }
             }
         }
     }

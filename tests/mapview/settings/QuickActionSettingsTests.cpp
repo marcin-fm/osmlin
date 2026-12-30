@@ -541,6 +541,111 @@ void MapViewTest::quickActionsWithTouch()
     }, 5000));
 }
 
+void MapViewTest::quickActionRepeatedTap()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("repeat.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+        {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+        {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
+    QVERIFY(window);
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    auto *touch = QTest::createTouchDevice();
+    QVERIFY(triggerProfilesAction(window));
+    QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "configureQuickActionsRequested"));
+    QTRY_VERIFY(item("quickActionsPage") && item("quickActionsPage")->isVisible());
+    waitForLayers(window);
+    QVERIFY(!QTest::currentTestFailed());
+    auto *quickPage = item("quickActionsPage");
+    QVERIFY(quickPage);
+    auto *quickScroll = quickPage->property("flickable").value<QQuickItem *>();
+    auto *addFavorite = item("quickActionAdd-add.favorite");
+    QVERIFY(quickScroll && addFavorite);
+    const auto originY = quickScroll->property("originY").toReal()
+        - quickScroll->property("topMargin").toReal();
+    const auto maximumY = [&] {
+        return qMax(originY, quickScroll->property("originY").toReal()
+            + quickScroll->property("contentHeight").toReal() - quickScroll->height()
+            + quickScroll->property("bottomMargin").toReal());
+    };
+    const auto showAction = [&](QQuickItem *action) {
+        const auto y = quickScroll->property("contentY").toReal()
+            + quickScroll->mapFromScene(sceneCenter(action)).y() - quickScroll->height() / 2;
+        return quickScroll->setProperty("contentY", qBound(originY, y, maximumY()));
+    };
+    QVERIFY(showAction(addFavorite));
+    QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
+    const QPoint favoritePoint = sceneCenter(addFavorite);
+    auto traceGeometry = [&](const char *tag) {
+        qInfo() << "ANCHOR_TRACE" << tag << "scroll" << quickScroll
+                << quickScroll->property("contentY") << quickScroll->property("originY")
+                << quickScroll->property("contentHeight") << quickScroll->height();
+        for (auto *node = addFavorite; node; node = node->parentItem())
+            qInfo() << "ANCHOR_NODE" << tag << node << node->objectName() << node->position()
+                    << node->size() << node->mapToScene(QPointF(0, 0));
+        auto *current = item("quickActionAdd-add.favorite");
+        qInfo() << "ANCHOR_CURRENT" << tag << current << (current == addFavorite);
+    };
+    traceGeometry("before");
+    const auto beforeAdd = profiles.quickActions();
+    QVERIFY(CheckedTouch::tapControl(window, touch, addFavorite));
+    traceGeometry("after-tap");
+    QTRY_COMPARE(profiles.quickActions(), beforeAdd + QStringList{QStringLiteral("add.favorite")});
+    QTRY_VERIFY(!addFavorite->isEnabled());
+    QTest::qWait(500);
+    traceGeometry("settled");
+    QCOMPARE(sceneCenter(addFavorite), favoritePoint);
+    QTest::touchEvent(window, touch).press(0, favoritePoint, window).release(0, favoritePoint, window);
+    QTest::qWait(500);
+    QCOMPARE(profiles.quickActions(), beforeAdd + QStringList{QStringLiteral("add.favorite")});
+    QVERIFY(quickScroll->property("contentY").toReal() >= originY);
+    QVERIFY(quickScroll->property("contentY").toReal() <= maximumY());
+    ApplicationProfiles afterRepeatedTap(settings);
+    QCOMPARE(afterRepeatedTap.quickActions(), profiles.quickActions());
+    auto *addMarker = item("quickActionAdd-add.marker");
+    QVERIFY(addMarker && showAction(addMarker));
+    QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
+    QVERIFY(CheckedTouch::tapControl(window, touch, addMarker));
+    QTRY_COMPARE(profiles.quickActions(), beforeAdd + (QStringList{QStringLiteral("add.favorite"), QStringLiteral("add.marker")}));
+    ApplicationProfiles afterNextAdd(settings);
+    QCOMPARE(afterNextAdd.quickActions(), profiles.quickActions());
+    auto *addWaypoint = item("quickActionAdd-gpx.add");
+    QVERIFY(addWaypoint && showAction(addWaypoint));
+    QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
+    bool pendingAtInput = false;
+    bool movementObserved = false;
+    qreal interruptedY = 0;
+    const auto connection = QObject::connect(&profiles, &ApplicationProfiles::quickActionsChanged, window, [&] {
+        if (!profiles.quickActions().contains(QStringLiteral("gpx.add")))
+            return;
+        pendingAtInput = quickPage->property("pendingActionAnchor").value<QObject *>() == addWaypoint;
+        const auto start = quickScroll->mapToScene(QPointF(quickScroll->width() - 20, quickScroll->height() / 2)).toPoint();
+        auto *otherTouch = QTest::createTouchDevice();
+        auto sequence = QTest::touchEvent(window, otherTouch, false);
+        sequence.press(0, start, window).commit();
+        for (int i = 1; i <= 8; ++i)
+            sequence.move(0, start + QPoint(0, i * 10), window).commit();
+        sequence.release(0, start + QPoint(0, 80), window).commit();
+        movementObserved = quickScroll->property("moving").toBool()
+            || quickScroll->property("contentY").toReal() != addWaypoint->property("anchorContentY").toReal();
+        interruptedY = quickScroll->property("contentY").toReal();
+    });
+    QVERIFY(CheckedTouch::tapControl(window, touch, addWaypoint));
+    QObject::disconnect(connection);
+    QVERIFY(pendingAtInput);
+    QVERIFY(movementObserved);
+    QVERIFY(!quickPage->property("pendingActionAnchor").value<QObject *>());
+    QVERIFY(QMetaObject::invokeMethod(quickScroll, "cancelFlick"));
+    const auto stoppedY = quickScroll->property("contentY").toReal();
+    QTest::qWait(500);
+    QCOMPARE(quickScroll->property("contentY").toReal(), stoppedY);
+    Q_UNUSED(interruptedY);
+}
+
 static void chooseOrientation(QQuickWindow *window, QPointingDevice *touch, QObject *menu)
 {
     const auto item = [window](const char *name) {
