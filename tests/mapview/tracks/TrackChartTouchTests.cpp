@@ -282,6 +282,37 @@ void ChartSession::checkTrailingTimestamp()
 
 void ChartSession::checkAxisSelection()
 {
+    const auto focusByTab = [&](const char *name) {
+        for (int i = 0; i < 12; ++i) {
+            if (window->activeFocusItem() && window->activeFocusItem()->objectName() == QLatin1String(name))
+                return true;
+            QTest::keyClick(window, Qt::Key_Tab);
+            QTest::qWait(50);
+        }
+        return false;
+    };
+    tap(sceneCenter(item("chooseTrackChartAxis")));
+    QTRY_VERIFY(item("trackChartAxis-timestamp") && item("trackChartAxis-timestamp")->isVisible());
+    QVERIFY(focusByTab("trackChartAxis-timestamp"));
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(item("trackChartAxis-timestamp")->property("checked").toBool());
+    QVERIFY(focusByTab("applyTrackChartAxes"));
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(analysisPage->property("axis").toString(), QStringLiteral("timestamp"));
+    chooseAxis("trackChartAxis-distance");
+    if (QTest::currentTestFailed())
+        return;
+    tap(sceneCenter(item("chooseTrackChartMetrics")));
+    QTRY_VERIFY(item("trackChartMetric-slope") && item("trackChartMetric-slope")->isVisible());
+    QVERIFY(focusByTab("trackChartMetric-slope"));
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(item("trackChartMetric-slope")->property("checked").toBool());
+    QVERIFY(focusByTab("applyTrackChartAxes"));
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(analysisPage->property("combined").toBool());
+    chooseMetrics({"trackChartMetric-slope"});
+    if (QTest::currentTestFailed())
+        return;
     checkTrailingTimestamp();
     if (QTest::currentTestFailed())
         return;
