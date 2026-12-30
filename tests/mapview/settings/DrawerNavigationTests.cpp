@@ -15,7 +15,7 @@
 
 using namespace MapViewTestSupport;
 
-void SettingsScenariosTest::opensArabicDrawerSearchWithTouch()
+void MapViewTest::opensArabicDrawerSearchWithTouch()
 {
     const QLocale previousLocale;
     const auto previousDirection = QGuiApplication::layoutDirection();
@@ -71,7 +71,7 @@ void SettingsScenariosTest::opensArabicDrawerSearchWithTouch()
                 && sceneItem(window->contentItem(), QStringLiteral("searchPage"))->isVisible());
 }
 
-void SettingsScenariosTest::switchesDrawerProfileInRtlWithTouch()
+void MapViewTest::switchesDrawerProfileInRtlWithTouch()
 {
     const auto previousDirection = QGuiApplication::layoutDirection();
     const auto restore = qScopeGuard([previousDirection] {
@@ -134,7 +134,7 @@ void SettingsScenariosTest::switchesDrawerProfileInRtlWithTouch()
     QVERIFY(!drawer->property("opened").toBool());
 }
 
-void SettingsScenariosTest::opensDashboardFromDrawerWithTouch()
+void MapViewTest::opensDashboardFromDrawerWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

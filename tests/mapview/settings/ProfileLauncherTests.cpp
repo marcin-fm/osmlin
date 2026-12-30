@@ -759,7 +759,7 @@ public:
 };
 }
 
-void SettingsScenariosTest::opensProfilesAndLauncherActions()
+void MapViewTest::opensProfilesAndLauncherActions()
 {
     LauncherWindow fixture;
     fixture.prepare();

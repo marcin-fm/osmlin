@@ -105,7 +105,7 @@ void chooseHistorySource(QQuickWindow *window, QPointingDevice *touch, QPointer<
 }
 }
 
-void MapViewTest::reopensSearchHistoryWithTouch()
+void StartupSearchScenariosTest::reopensSearchHistoryWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -692,7 +692,7 @@ void SearchHistoryTest::requiresCompleteHouseIdentity()
     QVERIFY(MapSearch::structuredHouseIdentity(QStringLiteral("Bridge Street"), QStringLiteral("100"), {}).isEmpty());
 }
 
-void MapViewTest::recordsTypedRouteAddressWithTouch()
+void StartupSearchScenariosTest::recordsTypedRouteAddressWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

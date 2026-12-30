@@ -44,7 +44,7 @@ QObject *createDashboardWorkflow(QQmlApplicationEngine &engine, bool firstRun, b
 
 }
 
-void SettingsScenariosTest::opensDashboardOnEligibleStartup()
+void MapViewTest::opensDashboardOnEligibleStartup()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -67,7 +67,7 @@ void SettingsScenariosTest::opensDashboardOnEligibleStartup()
     QVERIFY(dashboard->isVisible());
 }
 
-void SettingsScenariosTest::doesNotPushDashboardDuringFirstRunWithDownloads()
+void MapViewTest::doesNotPushDashboardDuringFirstRunWithDownloads()
 {
     QQmlApplicationEngine engine;
     auto *workflow = createDashboardWorkflow(engine, true, true);
@@ -79,7 +79,7 @@ void SettingsScenariosTest::doesNotPushDashboardDuringFirstRunWithDownloads()
     QCOMPARE(pushed.count(), 0);
 }
 
-void SettingsScenariosTest::pushesDashboardWhenWorkflowStartupIsEligible()
+void MapViewTest::pushesDashboardWhenWorkflowStartupIsEligible()
 {
     QQmlApplicationEngine engine;
     auto *workflow = createDashboardWorkflow(engine, false, false);

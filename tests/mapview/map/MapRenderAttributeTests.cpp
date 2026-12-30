@@ -51,7 +51,7 @@ void MapChromeTest::normalizesTransportOptions()
     QCOMPARE(MapRenderAttributes::merged(options, overrides), overrides);
 }
 
-void MapScenariosTest::configuresRenderAttributes()
+void MapViewTest::configuresRenderAttributes()
 {
     const auto collection = MapStyles::bundled();
     const auto style = collection->getResolvedStyleByName(QStringLiteral("default"));
@@ -184,7 +184,7 @@ void MapChromeTest::restoresTransportOverridesByProfile()
     QCOMPARE(reopened.renderAttributeOverrides().value(id).toString(), no);
 }
 
-void MapScenariosTest::showsDepthContoursWithTouch()
+void MapViewTest::showsDepthContoursWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

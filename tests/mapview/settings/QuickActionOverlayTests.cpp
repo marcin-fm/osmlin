@@ -107,7 +107,7 @@ void checkSavedWaypoint(const QTemporaryDir &directory, Tracks &tracks, Applicat
 }
 }
 
-void SettingsScenariosTest::overlayQuickActionsWithTouch()
+void MapViewTest::overlayQuickActionsWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

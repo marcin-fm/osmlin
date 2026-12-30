@@ -83,7 +83,7 @@ bool waitForStableTerrainRamp(QQuickWindow *window, QImage &stableFrame,
 
 }
 
-void MapScenariosTest::readsGeoTiffElevation()
+void MapViewTest::readsGeoTiffElevation()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -159,7 +159,7 @@ void copyLevelTerrain(const QString &path, const QString &secondPath)
 }
 }
 
-void MapScenariosTest::rendersTerrainOverlayWithTouch()
+void MapViewTest::rendersTerrainOverlayWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

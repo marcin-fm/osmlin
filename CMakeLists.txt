@@ -1410,7 +1410,7 @@ if(BUILD_TESTING)
         tests/MapViewTest.cpp
         tests/MapViewTest.h
         tests/mapview/map/MapScenariosTest.h
-        tests/mapview/settings/scenarios/SettingsScenariosTest.h
+        tests/mapview/search/header/StartupSearchScenariosTest.h
         tests/mapview/TestSupport.cpp
         tests/mapview/TestSupport.h
         tests/mapview/location/TestPositionSource.cpp

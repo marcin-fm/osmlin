@@ -18,7 +18,7 @@
 
 #include <algorithm>
 
-void MapScenariosTest::configuresCoordinateGridRendererState()
+void MapViewTest::configuresCoordinateGridRendererState()
 {
     MapViewPrivate::CoordinateGrid grid;
     const QColor color(80, 90, 100);
@@ -59,7 +59,7 @@ void MapScenariosTest::configuresCoordinateGridRendererState()
     QVERIFY(!invalid.secondaryGrid);
 }
 
-void MapScenariosTest::projectedGridSearchRefillsExcludedResults()
+void MapViewTest::projectedGridSearchRefillsExcludedResults()
 {
     for (const auto &query : {QStringLiteral("326"), QStringLiteral("WGS 84 / UTM zone")}) {
         const auto initial = ProjectedCoordinates::search(query, {}, true);
@@ -73,7 +73,7 @@ void MapScenariosTest::projectedGridSearchRefillsExcludedResults()
     }
 }
 
-void MapScenariosTest::invalidProfileGridClearsPreviousSelection_data()
+void MapViewTest::invalidProfileGridClearsPreviousSelection_data()
 {
     QTest::addColumn<QString>("format");
     QTest::addColumn<QColor>("day");
@@ -84,7 +84,7 @@ void MapScenariosTest::invalidProfileGridClearsPreviousSelection_data()
     QTest::newRow("invalid-night-color") << QStringLiteral("builtin:ddd") << QColor(Qt::red) << QColor{};
 }
 
-void MapScenariosTest::invalidProfileGridClearsPreviousSelection()
+void MapViewTest::invalidProfileGridClearsPreviousSelection()
 {
     QFETCH(QString, format);
     QFETCH(QColor, day);
@@ -120,7 +120,7 @@ void MapScenariosTest::invalidProfileGridClearsPreviousSelection()
     QCOMPARE(map.coordinateGridFormat(), QStringLiteral("builtin:dms"));
 }
 
-void MapScenariosTest::coordinateGridChangesOnlyOnAcceptedMutation()
+void MapViewTest::coordinateGridChangesOnlyOnAcceptedMutation()
 {
     MapView map;
     const QColor initialDay(26, 0, 204);
@@ -162,7 +162,7 @@ void MapScenariosTest::coordinateGridChangesOnlyOnAcceptedMutation()
     QCOMPARE(changed.count(), 1);
 }
 
-void MapScenariosTest::projectsNativeCoordinateGrids()
+void MapViewTest::projectsNativeCoordinateGrids()
 {
     struct Control {
         int code;

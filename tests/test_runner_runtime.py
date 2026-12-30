@@ -635,7 +635,7 @@ else:
         first.mkdir(parents=True)
         second.mkdir()
         (first / "FirstTests.cpp").write_text("void MapScenariosTest::example() {}\n")
-        (second / "SecondTests.cpp").write_text("void SettingsScenariosTest::other() {}\n")
+        (second / "SecondTests.cpp").write_text("void StartupSearchScenariosTest::other() {}\n")
         executable = self.build / "map-inventory"
         executable.write_text("#!/bin/sh\nprintf 'SampleTest example first\\nSampleTest example second\\nSampleTest other\\n'\n")
         executable.chmod(0o755)
@@ -647,7 +647,7 @@ else:
                               ("second", "other")])
             self.assertEqual([[case.selector for case in batch] for batch in runner.groups(cases, "serial")],
                              [["example:first", "example:second"], ["other"]])
-            (second / "SecondTests.cpp").write_text("void SettingsScenariosTest::example() {}\n")
+            (second / "SecondTests.cpp").write_text("void StartupSearchScenariosTest::example() {}\n")
             with self.assertRaisesRegex(ValueError, "multiple GUI feature owners"):
                 runner.discover([suite], os.environ.copy())
             (second / "SecondTests.cpp").write_text("")

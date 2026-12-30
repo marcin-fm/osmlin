@@ -1,45 +1,10 @@
 #pragma once
-#include "mapview/settings/scenarios/SettingsScenariosTest.h"
-class MapViewTest : public SettingsScenariosTest {
+#include "mapview/search/header/StartupSearchScenariosTest.h"
+class MapViewTest : public StartupSearchScenariosTest {
     Q_OBJECT
     friend class SpokenManeuverTest; struct SpeechExamples;
 private slots:
     void cleanup();
-    void screenWakeProfilesAndRelease();
-    void searchesOfflineMapsOnPhone();
-    void selectsInitialSearchOriginWithDeviceFix();
-    void searchesNearbyPlaceWithTouch();
-    void searchesPlusCodeLocalitiesInObf();
-    void discardsSearchResultsFromReplacedCollection();
-    void keepsReplacementSearchBusyWhenCollectionChangesDuringReset();
-    void defersSearchOwnerDestructionAfterNotification_data();
-    void defersSearchOwnerDestructionAfterNotification();
-    void abortsSearchWorkerWhenOwnerIsDestroyed();
-    void cancelsSearchDebounceWhenOwnerIsDestroyed();
-    void searchesNamedPointsOfInterest();
-    void showsPoiNamesWithTouch();
-    void opensCoordinateResultWithTouch();
-    void completesPartialCoordinateWithTouch();
-    void completesSouthernPartialCoordinateWithTouch();
-    void opensGeoLinksOnPhone();
-    void waitsForLinkedRouteStart();
-    void linkedRoutePublishesReentrantOptionChangesInOrder();
-    void linkedRouteContinuesAfterSettingsReload();
-    void linkedRouteUsesProfileChangedDuringOptionNotification();
-    void opensNavigationLinkOnPhone();
-    void searchesFavoritesWithTouch();
-    void searchesPoiCategoriesWithTouch();
-    void searchesLocalizedPoiCategoriesWithTouch();
-    void reopensRealPoiHistoryWithLocale();
-    void searchesLocalizedPoiFilters();
-    void reopensSearchHistoryWithTouch();
-    void activatesHistoryAcrossSynchronousReset();
-    void cancelsAndDeletesMixedHistorySelection();
-    void browsesOfflineAddressesWithTouch();
-    void searchesFullOfflineAddressWithTouch();
-    void recordsTypedRouteAddressWithTouch();
-    void searchesOfflinePostcodes();
-    void selectsMapPoiWithTouch();
     void selectsCrowdedMapPoisWithTouch();
     void routesOffline();
     void resumesLoopRouteWithOrderedTrackTargets();
@@ -370,8 +335,26 @@ private slots:
     void addsRecordingWaypointWithTouch();
     void preservesRecordingBoundaryDuringSimulatedSleep();
     void normalizesRecordedFixTimestamps();
+    void switchesMapModeWithTouch();
+    void describesDesktopMapModesWithTouch();
+    void showsCoordinateGridWithTouch();
     void measuresDistanceByTap();
     void radiusRulerTouchAndState();
+    void projectsNativeCoordinateGrids();
+    void invalidProfileGridClearsPreviousSelection_data();
+    void invalidProfileGridClearsPreviousSelection();
+    void projectedGridSearchRefillsExcludedResults();
+    void coordinateGridChangesOnlyOnAcceptedMutation();
+    void configuresCoordinateGridRendererState();
+    void switchesMapAppearanceWithTouch();
+    void managesExternalMapStyles();
+    void appliesExternalMapStyleWithTouch();
+    void rendersOfflineContourLines();
+    void rendersTerrainOverlayWithTouch();
+    void readsGeoTiffElevation();
+    void terrainZoomRangeModel();
+    void terrainModeReentrantRestoration();
+    void terrainOpacityProfiles();
     void announcesNavigationInformation();
     void vibratesWhenLeavingAccessibleHeading();
     void opensNavigationInformationWithTouch();
@@ -391,7 +374,11 @@ private slots:
     void handlesObd2ConnectionFailures();
     void restoresObd2ConnectionTransport();
     void configuresObd2WithTouch();
+    void selectsMapLabelPreferences();
+    void changesMapLanguageWithTouch();
     void configuresRouteLayers();
+    void configuresRenderAttributes();
+    void showsDepthContoursWithTouch();
     void showsRouteLayersWithTouch();
     void editsMeasuredRoute();
     void preservesMeasurementProfilesWhenReversing();
@@ -440,7 +427,23 @@ private slots:
     void browsesWikipediaContentsAndLinksWithTouch();
     void readsTravelGuideWithTouch();
     void showsTravelArticleTrackWithTouch();
+    void mapControlQuickActionWorkflow();
+    void persistsKeyboardBindings();
+    void persistsQuickActions();
+    void quickActionsWithTouch();
+    void mapModeQuickActionWithTouch();
+    void overlayQuickActionsWithTouch();
+    void quickMapActions();
+    void cyclesOrientationWithQuickAction();
     void decodesDeviceBattery();
     void showsDeviceWidgetsWithTouch();
     void showsIntermediateWidgetsWithTouch();
+    void opensProfilesAndLauncherActions();
+    void switchesDrawerProfileInRtlWithTouch();
+    void opensArabicDrawerSearchWithTouch();
+    void routesDashboardHistoryWithTouch();
+    void opensDashboardFromDrawerWithTouch();
+    void opensDashboardOnEligibleStartup();
+    void doesNotPushDashboardDuringFirstRunWithDownloads();
+    void pushesDashboardWhenWorkflowStartupIsEligible();
 };

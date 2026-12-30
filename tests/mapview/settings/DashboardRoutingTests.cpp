@@ -18,7 +18,7 @@
 
 using namespace MapViewTestSupport;
 
-void SettingsScenariosTest::routesDashboardHistoryWithTouch()
+void MapViewTest::routesDashboardHistoryWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

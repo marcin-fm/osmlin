@@ -90,7 +90,7 @@ static void verifyMapLanguageNames()
     QVERIFY(ids.indexOf(QStringLiteral("crh")) < ids.indexOf(QStringLiteral("cs")));
 }
 
-void MapScenariosTest::selectsMapLabelPreferences()
+void MapViewTest::selectsMapLabelPreferences()
 {
     restoresMapLabelPreferenceSettings();
     if (QTest::currentTestFailed())
@@ -217,7 +217,7 @@ static void verifyLanguageControls(QQuickWindow *window)
     }
 }
 
-void MapScenariosTest::changesMapLanguageWithTouch()
+void MapViewTest::changesMapLanguageWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

@@ -38,7 +38,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapScenariosTest::rendersOfflineContourLines()
+void MapViewTest::rendersOfflineContourLines()
 {
     const auto base = qEnvironmentVariable("OSMLIN_TEST_MONACO");
     const auto contours = qEnvironmentVariable("OSMLIN_TEST_CONTOURS");
@@ -69,7 +69,7 @@ void MapScenariosTest::rendersOfflineContourLines()
     QTRY_COMPARE(mapImage(window), withoutContours);
 }
 
-void MapScenariosTest::terrainModeReentrantRestoration()
+void MapViewTest::terrainModeReentrantRestoration()
 {
     MapView map;
     const auto *meta = map.metaObject();
@@ -129,7 +129,7 @@ void MapScenariosTest::terrainModeReentrantRestoration()
     QCOMPARE(map.requestedTerrainPalette(), QStringLiteral("restored"));
 }
 
-void MapScenariosTest::terrainZoomRangeModel()
+void MapViewTest::terrainZoomRangeModel()
 {
     MapView map;
     map.setTerrainMode(MapView::Altitude);
@@ -210,7 +210,7 @@ void MapChromeTest::restoresTerrainZoomAndMissingPalettes()
     QCOMPARE(restored.terrainMaximumZoom(), 12);
 }
 
-void MapScenariosTest::terrainOpacityProfiles()
+void MapViewTest::terrainOpacityProfiles()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

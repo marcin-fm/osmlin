@@ -17,7 +17,7 @@ public:
 };
 }
 
-void MapViewTest::screenWakeProfilesAndRelease()
+void StartupSearchScenariosTest::screenWakeProfilesAndRelease()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

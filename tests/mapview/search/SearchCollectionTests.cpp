@@ -95,7 +95,7 @@ void SearchReplacementTest::busyObserverReplacesQueuedSearchWithCoordinates()
     QVERIFY(!search.busy());
 }
 
-void MapViewTest::discardsSearchResultsFromReplacedCollection()
+void StartupSearchScenariosTest::discardsSearchResultsFromReplacedCollection()
 {
     MapSearch search;
     search.setQuery(QStringLiteral("unmatched collection fixture"));
@@ -152,7 +152,7 @@ void MapViewTest::discardsSearchResultsFromReplacedCollection()
     QVERIFY(!originSearch.resultUsesMapCenter());
 }
 
-void MapViewTest::keepsReplacementSearchBusyWhenCollectionChangesDuringReset()
+void StartupSearchScenariosTest::keepsReplacementSearchBusyWhenCollectionChangesDuringReset()
 {
     bool replaced = false;
     MapSearch search;
@@ -231,14 +231,14 @@ void SearchReplacementTest::debouncesQueryQueuedFromCompletion()
     QTRY_VERIFY(!completion.busy());
 }
 
-void MapViewTest::defersSearchOwnerDestructionAfterNotification_data()
+void StartupSearchScenariosTest::defersSearchOwnerDestructionAfterNotification_data()
 {
     QTest::addColumn<bool>("busyNotification");
     QTest::newRow("model-reset") << false;
     QTest::newRow("busy") << true;
 }
 
-void MapViewTest::defersSearchOwnerDestructionAfterNotification()
+void StartupSearchScenariosTest::defersSearchOwnerDestructionAfterNotification()
 {
     QFETCH(bool, busyNotification);
     auto owner = std::make_unique<MapView>();
@@ -272,7 +272,7 @@ void MapViewTest::defersSearchOwnerDestructionAfterNotification()
     QCOMPARE(publications, beforeDeletion);
 }
 
-void MapViewTest::abortsSearchWorkerWhenOwnerIsDestroyed()
+void StartupSearchScenariosTest::abortsSearchWorkerWhenOwnerIsDestroyed()
 {
     auto owner = std::make_unique<MapView>();
     auto *search = owner->search();
@@ -305,7 +305,7 @@ void MapViewTest::abortsSearchWorkerWhenOwnerIsDestroyed()
     QCOMPARE(completions, 0);
 }
 
-void MapViewTest::cancelsSearchDebounceWhenOwnerIsDestroyed()
+void StartupSearchScenariosTest::cancelsSearchDebounceWhenOwnerIsDestroyed()
 {
     auto owner = std::make_unique<MapView>();
     auto *search = owner->search();

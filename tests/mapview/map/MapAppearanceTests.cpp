@@ -39,7 +39,7 @@
 
 using namespace MapViewTestSupport;
 
-void MapScenariosTest::preservesAppearancePreviewAfterRejectedStyle()
+void StartupSearchScenariosTest::preservesAppearancePreviewAfterRejectedStyle()
 {
     const MapStyles styles;
     MapAppearancePreferences preferences;
@@ -199,7 +199,7 @@ bool hasNightMapColors(const QImage &image)
 }
 }
 
-void MapScenariosTest::describesDesktopMapModesWithTouch()
+void MapViewTest::describesDesktopMapModesWithTouch()
 {
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 1000}, {QStringLiteral("height"), 720}},
@@ -363,7 +363,7 @@ void configureContourAndDetails(QQuickWindow *window, MapView *map, QPointingDev
 
 #include "MapModeCycleTest.h"
 
-void MapScenariosTest::switchesMapModeWithTouch()
+void MapViewTest::switchesMapModeWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -465,7 +465,7 @@ static void selectProjectedGrid(QQuickWindow *window, QPointingDevice *touch, co
     QTRY_COMPARE(item("coordinateGridFormat")->property("currentValue").toString(), format);
 }
 
-void MapScenariosTest::showsCoordinateGridWithTouch()
+void MapViewTest::showsCoordinateGridWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -604,7 +604,7 @@ static bool previewTopo(QQuickWindow *window, QPointingDevice *touch, MapView *m
         && MapComboTouch::select(window, touch, u"mapTextScale"_s, u"mapTextScale-150"_s, 150);
 }
 
-void MapScenariosTest::switchesMapAppearanceWithTouch()
+void MapViewTest::switchesMapAppearanceWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

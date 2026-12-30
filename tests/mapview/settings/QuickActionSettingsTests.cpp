@@ -26,7 +26,7 @@
 
 using namespace MapViewTestSupport;
 
-void SettingsScenariosTest::persistsKeyboardBindings()
+void MapViewTest::persistsKeyboardBindings()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -70,7 +70,7 @@ void SettingsScenariosTest::persistsKeyboardBindings()
     QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("C")).toString(), QStringLiteral("myLocation"));
 }
 
-void SettingsScenariosTest::persistsQuickActions()
+void MapViewTest::persistsQuickActions()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -284,7 +284,7 @@ void MapActionTest::migratesLegacyQuickActionList()
     QCOMPARE(migrated.quickActions(), expected);
 }
 
-void SettingsScenariosTest::mapModeQuickActionWithTouch()
+void MapViewTest::mapModeQuickActionWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -356,7 +356,7 @@ static void verifyMapKeyboardBindings(QQuickWindow *window, MapView *map, Applic
     QVERIFY(profiles.setKeyboardAction(QStringLiteral("S"), QStringLiteral("search")));
 }
 
-void SettingsScenariosTest::quickMapActions()
+void MapViewTest::quickMapActions()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -457,7 +457,7 @@ static void reorderQuickActions(QQuickWindow *window, QPointingDevice *touch,
     QTRY_COMPARE(profiles.quickActions(), (QStringList{QStringLiteral("search"), QStringLiteral("tilt")}));
 }
 
-void SettingsScenariosTest::quickActionsWithTouch()
+void MapViewTest::quickActionsWithTouch()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -559,7 +559,7 @@ static void chooseOrientation(QQuickWindow *window, QPointingDevice *touch, QObj
     QVERIFY(tap(action));
 }
 
-void SettingsScenariosTest::cyclesOrientationWithQuickAction()
+void MapViewTest::cyclesOrientationWithQuickAction()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

@@ -17,7 +17,7 @@
 using namespace MapViewTestSupport;
 using SearchTestSupport::SearchMapWindow;
 
-void MapViewTest::activatesHistoryAcrossSynchronousReset()
+void StartupSearchScenariosTest::activatesHistoryAcrossSynchronousReset()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -71,7 +71,7 @@ void MapViewTest::activatesHistoryAcrossSynchronousReset()
     QCOMPARE(reopened.count(), 1);
 }
 
-void MapViewTest::cancelsAndDeletesMixedHistorySelection()
+void StartupSearchScenariosTest::cancelsAndDeletesMixedHistorySelection()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());

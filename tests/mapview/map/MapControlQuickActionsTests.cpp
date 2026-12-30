@@ -6,7 +6,7 @@
 #include <QQmlEngine>
 #include <QtTest>
 
-void MapScenariosTest::mapControlQuickActionWorkflow()
+void MapViewTest::mapControlQuickActionWorkflow()
 {
     QQmlEngine engine;
     QQmlComponent component(&engine);

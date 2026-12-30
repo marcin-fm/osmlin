@@ -50,7 +50,7 @@ static void checkRestoredStyles(const QString &installed, QSettings &settings)
     QVERIFY(!restored.removeMapStyle(QStringLiteral("default")));
 }
 
-void MapScenariosTest::managesExternalMapStyles()
+void MapViewTest::managesExternalMapStyles()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -155,7 +155,7 @@ static void importRoseStyle(QQuickWindow *window, QPointingDevice *touch, MapVie
     QVERIFY(layersReady(window));
 }
 
-void MapScenariosTest::appliesExternalMapStyleWithTouch()
+void MapViewTest::appliesExternalMapStyleWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
