@@ -1440,6 +1440,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/simulation/PausedRetargetTests.cpp
         tests/mapview/routing/simulation/SimulationTests.cpp
         tests/mapview/routing/calculation/CalculationSchedulingTests.cpp
+        tests/mapview/routing/calculation/ArrivalSchedulingTests.cpp
         tests/mapview/routing/calculation/RouteShutdownTests.cpp
         tests/mapview/routing/guidance/ArrivalTouchTests.cpp
         tests/mapview/routing/speech/SpeedWarningTests.cpp
