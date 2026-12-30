@@ -11,6 +11,8 @@
 #include <QAccessible>
 #include <QDateTime>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
+#include <QQmlContext>
 #include <QPointer>
 #include <QQuickWindow>
 #include <QSettings>
@@ -19,6 +21,59 @@
 #include <QtTest>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::aisSettingsKeyboardFocus()
+{
+    QTemporaryDir directory;
+    QSettings settings(directory.filePath(QStringLiteral("ais.ini")), QSettings::IniFormat);
+    AisReceiver receiver(settings);
+    QQmlEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("testReceiver"), &receiver);
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls as Controls
+        import Osmlin
+        Controls.ApplicationWindow {
+            width: 580; height: 258; visible: true
+            AisReceiverPage { anchors.fill: parent; receiver: testReceiver; receiverAvailable: true }
+        }
+    )", QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/")));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> root(component.create());
+    QVERIFY2(root, qPrintable(component.errorString()));
+    auto *window = qobject_cast<QQuickWindow *>(root.get());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *connection = sceneItem(window->contentItem(), QStringLiteral("aisConnection"));
+    QVERIFY(connection);
+    auto *view = connection->parentItem();
+    while (view && !view->property("contentY").isValid()) view = view->parentItem();
+    QVERIFY(view);
+    const auto owns = [window](QQuickItem *control) {
+        for (auto *focus = window->activeFocusItem(); focus; focus = focus->parentItem())
+            if (focus == control) return true;
+        return false;
+    };
+    for (const auto size : {QSize(580, 258), QSize(360, 580)}) {
+        window->resize(size);
+        QTest::qWait(250);
+        for (const bool reverse : {false, true}) {
+            for (const auto *name : {"aisProtocol", "aisHost", "aisPort", "aisConnection"}) {
+                auto *control = sceneItem(window->contentItem(), QString::fromLatin1(name));
+                QVERIFY(control);
+                for (int i = 0; i < 20 && !owns(control); ++i) {
+                    QTest::keyClick(window, reverse ? Qt::Key_Backtab : Qt::Key_Tab,
+                                    reverse ? Qt::ShiftModifier : Qt::NoModifier);
+                    QTest::qWait(50);
+                }
+                QVERIFY2(owns(control), name);
+                const auto bounds = control->mapRectToItem(view, control->boundingRect());
+                QVERIFY2(bounds.top() >= -1 && bounds.bottom() <= view->height() + 1, name);
+                QVERIFY(!receiver.enabled());
+            }
+        }
+    }
+}
 
 void AisIntegrationTest::showsAisReceiverWithoutPlugins()
 {
