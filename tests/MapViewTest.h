@@ -326,6 +326,7 @@ private slots:
     void retriesLiveMonitoringSamples();
     void discardsLiveMonitoringSamplesOnTransition();
     void configuresLiveMonitoringWithTouch();
+    void scrollsLiveMonitoringWithoutSharing();
     void recordsStaleProviderCallbacks();
     void excludesCachedFixAfterServiceLoss();
     void rebindsRecorderToLiveProviderAfterTeardown();
