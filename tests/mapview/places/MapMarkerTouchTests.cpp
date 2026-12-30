@@ -208,6 +208,56 @@ void MapMarkerTest::scrollsPlaceCoordinatesWithoutPanningMap()
     QTRY_VERIFY(map->center() != afterEdge);
 }
 
+void MapMarkerTest::scrollsEmptyMarkerInstructionsWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")));
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 640}, {QStringLiteral("height"), 280},
+                                          {QStringLiteral("markers"), QVariant::fromValue(&markers)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *action = window->findChild<QObject *>(QStringLiteral("markersAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    auto *list = sceneItem(window->contentItem(), QStringLiteral("mapMarkersList"));
+    auto *instructions = sceneItem(window->contentItem(), QStringLiteral("markersEmptyInstructions"));
+    QVERIFY(list && instructions);
+    QTRY_VERIFY(list->property("contentHeight").toReal() > list->height());
+    const auto initialY = list->property("contentY").toReal();
+    auto *touch = QTest::createTouchDevice();
+    const auto start = list->mapToScene({list->width() * 0.5, list->height() - 15}).toPoint();
+    const auto end = list->mapToScene({list->width() * 0.5, 15}).toPoint();
+    QTest::touchEvent(window, touch).press(0, start, window);
+    for (int step = 1; step <= 10; ++step) {
+        QTest::qWait(25);
+        QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 10, window);
+    }
+    QTest::touchEvent(window, touch).release(0, end, window);
+    QTRY_VERIFY(list->property("contentY").toReal() > initialY);
+    QTRY_VERIFY(!list->property("moving").toBool());
+    const auto top = instructions->mapToItem(list, {0, 0}).y();
+    const auto bottom = instructions->mapToItem(list, {0, instructions->height()}).y();
+    QVERIFY(top >= 0);
+    QVERIFY(bottom <= list->height());
+    saveScreenshot(window, QStringLiteral("short-map-markers-instructions.png"));
+
+    QVERIFY(markers.add(QStringLiteral("Marker"), {24, 56}));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("mapMarkerEntry")));
+    QTRY_VERIFY(!instructions->isVisible());
+    QTRY_VERIFY(list->property("contentY").toReal() <= 0);
+    QPointF center;
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(
+        sceneItem(window->contentItem(), QStringLiteral("mapMarkerEntry")), center));
+
+    markers.remove(0);
+    window->resize(390, 720);
+    QTRY_VERIFY(instructions->isVisible());
+    QTRY_VERIFY(instructions->mapToItem(list, {0, 0}).y() >= 0);
+    QTRY_VERIFY(instructions->mapToItem(list, {0, instructions->height()}).y() <= list->height());
+}
+
 void MapMarkerTest::managesMapMarkersWithTouch()
 {
     const QTemporaryDir directory;
