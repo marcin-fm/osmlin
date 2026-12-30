@@ -19,6 +19,7 @@ Kirigami.ScrollablePage {
     property var path: []
     property bool loading: false
     property string errorMessage: ""
+    property string indexError: ""
     property string readerHtml: ""
     property string readerUrl: ""
     property string readerTitle: ""
@@ -33,6 +34,7 @@ Kirigami.ScrollablePage {
 
     function load() {
         loading = true
+        indexError = ""
         errorMessage = ""
         help.loadIndex()
     }
@@ -61,7 +63,7 @@ Kirigami.ScrollablePage {
                 help.cancel()
                 loading = false
                 readerUrl = ""
-                errorMessage = ""
+                errorMessage = indexError
             }
         } else if (query.text.length)
             query.text = ""
@@ -144,6 +146,7 @@ Kirigami.ScrollablePage {
             }
             if (error.length)
                 page.errorMessage = error
+            page.indexError = page.errorMessage
             if (!cached)
                 page.loading = false
         }
