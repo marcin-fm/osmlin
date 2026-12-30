@@ -35,6 +35,42 @@ static void selectProvider(QQuickWindow *window, QPointingDevice *touch, QQuickI
     QTRY_VERIFY(!popup->property("visible").toBool());
 }
 
+void MapViewTest::opensVoiceSettingsAtRequestedSection()
+{
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({testMap()}, QPointF(0, 0), 13);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
+    window->setProperty("firstRun", false);
+    map->routePlanner()->begin();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
+    QVERIFY(item("routeOptions")->isEnabled());
+    saveScreenshot(window, QStringLiteral("voice-shortcut-before-options.png"));
+    tapRoutingOption(window, touch, item("routeOptions"));
+    QTRY_VERIFY(item("routeSheetVoiceSettings") && item("routeSheetVoiceSettings")->isVisible());
+    window->resize(580, 272);
+    QTRY_COMPARE(window->height(), 272);
+    continueToRouteOptions(window, touch, QStringLiteral("routeSheetVoiceSettings"));
+    if (QTest::currentTestFailed()) return;
+    QTRY_VERIFY(item("routeOptionsPage") && item("voiceProvider"));
+    auto *page = item("routeOptionsPage");
+    auto *list = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(list);
+    QTRY_VERIFY(page->property("initialSection").toString().isEmpty());
+    auto *voice = item("voiceProvider");
+    QTRY_VERIFY(list->contains(list->mapFromScene(sceneCenter(voice))));
+}
+
 void MapViewTest::editsOnlineRoutingControlsWithFocus()
 {
     QTemporaryDir directory;

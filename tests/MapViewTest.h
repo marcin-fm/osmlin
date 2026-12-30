@@ -28,6 +28,7 @@ private slots:
     void routeRequestSynchronousReentry();
     void routeRequestReplacementAndClear();
     void editsOnlineRoutingControlsWithFocus();
+    void opensVoiceSettingsAtRequestedSection();
     void onlineRoutingEngines();
     void onlineRoutingResponses_data();
     void onlineRoutingResponses();
