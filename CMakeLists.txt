@@ -1453,6 +1453,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/history/HistoryImportTest.h
         tests/mapview/backup/ProfileArchiveGuiTest.h
         tests/mapview/places/FavoritesTests.cpp
+        tests/mapview/places/parking/ParkingTests.cpp
         tests/mapview/places/favorite-groups/FavoriteGroupAppearanceFocusTests.cpp
         tests/mapview/places/favorites/FavoritesSearchTouchTests.cpp
         tests/mapview/places/FavoriteMapWorkflowTests.cpp
