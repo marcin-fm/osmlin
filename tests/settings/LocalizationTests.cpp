@@ -173,6 +173,30 @@ static bool checkMarkerMessages(const QLocale &locale, const QObject *object)
     return object->property("marker").toString() == expected[0].arg(QStringLiteral("Same (1)"));
 }
 
+static bool checkPlaceMarkerMessages(const QLocale &locale)
+{
+    const char *sources[] = {"Passed", "Restore", "Mark as passed", "Restore marker"};
+    const QStringList expected = locale.language() == QLocale::French
+        ? QStringList{QStringLiteral("Atteint"), QStringLiteral("Rétablir"),
+                      QStringLiteral("Marquer comme atteint"), QStringLiteral("Rétablir le marqueur")}
+        : locale.language() == QLocale::German
+        ? QStringList{QStringLiteral("Erreicht"), QStringLiteral("Wiederherstellen"),
+                      QStringLiteral("Als erreicht markieren"), QStringLiteral("Markierung wiederherstellen")}
+        : locale.language() == QLocale::Arabic
+        ? QStringList{QStringLiteral("مُجتازة"), QStringLiteral("استعادة"),
+                      QStringLiteral("تحديد العلامة كمُجتازة"), QStringLiteral("استعادة العلامة")}
+        : QStringList{};
+    if (expected.size() != 4)
+        return false;
+    for (int i = 0; i < 4; ++i) {
+        if (QCoreApplication::translate("PlacePanel", sources[i]) != expected[i]) {
+            std::fprintf(stderr, "Incorrect PlacePanel translation: %s\n", sources[i]);
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool checkRegionMessages(const QTranslator &translator)
 {
     for (const auto *message : {"Download data to browse maps by region.", "Download region data",
@@ -322,7 +346,7 @@ int main(int argc, char **argv)
     const bool profileUnitMessages = checkProfileUnitMessages(translator, locale);
     const bool ok = categoryFallback && categoryTranslated && categoryRestored && fallback && text != QStringLiteral("Search") && recordingMessages
         && batchMessages && mainMessages && startupMessages && shareMessages && imageryMessages && routePanelMessages
-        && markerMessages && orientationMessages && trackFilterTranslated && pluginTokens && profileUnitMessages
+        && markerMessages && checkPlaceMarkerMessages(locale) && orientationMessages && trackFilterTranslated && pluginTokens && profileUnitMessages
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);
     std::printf("%s: %s / %s / %s\n", argv[1], qPrintable(text), qPrintable(count),
                 QGuiApplication::layoutDirection() == Qt::RightToLeft ? "RTL" : "LTR");

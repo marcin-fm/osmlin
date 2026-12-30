@@ -17,6 +17,18 @@ PlaceSelectionSession {
 
     mapZoom: Math.round(mapView.zoom)
     markersAvailable: markers !== null
+    markerState: {
+        markerRevision
+        return markers ? markers.markerState(markerIdentity) : -1
+    }
+    property int markerRevision: 0
+    Connections {
+        target: panel.markers
+        function onModelReset() { panel.markerRevision++ }
+        function onDataChanged() { panel.markerRevision++ }
+        function onRowsInserted() { panel.markerRevision++ }
+        function onRowsRemoved() { panel.markerRevision++ }
+    }
     routeStopsAvailable: !mapView.routePlanner.guiding && !mapView.routePlanner.followingTrack
         && !mapView.routePlanner.publicTransport
         && (mapView.routePlanner.state === RoutePlanner.Ready || mapView.routePlanner.state === RoutePlanner.Failed)
@@ -60,7 +72,12 @@ PlaceSelectionSession {
         notificationRequested(qsTranslate("Main", "Copied to clipboard"))
     }
     onMarkerRequested: {
-        if (markers.addPoi(placeName, location, osmPoi.markerOrigin ?? ""))
+        if (markerIdentity.length > 0) {
+            if (markerState >= 0 && markers.setPassedById(markerIdentity, markerState === 0))
+                dismiss()
+            else if (markers.error.length > 0)
+                notificationRequested(markers.error)
+        } else if (markers.addPoi(placeName, location, osmPoi.markerOrigin ?? ""))
             dismiss()
         else
             notificationRequested(markers.error)

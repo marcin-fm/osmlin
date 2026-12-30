@@ -72,6 +72,8 @@ public:
     Q_INVOKABLE bool add(const QString &name, const QPointF &location);
     Q_INVOKABLE bool addPoi(const QString &name, const QPointF &location, const QString &origin);
     Q_INVOKABLE bool setPassed(int row, bool passed);
+    Q_INVOKABLE int markerState(const QString &id) const;
+    Q_INVOKABLE bool setPassedById(const QString &id, bool passed);
     Q_INVOKABLE bool moveActiveToHistory();
     Q_INVOKABLE bool undoMoveToHistory();
     Q_INVOKABLE bool moveToTop(int row);
@@ -101,7 +103,7 @@ private:
     bool addMarker(const QString &name, const QPointF &location, const QString &poiOrigin);
     void restoreMarkers();
     friend class MarkerHistoryTransaction;
-    enum Role { Name = Qt::UserRole + 1, Location, Color, Passed, FromFavorite, FavoriteGroup, TrackFile, TrackGroup, CreatedAt };
+    enum Role { Name = Qt::UserRole + 1, Location, Color, Passed, FromFavorite, FavoriteGroup, TrackFile, TrackGroup, CreatedAt, Id };
     using TrackGroups = QMap<QString, QStringList>;
 
     bool save(QList<Marker> markers);

@@ -27,8 +27,8 @@ Kirigami.ScrollablePage {
         savedPlaces.openTrackOverview(row, tracks.name(row))
     }
 
-    function showMarker(location, title) {
-        savedPlaces.showMarker(location, title)
+    function showMarker(location, title, markerId) {
+        savedPlaces.showMarker(location, title, markerId)
     }
 
     title: qsTr("Map markers")
@@ -496,6 +496,7 @@ Kirigami.ScrollablePage {
             id: entry
             required property int index
             required property string markerName
+            required property string markerId
             required property point markerLocation
             required property color markerColor
             required property bool markerPassed
@@ -510,7 +511,7 @@ Kirigami.ScrollablePage {
             implicitHeight: Kirigami.Units.gridUnit * 2.5
             rightPadding: controls.width + Kirigami.Units.largeSpacing
             text: markerName || qsTr("%1, %2").arg(markerLocation.y.toFixed(5)).arg(markerLocation.x.toFixed(5))
-            onClicked: page.showMarker(markerLocation, text)
+            onClicked: page.showMarker(markerLocation, text, markerId)
 
             contentItem: RowLayout {
                 Kirigami.Icon {

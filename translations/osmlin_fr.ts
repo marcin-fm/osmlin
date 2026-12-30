@@ -244,6 +244,10 @@
 <message numerus="yes"><source>Remove %Ln favorites from “%1”?</source><translation><numerusform>Supprimer %Ln favori de « %1 » ?</numerusform><numerusform>Supprimer %Ln favoris de « %1 » ?</numerusform></translation></message>
 </context>
 <context><name>PlacePanel</name>
+<message><source>Passed</source><translation>Atteint</translation></message>
+<message><source>Restore</source><translation>Rétablir</translation></message>
+<message><source>Mark as passed</source><translation>Marquer comme atteint</translation></message>
+<message><source>Restore marker</source><translation>Rétablir le marqueur</translation></message>
 <message><source>Share location</source><translation>Partager la position</translation></message>
 <message><source>Copy message</source><translation>Copier le message</translation></message>
 <message><source>Copy name</source><translation>Copier le nom</translation></message>

@@ -244,6 +244,10 @@
 <message numerus="yes"><source>Remove %Ln favorites from “%1”?</source><translation><numerusform>هل تريد إزالة %Ln مكان مفضل من «%1»؟</numerusform><numerusform>هل تريد إزالة مكان مفضل واحد من «%1»؟</numerusform><numerusform>هل تريد إزالة مكانين مفضلين من «%1»؟</numerusform><numerusform>هل تريد إزالة %Ln أماكن مفضلة من «%1»؟</numerusform><numerusform>هل تريد إزالة %Ln مكانًا مفضلًا من «%1»؟</numerusform><numerusform>هل تريد إزالة %Ln مكان مفضل من «%1»؟</numerusform></translation></message>
 </context>
 <context><name>PlacePanel</name>
+<message><source>Passed</source><translation>مُجتازة</translation></message>
+<message><source>Restore</source><translation>استعادة</translation></message>
+<message><source>Mark as passed</source><translation>تحديد العلامة كمُجتازة</translation></message>
+<message><source>Restore marker</source><translation>استعادة العلامة</translation></message>
 <message><source>Share location</source><translation>مشاركة الموقع</translation></message>
 <message><source>Copy message</source><translation>نسخ الرسالة</translation></message>
 <message><source>Copy name</source><translation>نسخ الاسم</translation></message>

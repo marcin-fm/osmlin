@@ -43,6 +43,7 @@ PlacePanel {
         wikipedia = false
         historical = false
         osmPoi = selection.osmPoi ?? ({})
+        markerIdentity = selection.markerIdentity ?? ""
         waypointFile = selection.waypointFile ?? ""
         trackWaypoint = selection.trackWaypoint ?? ({})
         placeAddress = selection.address ?? ""
@@ -96,6 +97,11 @@ PlacePanel {
         show(coordinates, name, description, favorite)
         if (address !== undefined)
             placeAddress = address
+    }
+
+    function selectMarker(coordinates, name, markerId) {
+        mapView.showPlace(coordinates)
+        show(coordinates, name, "", false, {markerIdentity: markerId})
     }
 
     function selectFavorite(coordinates, name, description, address) {

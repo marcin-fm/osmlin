@@ -91,12 +91,12 @@ QtObject {
         workflow.mapView.placeActionsPanel.selectSavedPlace(location, title, detail, favorite, address)
     }
 
-    function showMarker(location, title) {
+    function showMarker(location, title, markerId) {
         // Popping can destroy the page, so keep its window-owned dependencies live.
         const pageLayers = workflow.layers
         const panel = workflow.mapView.placeActionsPanel
         pageLayers.pop()
-        panel.selectSavedPlace(location, title, "", false)
+        panel.selectMarker(location, title, markerId)
     }
 
     function planMarkerRoute(rows, fromLocation, roundTrip) {

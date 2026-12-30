@@ -12,7 +12,7 @@ public:
     using MapViewportTelemetry::MapViewportTelemetry;
 signals:
     void mapPointSelected(const QPointF &location);
-    void mapMarkerSelected(const QPointF &location, const QString &name);
+    void mapMarkerSelected(const QPointF &location, const QString &name, const QString &id);
     void trackWaypointSelected(const QString &fileName, const QVariantMap &waypoint);
     void aisTargetSelected(const QPointF &location, const QVariantMap &details);
     void measurementPointPicked(const QPointF &location);
