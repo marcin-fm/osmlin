@@ -15,6 +15,7 @@ QQC.Dialog {
     anchors.centerIn: parent
     width: Math.min(QQC.Overlay.overlay.width - 2 * Kirigami.Units.largeSpacing,
                     Kirigami.Units.gridUnit * 24)
+    height: Math.min(implicitHeight, parent.height - 2 * Kirigami.Units.largeSpacing)
     standardButtons: QQC.Dialog.Close
 
     required property point location
@@ -47,7 +48,15 @@ QQC.Dialog {
         copyRequested(primaryCoordinateId === "builtin:ddd" ? "" : primaryCoordinates)
     }
 
-    contentItem: ColumnLayout {
+    contentItem: QQC.ScrollView {
+      id: scroll
+      objectName: "sharePlaceScroll"
+      contentWidth: availableWidth
+      implicitHeight: shareContent.implicitHeight
+      clip: true
+      ColumnLayout {
+        id: shareContent
+        width: scroll.availableWidth
         QQC.Label {
             Layout.fillWidth: true
             text: dialog.shareMessage
@@ -104,5 +113,6 @@ QQC.Dialog {
                 dialog.close()
             }
         }
+      }
     }
 }

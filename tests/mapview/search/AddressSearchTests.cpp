@@ -334,15 +334,27 @@ void StartupSearchScenariosTest::searchesFullOfflineAddressWithTouch()
         return !window->grabWindow().isNull()
             && CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), name));
     };
+    const auto overlayGone = [](const auto &self, QQuickItem *parent) -> bool {
+        for (auto *child : parent->childItems()) {
+            if (QByteArray(child->metaObject()->className()).contains("OverlayModalBackground")
+                && child->isVisible())
+                return false;
+            if (!self(self, child))
+                return false;
+        }
+        return true;
+    };
     QVERIFY(tapControl(QStringLiteral("sharePlace")));
     auto *shareDialog = window->findChild<QObject *>(QStringLiteral("sharePlaceDialog"));
     QVERIFY(shareDialog);
     QTRY_VERIFY(shareDialog->property("opened").toBool());
+    QTRY_VERIFY(!overlayGone(overlayGone, window->contentItem()));
     QVERIFY(tapControl(QStringLiteral("copyPlaceAddress")));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("100 Bridge Street, Westbrook"));
     QTRY_VERIFY(!shareDialog->property("opened").toBool());
     QCOMPARE(notifications.size(), 1);
     QCOMPARE(notifications.takeFirst().at(0).toString(), QStringLiteral("Copied to clipboard"));
+    QTRY_VERIFY_WITH_TIMEOUT(overlayGone(overlayGone, window->contentItem()), 5000);
     QVERIFY(tapControl(QStringLiteral("sharePlace")));
     QTRY_VERIFY(shareDialog->property("opened").toBool());
     QVERIFY(tapControl(QStringLiteral("copyPlaceShareCoordinates")));
@@ -351,6 +363,7 @@ void StartupSearchScenariosTest::searchesFullOfflineAddressWithTouch()
     QCOMPARE(notifications.size(), 1);
     QCOMPARE(notifications.takeFirst().at(0).toString(), QStringLiteral("Copied to clipboard"));
     QTRY_VERIFY(!shareDialog->property("opened").toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(overlayGone(overlayGone, window->contentItem()), 5000);
     QVERIFY(tapControl(QStringLiteral("sharePlace")));
     QTRY_VERIFY(shareDialog->property("opened").toBool());
     const auto geoLink = shareDialog->property("shareGeoUrl").toString();
@@ -360,6 +373,38 @@ void StartupSearchScenariosTest::searchesFullOfflineAddressWithTouch()
     QTRY_VERIFY(!shareDialog->property("opened").toBool());
     QCOMPARE(notifications.size(), 1);
     QCOMPARE(notifications.takeFirst().at(0).toString(), QStringLiteral("Copied to clipboard"));
+    QTRY_VERIFY_WITH_TIMEOUT(overlayGone(overlayGone, window->contentItem()), 5000);
+    QVERIFY(tapControl(QStringLiteral("sharePlace")));
+    QTRY_VERIFY(shareDialog->property("opened").toBool());
+    window->resize(580, 258);
+    auto *scroll = sceneItem(window->contentItem(), QStringLiteral("sharePlaceScroll"));
+    QVERIFY(scroll);
+    QTRY_VERIFY(scroll->height() > 0);
+    saveScreenshot(window, QStringLiteral("share-landscape-initial.png"));
+    const auto center = sceneCenter(scroll);
+    const auto start = center + QPoint(0, int(scroll->height() / 3));
+    const auto end = center - QPoint(0, int(scroll->height() / 3));
+    QTest::touchEvent(window, touch).press(0, start, window);
+    QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
+    QTest::qWait(30);
+    QTest::touchEvent(window, touch).move(0, end, window);
+    QTest::touchEvent(window, touch).release(0, end, window);
+    QTest::qWait(1500);
+    saveScreenshot(window, QStringLiteral("share-landscape-scrolled.png"));
+    const auto mapLink = shareDialog->property("shareMapUrl").toString();
+    auto *mapLinkButton = sceneItem(window->contentItem(), QStringLiteral("copyPlaceMapLink"));
+    QVERIFY(mapLinkButton);
+    QPointF visibleCenter;
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(mapLinkButton, visibleCenter));
+    const auto buttonTop = mapLinkButton->mapToItem(scroll, {0, 0}).y();
+    QVERIFY(buttonTop >= 0 && buttonTop + mapLinkButton->height() <= scroll->height());
+    QSignalSpy copied(shareDialog, SIGNAL(copyRequested(QString)));
+    QVERIFY(copied.isValid());
+    QVERIFY(CheckedTouch::tapControl(window, touch, mapLinkButton));
+    QTRY_COMPARE(copied.size(), 1);
+    QCOMPARE(copied.takeFirst().at(0).toString(), mapLink);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), mapLink);
+    QTRY_VERIFY(!shareDialog->property("opened").toBool());
 }
 
 
