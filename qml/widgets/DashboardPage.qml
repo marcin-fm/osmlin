@@ -39,6 +39,16 @@ Kirigami.ScrollablePage {
         const inactive = eligible.filter(plugin => !plugins.activeIds.includes(plugin.id))
         return inactive.slice(0, 1).concat(active, inactive.slice(1)).slice(0, 5)
     }
+    function closeWaypointMenus() {
+        for (let index = 0; index < waypointRows.count; ++index)
+            waypointRows.itemAt(index)?.closeActions()
+        destinationRow.closeActions()
+    }
+    onVisibleChanged: if (!visible) closeWaypointMenus()
+    Connections {
+        target: page.flickable
+        function onContentYChanged() { page.closeWaypointMenus() }
+    }
 
     title: qsTr("Dashboard")
     actions: Kirigami.Action {
@@ -77,6 +87,9 @@ Kirigami.ScrollablePage {
         required property point location
         required property string label
         property bool destination: false
+        function closeActions() { waypointActions.close() }
+        onTargetIndexChanged: waypointActions.close()
+        onLocationChanged: waypointActions.close()
 
         QQC.ItemDelegate {
             objectName: waypoint.destination ? "dashboardDestination" : "dashboardWaypoint-" + waypoint.targetIndex
@@ -113,6 +126,7 @@ Kirigami.ScrollablePage {
 
             QQC.Menu {
                 id: waypointActions
+                objectName: "dashboardWaypointMenu"
                 y: actionsButton.height
                 QQC.MenuItem {
                     objectName: "dashboardVisitBefore-" + waypoint.targetIndex
@@ -262,6 +276,7 @@ Kirigami.ScrollablePage {
             ColumnLayout {
                 anchors.fill: parent
                 Repeater {
+                    id: waypointRows
                     model: waypointsCard.expanded ? waypointsCard.stops : []
                     delegate: WaypointRow {
                         required property int index
@@ -273,6 +288,7 @@ Kirigami.ScrollablePage {
                     }
                 }
                 WaypointRow {
+                    id: destinationRow
                     Layout.fillWidth: true
                     targetIndex: waypointsCard.stops.length
                     destination: true

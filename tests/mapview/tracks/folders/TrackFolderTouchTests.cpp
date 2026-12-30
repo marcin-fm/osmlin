@@ -115,6 +115,9 @@ void MapViewTest::managesTrackFoldersWithTouch()
     PlaceBackup backup(favorites, tracks);
     QVERIFY(tracks.createFolder({}, QStringLiteral("Trips")));
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), QStringLiteral("Trips")));
+    for (int index = 0; index < 20; ++index)
+        QVERIFY(tracks.createFolder(QStringLiteral("Trips"), QStringLiteral("Sample %1").arg(index)));
+    const auto originalFolders = tracks.folders();
     QQmlApplicationEngine engine;
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                            {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
@@ -130,6 +133,98 @@ void MapViewTest::managesTrackFoldersWithTouch()
     QTRY_VERIFY(menu.item("trackEntry") && menu.item("trackEntry")->isVisible());
     QTRY_VERIFY(menu.item("trackFolderStatistics") && menu.item("trackFolderStatistics")->isVisible());
     QVERIFY(menu.item("trackFolderStatistics")->property("text").toString().contains("Tracks: 1"));
+    waitForLayers(window);
+    auto *viewport = menu.item("trackFiles");
+    QVERIFY(viewport);
+    for (int attempt = 0; attempt < 8
+         && !viewport->contains(viewport->mapFromScene(sceneCenter(menu.item("manageTrackFolders")))); ++attempt) {
+        const auto start = viewport->mapToScene(QPointF(viewport->width() / 2, viewport->height() * 0.25)).toPoint();
+        const auto finish = viewport->mapToScene(QPointF(viewport->width() / 2, viewport->height() * 0.8)).toPoint();
+        QTest::touchEvent(window, menu.touch).press(0, start, window);
+        for (int step = 1; step <= 8; ++step) {
+            QTest::qWait(25);
+            QTest::touchEvent(window, menu.touch).move(0, start + (finish - start) * step / 8, window);
+        }
+        QTest::touchEvent(window, menu.touch).release(0, finish, window);
+        QTest::qWait(300);
+    }
+    QTRY_VERIFY(menu.item("trackFiles")->contains(
+        menu.item("trackFiles")->mapFromScene(sceneCenter(menu.item("manageTrackFolders")))));
+    QTRY_VERIFY(!viewport->property("moving").toBool());
+    QTest::qWait(500);
+    QCOMPARE(menu.item("tracksPage")->property("folder").toString(), QStringLiteral("Trips"));
+    qInfo() << "FOLDER TARGET" << sceneCenter(menu.item("manageTrackFolders"))
+            << "viewport" << viewport->mapToScene(QPointF(0, 0)) << viewport->size()
+            << "contentY" << viewport->property("contentY");
+    saveScreenshot(window, QStringLiteral("track-menu-touch-target.png"));
+    QSignalSpy folderClicks(menu.item("manageTrackFolders"), SIGNAL(clicked()));
+    QVERIFY(folderClicks.isValid());
+    QVERIFY(menu.tap("manageTrackFolders"));
+    QTRY_COMPARE(folderClicks.size(), 1);
+    QTRY_VERIFY(menu.popupVisible("trackFolderMenu"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!menu.popupVisible("trackFolderMenu"));
+    QVERIFY(menu.tap("manageTrackFolders"));
+    QTRY_COMPARE(folderClicks.size(), 2);
+    QTRY_VERIFY(menu.popupVisible("trackFolderMenu"));
+    auto *deleteAction = menu.item("deleteTrackFolderAction");
+    QVERIFY(deleteAction && deleteAction->isVisible());
+    const QPoint stalePosition = sceneCenter(deleteAction);
+    auto *list = menu.item("trackFiles");
+    QVERIFY(list);
+    const auto previousY = list->property("contentY").toReal();
+    list->setProperty("contentY", previousY + 10);
+    QTRY_VERIFY(list->property("contentY").toReal() != previousY);
+    QTRY_VERIFY(!menu.popupVisible("trackFolderMenu"));
+    QString visibleFolder;
+    int hitCount = 0;
+    QVERIFY(list->contains(list->mapFromScene(stalePosition)));
+    for (int index = 0; index < 20; ++index) {
+        const auto path = QStringLiteral("Trips/Sample %1").arg(index);
+        auto *row = sceneItem(window->contentItem(), QStringLiteral("trackFolder-") + path);
+        if (row && row->isVisible() && row->contains(row->mapFromScene(stalePosition))) {
+            visibleFolder = path;
+            ++hitCount;
+        }
+    }
+    QVERIFY(!visibleFolder.isEmpty());
+    QCOMPARE(hitCount, 1);
+    menu.pressAndRelease(stalePosition);
+    QVERIFY(!menu.popupVisible("deleteTrackFolderDialog"));
+    QVERIFY(tracks.folders().contains(QStringLiteral("Trips")));
+    QTRY_COMPARE(menu.item("tracksPage")->property("folder").toString(), visibleFolder);
+    QVERIFY(menu.trigger("backFromTracksAction"));
+    QTRY_COMPARE(menu.item("tracksPage")->property("folder").toString(), QStringLiteral("Trips"));
+    for (int attempt = 0; attempt < 8
+         && !list->contains(list->mapFromScene(sceneCenter(menu.item("manageTrackFolders")))); ++attempt) {
+        const auto start = list->mapToScene(QPointF(list->width() / 2, list->height() * 0.25)).toPoint();
+        const auto finish = list->mapToScene(QPointF(list->width() / 2, list->height() * 0.8)).toPoint();
+        QTest::touchEvent(window, menu.touch).press(0, start, window);
+        for (int step = 1; step <= 8; ++step) {
+            QTest::qWait(25);
+            QTest::touchEvent(window, menu.touch).move(0, start + (finish - start) * step / 8, window);
+        }
+        QTest::touchEvent(window, menu.touch).release(0, finish, window);
+        QTest::qWait(300);
+    }
+    QTRY_VERIFY(!list->property("moving").toBool());
+    QTest::qWait(500);
+    QTRY_VERIFY(menu.item("manageTrackFolders") && menu.item("manageTrackFolders")->isVisible());
+    QCOMPARE(menu.item("tracksPage")->property("folder").toString(), QStringLiteral("Trips"));
+    QVERIFY(list->contains(list->mapFromScene(sceneCenter(menu.item("manageTrackFolders")))));
+    QSignalSpy reopenedClicks(menu.item("manageTrackFolders"), SIGNAL(clicked()));
+    QVERIFY(reopenedClicks.isValid());
+    QVERIFY(menu.tap("manageTrackFolders"));
+    QTRY_COMPARE(reopenedClicks.size(), 1);
+    QTRY_VERIFY(menu.popupVisible("trackFolderMenu"));
+    QVERIFY(menu.tap("deleteTrackFolderAction"));
+    QTRY_VERIFY(menu.popupVisible("deleteTrackFolderDialog"));
+    QCOMPARE(menu.deleteWarning(), QStringLiteral("Delete Trips and its contents, including 1 saved track?"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!menu.popupVisible("deleteTrackFolderDialog"));
+    QCOMPARE(tracks.folders(), originalFolders);
+    for (int index = 0; index < 20; ++index)
+        QVERIFY(tracks.removeFolder(QStringLiteral("Trips/Sample %1").arg(index)));
     saveScreenshot(window, QStringLiteral("phone-track-folder-statistics.png"));
     auto *stack = window->property("pageStack").value<QObject *>();
     QVERIFY(stack);
