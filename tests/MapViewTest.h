@@ -437,6 +437,7 @@ private slots:
     void storesOfflineTravelArticles();
     void browsesWikipediaContentsAndLinksWithTouch();
     void readsTravelGuideWithTouch();
+    void followsTravelSectionLinksWithTouch();
     void retainsLinkedArticlePosition();
     void showsTravelArticleTrackWithTouch();
     void returnsFromRegularTrackOverview();

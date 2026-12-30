@@ -15,6 +15,10 @@ Kirigami.ScrollablePage {
     property string language: article.languages[0]
     property bool returnsToArticle: false
     property real restoredScrollY: -1
+    property string initialSection: ""
+    property string pendingSection: ""
+    property string pendingSectionArticle: ""
+    property string pendingSectionLanguage: ""
     property var linkedPositionToRestore: null
     property var settlingImages: []
     readonly property var translation: article.translations[language]
@@ -26,7 +30,7 @@ Kirigami.ScrollablePage {
     signal closeRequested
     signal mapRequested(point location, string title, string detail)
     signal parentRequested(string title)
-    signal linkedArticleRequested(var article)
+    signal linkedArticleRequested(var article, string section, string language)
     signal linkedLocationRequested(var target)
     signal linkedWikipediaRequested(point location, string title, string reference)
     signal linkedTrackRequested(string title)
@@ -96,6 +100,67 @@ Kirigami.ScrollablePage {
     Component.onCompleted: {
         if (restoredScrollY >= 0)
             Qt.callLater(() => page.flickable.contentY = restoredScrollY)
+        else if (initialSection) {
+            scheduleSection(initialSection)
+            initialSection = ""
+        }
+    }
+    onArticleChanged: cancelSection()
+    onLanguageChanged: cancelSection()
+    onCloseRequested: cancelSection()
+    onRestoredScrollYChanged: {
+        if (restoredScrollY >= 0)
+            cancelSection()
+    }
+
+    function cancelSection() {
+        sectionScroll.stop()
+        pendingSection = ""
+    }
+
+    function scheduleSection(section) {
+        cancelSection()
+        if (!section)
+            return
+        pendingSection = section
+        pendingSectionArticle = article.id
+        pendingSectionLanguage = language
+        sectionScroll.restart()
+    }
+
+    Timer {
+        id: sectionScroll
+        interval: 100
+        onTriggered: {
+            const section = page.pendingSection
+            const matches = page.article.id === page.pendingSectionArticle
+                && page.language === page.pendingSectionLanguage
+            page.cancelSection()
+            if (matches)
+                page.showSection(section)
+        }
+    }
+    Connections {
+        target: page.flickable
+        function onContentHeightChanged() {
+            if (page.pendingSection)
+                sectionScroll.restart()
+        }
+        function onMovementStarted() {
+            page.cancelSection()
+        }
+    }
+
+    function showSection(fragment) {
+        let heading = fragment.replace(/_/g, " ")
+        try {
+            heading = decodeURIComponent(heading).replace(/_/g, " ")
+        } catch (error) {
+            return
+        }
+        const index = sections.findIndex(section => section.heading === heading)
+        if (index >= 0)
+            contents.showSection(index)
     }
     actions: [
         Kirigami.Action {
@@ -117,9 +182,21 @@ Kirigami.ScrollablePage {
             if (page.resolvingLink === "" || (url.toString() !== "" && page.resolvingLink !== url.toString()))
                 return
             page.resolvingLink = ""
+            page.cancelSection()
             if (article.id !== undefined) {
+                const link = url.toString()
+                const separator = link.indexOf("#")
+                const section = separator < 0 ? "" : link.substring(separator + 1)
+                const host = link.match(/^https?:\/\/([^.]+)/i)
+                const targetLanguage = host && article.translations[host[1]]
+                    ? host[1] : article.languages[0]
                 if (article.id !== page.article.id)
-                    page.linkedArticleRequested(article)
+                    page.linkedArticleRequested(article, section, targetLanguage)
+                else if (section) {
+                    if (page.language !== targetLanguage)
+                        page.language = targetLanguage
+                    page.scheduleSection(section)
+                }
             } else if (url.toString() !== "") {
                 externalLink.targetUrl = url
                 externalLink.open()
@@ -298,6 +375,7 @@ Kirigami.ScrollablePage {
                 text: modelData.text
                 icon.name: "internet-services"
                 onClicked: {
+                    page.cancelSection()
                     const target = page.guide.linkTarget(modelData.url)
                     if (target.location !== undefined) {
                         if (!target.query.length && page.guide.loadArticleTrack(page.article, page.language)) {
@@ -324,5 +402,6 @@ Kirigami.ScrollablePage {
         sectionRepeater: sectionItems
         scrollView: page.flickable
         headingObjectNamePrefix: "travelArticleHeading"
+        onSectionChosen: page.cancelSection()
     }
 }

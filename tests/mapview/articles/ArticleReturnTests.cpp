@@ -138,7 +138,8 @@ void MapViewTest::retainsLinkedArticlePosition()
     QTest::qWait(100);
     const qreal beforeOffset = mid->mapToScene(QPointF()).y() - viewport->mapToScene(QPointF()).y();
     const auto target = guide.saved().constFirst().toMap();
-    QVERIFY(QMetaObject::invokeMethod(source, "linkedArticleRequested", Q_ARG(QVariant, target)));
+    QVERIFY(QMetaObject::invokeMethod(source, "linkedArticleRequested", Q_ARG(QVariant, target),
+                                      Q_ARG(QString, QString()), Q_ARG(QString, QStringLiteral("en"))));
     QTRY_COMPARE(layers->property("depth").toInt(), 4);
     QVERIFY(layersReady(window));
     window->resize(320, 580);
@@ -167,7 +168,8 @@ void MapViewTest::retainsLinkedArticlePosition()
     const qreal laterPosition = mid->mapToItem(viewport->property("contentItem").value<QQuickItem *>(),
                                                QPointF()).y() + 10;
     QVERIFY(scroll->setProperty("contentY", laterPosition));
-    QVERIFY(QMetaObject::invokeMethod(source, "linkedArticleRequested", Q_ARG(QVariant, target)));
+    QVERIFY(QMetaObject::invokeMethod(source, "linkedArticleRequested", Q_ARG(QVariant, target),
+                                      Q_ARG(QString, QString()), Q_ARG(QString, QStringLiteral("en"))));
     QTRY_COMPARE(layers->property("depth").toInt(), 4);
     QVERIFY(layersReady(window));
     destination = layers->property("currentItem").value<QObject *>();
@@ -204,7 +206,8 @@ void MapViewTest::retainsLinkedArticlePosition()
     QTRY_COMPARE(errorServer.requestCount(), 1);
     QVERIFY(scroll->setProperty("contentY", mid->mapToItem(
         viewport->property("contentItem").value<QQuickItem *>(), QPointF()).y() + 10));
-    QVERIFY(QMetaObject::invokeMethod(source, "linkedArticleRequested", Q_ARG(QVariant, target)));
+    QVERIFY(QMetaObject::invokeMethod(source, "linkedArticleRequested", Q_ARG(QVariant, target),
+                                      Q_ARG(QString, QString()), Q_ARG(QString, QStringLiteral("en"))));
     QTRY_COMPARE(layers->property("depth").toInt(), 4);
     QVERIFY(layersReady(window));
     destination = layers->property("currentItem").value<QObject *>();
@@ -231,7 +234,8 @@ void MapViewTest::retainsLinkedArticlePosition()
     QTRY_COMPARE(awayServer.requestCount(), 1);
     QVERIFY(scroll->setProperty("contentY", mid->mapToItem(
         viewport->property("contentItem").value<QQuickItem *>(), QPointF()).y() + 10));
-    QVERIFY(QMetaObject::invokeMethod(source, "linkedArticleRequested", Q_ARG(QVariant, target)));
+    QVERIFY(QMetaObject::invokeMethod(source, "linkedArticleRequested", Q_ARG(QVariant, target),
+                                      Q_ARG(QString, QString()), Q_ARG(QString, QStringLiteral("en"))));
     QTRY_COMPARE(layers->property("depth").toInt(), 4);
     QVERIFY(layersReady(window));
     destination = layers->property("currentItem").value<QObject *>();
@@ -241,7 +245,8 @@ void MapViewTest::retainsLinkedArticlePosition()
     QVERIFY(layersReady(window));
     QTRY_VERIFY(source->property("linkedPositionToRestore").isValid()
                 && !source->property("linkedPositionToRestore").isNull());
-    QVERIFY(QMetaObject::invokeMethod(source, "linkedArticleRequested", Q_ARG(QVariant, target)));
+    QVERIFY(QMetaObject::invokeMethod(source, "linkedArticleRequested", Q_ARG(QVariant, target),
+                                      Q_ARG(QString, QString()), Q_ARG(QString, QStringLiteral("en"))));
     QTRY_COMPARE(layers->property("depth").toInt(), 4);
     QVERIFY(layersReady(window));
     QTRY_VERIFY(!source->property("linkedPositionToRestore").isValid()
@@ -265,7 +270,8 @@ void MapViewTest::retainsLinkedArticlePosition()
     QTRY_COMPARE(wheelServer.requestCount(), 1);
     QVERIFY(scroll->setProperty("contentY", mid->mapToItem(
         viewport->property("contentItem").value<QQuickItem *>(), QPointF()).y() + 10));
-    QVERIFY(QMetaObject::invokeMethod(source, "linkedArticleRequested", Q_ARG(QVariant, target)));
+    QVERIFY(QMetaObject::invokeMethod(source, "linkedArticleRequested", Q_ARG(QVariant, target),
+                                      Q_ARG(QString, QString()), Q_ARG(QString, QStringLiteral("en"))));
     QTRY_COMPARE(layers->property("depth").toInt(), 4);
     QVERIFY(layersReady(window));
     destination = layers->property("currentItem").value<QObject *>();
@@ -315,7 +321,8 @@ void MapViewTest::retainsLinkedArticlePosition()
         viewport->property("contentItem").value<QQuickItem *>(), QPointF()).y() + 10));
     const qreal noImagePosition = scroll->property("contentY").toReal();
     QVERIFY(noImagePosition > 0);
-    QVERIFY(QMetaObject::invokeMethod(source, "linkedArticleRequested", Q_ARG(QVariant, target)));
+    QVERIFY(QMetaObject::invokeMethod(source, "linkedArticleRequested", Q_ARG(QVariant, target),
+                                      Q_ARG(QString, QString()), Q_ARG(QString, QStringLiteral("en"))));
     QTRY_COMPARE(layers->property("depth").toInt(), 4);
     QVERIFY(layersReady(window));
     destination = layers->property("currentItem").value<QObject *>();

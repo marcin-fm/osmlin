@@ -123,10 +123,11 @@ Item {
                 workflow.downloads.selectStandardMapAt(location, title)
                 workflow.mapDownloadsRequested()
             }
-            onLinkedArticleRequested: entry => {
+            onLinkedArticleRequested: (entry, section, language) => {
                 const position = article.captureLinkedPosition()
                 const child = workflow.layers.push(workflow.articlePage,
-                    {article: entry, guides: article.guides, returnsToArticle: true})
+                    {article: entry, guides: article.guides, returnsToArticle: true,
+                     initialSection: section, language: language})
                 if (child) {
                     child.linkedReturnPage = article
                     child.linkedReturnPosition = position
