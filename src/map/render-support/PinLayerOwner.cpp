@@ -12,10 +12,11 @@ using namespace MapRenderPrimitives;
 
 void PinLayerOwner::synchronize(
     const std::shared_ptr<const OsmAnd::IFavoriteLocationsCollection> &favorites,
-    const QList<MapMarkers::Marker> &markers, quint64 notesRevision,
+    MapMarkers *markerOwner, const QList<MapMarkers::Marker> &markers, quint64 notesRevision,
     const std::function<QList<OsmNotes::Pin>()> &notes, quint64 mediaRevision,
     const std::function<QList<MediaNotes::Pin>()> &media)
 {
+    m_markerOwner = markerOwner;
     if (m_favoriteLocations != favorites) {
         m_favoriteLocations = favorites;
         m_favoritesPending = true;

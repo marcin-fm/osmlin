@@ -45,6 +45,7 @@ public:
         qint64 visitedAt = 0;
         QString favoriteId;
         QString id;
+        QString poiOrigin;
         bool operator==(const Marker &other) const;
     };
 
@@ -69,6 +70,7 @@ public:
     static QColor color(int index);
 
     Q_INVOKABLE bool add(const QString &name, const QPointF &location);
+    Q_INVOKABLE bool addPoi(const QString &name, const QPointF &location, const QString &origin);
     Q_INVOKABLE bool setPassed(int row, bool passed);
     Q_INVOKABLE bool moveActiveToHistory();
     Q_INVOKABLE bool undoMoveToHistory();
@@ -96,6 +98,7 @@ signals:
     void sideMarkersChanged();
 
 private:
+    bool addMarker(const QString &name, const QPointF &location, const QString &poiOrigin);
     void restoreMarkers();
     friend class MarkerHistoryTransaction;
     enum Role { Name = Qt::UserRole + 1, Location, Color, Passed, FromFavorite, FavoriteGroup, TrackFile, TrackGroup, CreatedAt };

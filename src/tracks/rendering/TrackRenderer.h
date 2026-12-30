@@ -31,6 +31,7 @@ public:
     QList<Tracks::WaypointPin> waypointsAt(OsmAnd::IMapRenderer &renderer,
                                                   const OsmAnd::PointI &point, qreal scale) const;
     quint64 waypointRevision() const { return m_waypointRevision; }
+    const QList<Tracks::WaypointPin> &visibleWaypoints() const { return m_waypoints; }
 
 private:
     QList<Tracks::Segment> m_tracks;
