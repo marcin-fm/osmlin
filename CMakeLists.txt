@@ -1594,6 +1594,7 @@ if(BUILD_TESTING)
         tests/mapview/marine/AisTargetSelectionTests.cpp
         tests/mapview/plugins/PluginPackageUiTests.cpp
         tests/mapview/plugins/PluginProfileTests.cpp
+        tests/mapview/plugins/PluginWinterPackageTests.cpp
         tests/mapview/plugins/PluginFeedTests.cpp
         tests/mapview/plugins/PluginPackageTests.cpp
         tests/mapview/plugins/PluginRasterPackageTests.cpp
