@@ -14,6 +14,11 @@ QtObject {
     property bool twoFingerTapCanceled: false
     property bool placeGestureBlocked: false
     property bool mapGestureBegun: false
+    property bool pinchHandoff: false
+    property bool handoffAnchored: false
+    property int pinchFirstId: -1
+    property int pinchSecondId: -1
+    property bool pinchContactsOwned: false
     property point rulerFirst
     property point rulerSecond
 
@@ -51,6 +56,15 @@ QtObject {
 
     function touchActivityChanged() {
         updatePlaceGestureBlock()
+        if (pinchHandoff) {
+            if (!firstTouchHandler.active && !secondTouchHandler.active) {
+                if (handoffAnchored)
+                    mapView.endGesture()
+                pinchHandoff = false
+                handoffAnchored = false
+                mapGestureBegun = false
+            }
+        }
         if (firstTouchHandler.active || secondTouchHandler.active) {
             if (!touchStarted) {
                 touchStarted = Date.now()
@@ -69,6 +83,8 @@ QtObject {
 
     function dragActiveChanged() {
         updatePlaceGestureBlock()
+        if (pinchHandoff)
+            return
         if (dragHandler.active && !pinchHandler.active && !placeGestureBlocked) {
             mapView.beginGesture(dragHandler.centroid.pressPosition)
             mapGestureBegun = true
@@ -79,8 +95,38 @@ QtObject {
     }
 
     function dragMoved() {
-        if (dragHandler.active && !placeGestureBlocked && !pinchHandler.active && !(firstTouchHandler.active && secondTouchHandler.active))
+        if (!pinchHandoff && dragHandler.active && !placeGestureBlocked && !pinchHandler.active && !(firstTouchHandler.active && secondTouchHandler.active))
             mapView.moveGesture(dragHandler.centroid.position)
+    }
+
+    function rawHandoffSample(id, position) {
+        if (!pinchHandoff || pinchHandler.active || placeGestureBlocked || !mapView.enabled || !mapView.visible
+                || mapView.drawerOpened || mapView.editPointsOpen
+                || (id !== pinchFirstId && id !== pinchSecondId)
+                || !((firstTouchHandler.active && firstTouchHandler.point.id === id)
+                     || (secondTouchHandler.active && secondTouchHandler.point.id === id)))
+            return
+        if (!handoffAnchored) {
+            mapView.beginGesture(position)
+            handoffAnchored = true
+            mapGestureBegun = true
+        } else {
+            mapView.moveGesture(position)
+        }
+    }
+
+    function cancelHandoff() {
+        if (pinchHandoff) {
+            if (handoffAnchored)
+                mapView.endGesture()
+            pinchHandoff = false
+            handoffAnchored = false
+            mapGestureBegun = false
+        }
+        pinchContactsOwned = false
+        pinchFirstId = -1
+        pinchSecondId = -1
+        twoFingerTapCanceled = true
     }
 
     function updateTouchGesture() {
@@ -100,6 +146,16 @@ QtObject {
         updatePlaceGestureBlock()
         if (pinchHandler.active) {
             twoFingerTapCanceled = true
+            if (pinchHandoff && handoffAnchored)
+                mapView.endGesture()
+            pinchHandoff = false
+            handoffAnchored = false
+            pinchContactsOwned = firstTouchHandler.active && secondTouchHandler.active
+                    && firstTouchHandler.point.id !== secondTouchHandler.point.id
+                    && mapView.contains(firstTouchHandler.point.pressPosition)
+                    && mapView.contains(secondTouchHandler.point.pressPosition)
+            pinchFirstId = pinchContactsOwned ? firstTouchHandler.point.id : -1
+            pinchSecondId = pinchContactsOwned ? secondTouchHandler.point.id : -1
             if (!placeGestureBlocked) {
                 mapView.beginGesture(pinchHandler.centroid.position, false)
                 mapGestureBegun = true
@@ -107,6 +163,9 @@ QtObject {
         } else if (mapGestureBegun) {
             mapView.endGesture()
             mapGestureBegun = false
+            if (pinchContactsOwned && !placeGestureBlocked && (firstTouchHandler.active || secondTouchHandler.active)) {
+                pinchHandoff = true
+            }
         }
     }
 

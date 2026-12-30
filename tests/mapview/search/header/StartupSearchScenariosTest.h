@@ -13,6 +13,14 @@ private slots:
     void rendersAndRespondsToInput();
     void tiltsMapWithTouchAndRestoresProfile();
     void zoomControlRejectsMapPinch();
+    void panPinchHandoff_data();
+    void panPinchHandoff();
+    void pinchPanHandoff_data();
+    void pinchPanHandoff();
+    void pinchHandoffIdReuse_data();
+    void pinchHandoffIdReuse();
+    void pinchHandoffImmediateReuse_data();
+    void pinchHandoffImmediateReuse();
     void controlsRemainUsableAfterBrowsing_data();
     void controlsRemainUsableAfterBrowsing();
     void restoresMapAndCamera();

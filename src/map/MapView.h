@@ -246,6 +246,10 @@ public:
                                           qreal scale, qreal rotation);
     Q_INVOKABLE void endGesture();
     Q_INVOKABLE void zoomAt(const QPointF &position, qreal delta);
+    Q_INVOKABLE qreal doubleTapPhysicalScale() const;
+    Q_INVOKABLE qreal doubleTapPhysicalDpi() const;
+    Q_INVOKABLE qreal doubleTapDragDelta(const QPointF &first, const QPointF &current) const;
+    Q_INVOKABLE void moveDoubleTapZoom(const QPointF &anchor, qreal delta);
     Q_INVOKABLE void showPlace(const QPointF &location);
     Q_INVOKABLE void showLinkedPlace(const QPointF &location, int zoom);
     Q_INVOKABLE void revealPlace(const QPointF &location, const QRectF &safeRect);
@@ -285,6 +289,7 @@ public:
 
 signals:
     void windowTouchCanceled();
+    void windowSingleTouchSample(int id, const QPointF &position);
     void mapNameChanged();
     void mapAvailableChanged();
     void mapSourceChanged();

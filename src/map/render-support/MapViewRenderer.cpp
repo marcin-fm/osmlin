@@ -721,6 +721,13 @@ private:
                     m_renderer->setAzimuth(m_gestureAzimuth - input.rotation);
             }
             break;
+        case MapRenderInput::DoubleTapZoom:
+            m_pendingReveal.ordered(input);
+            if (m_anchor) {
+                m_renderer->setMapTarget(point, *m_anchor);
+                m_renderer->setZoom(m_gestureZoom + input.zoomDelta);
+            }
+            break;
         case MapRenderInput::End: {
             if (m_anchor && m_pinchActivation.rotating) {
                 const auto request = m_request;
