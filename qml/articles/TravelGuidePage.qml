@@ -305,6 +305,7 @@ Kirigami.ScrollablePage {
         preferredWidth: page.compactLayout ? parent.width : -1
         y: page.compactLayout ? parent.height - height : Math.round((parent.height - height) / 2)
         standardButtons: Kirigami.Dialog.Close
+        padding: Kirigami.Units.largeSpacing
         ColumnLayout {
             Repeater {
                 model: page.guide.books

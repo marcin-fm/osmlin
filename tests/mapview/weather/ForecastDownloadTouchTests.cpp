@@ -94,6 +94,11 @@ void WeatherTest::downloadsWeatherWithTouch()
     QVERIFY(action && dialog && QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(dialog->property("opened").toBool());
     QVERIFY(layersReady(window));
+    auto *content = sceneItem(window->contentItem(), QStringLiteral("weatherDialogContent"));
+    QVERIFY(content);
+    QTRY_VERIFY(content->width() > 0);
+    QVERIFY(dialog->property("leftPadding").toReal() >= 8);
+    QVERIFY(dialog->property("rightPadding").toReal() >= 8);
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const char *name) {
         auto *item = sceneItem(window->contentItem(), QString::fromLatin1(name));
