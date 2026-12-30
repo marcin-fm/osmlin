@@ -48,9 +48,19 @@ public:
  if(pan)for(int i=1;i<=14;i++){t.move(0,{65+5*i,270},w).commit();QTest::qWait(22);}
  note(1);out<<"initialAngle "<<map->property("azimuth").toDouble()<<Qt::endl;
  t.stationary(0).press(1,{225,270},w).commit();QTest::qWait(60);
- for(int i=1;i<=16;i++){t.move(0,{135-2*i,270+i*6},w).move(1,{225+2*i,270-i*6},w).commit();QTest::qWait(24);}
+ const QString gesture=qEnvironmentVariable("GESTURE");
+ const bool translation=gesture=="translation";
+ const bool fast=gesture.startsWith("fast");
+ for(int i=1;i<=16;i++){
+  const int dx=translation?4*i:-2*i, dy=translation?0:(fast?i:6*i);
+  const int otherDx=translation?4*i:2*i;
+  t.move(0,{135+dx,270+dy},w).move(1,{225+otherDx,270-dy},w).commit();
+  QTest::qWait(gesture=="fast"?1:50);
+ }
  QTest::qWait(550);note(2);out<<map->property("azimuth").toDouble()<<Qt::endl;
- t.release(0,{103,366},w).release(1,{257,174},w).commit();QTest::qWait(550);note(3);
+ const QPoint end0=translation?QPoint(199,270):QPoint(103,270+(fast?16:96));
+ const QPoint end1=translation?QPoint(289,270):QPoint(257,270-(fast?16:96));
+ t.release(0,end0,w).release(1,end1,w).commit();QTest::qWait(550);note(3);
  }
  qGuiApp->quit();
  });
