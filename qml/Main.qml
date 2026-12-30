@@ -629,29 +629,11 @@ Kirigami.ApplicationWindow {
     pageStack.globalToolBar.style: root.pageStack.layers.depth === 1
         ? page.globalToolBarStyle : Kirigami.ApplicationHeaderStyle.Auto
 
-    Connections {
-        target: articleReturn
-        function onSavedPlaceRequested(location, title, detail) {
-            savedPlaces.showSavedPlace(location, title, detail, false)
-        }
-        function onGeoLinkRequested(target) {
-            root.openGeoLink(target)
-        }
-        function onWikipediaDownloadsRequested(location, title) {
-            root.openWikipediaDownloads(location, title)
-        }
-        function onMapDownloadsRequested() {
-            offlineNavigation.openFromArticle()
-        }
-        function onTrackOverviewRequested(row, title, travelContext) {
-            savedPlaces.openTrackOverview(row, title, travelContext)
-        }
-        function onNotificationRequested(message) {
-            root.showPassiveNotification(message)
-        }
-        function onArticleRemoved(message, action, undo) {
-            root.showPassiveNotification(message, "long", action, undo)
-        }
+    ArticleNavigationConnections {
+        workflow: articleReturn
+        savedPlaces: savedPlaces
+        offlineNavigation: offlineNavigation
+        window: root
     }
 
     Connections {
