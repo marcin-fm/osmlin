@@ -1261,6 +1261,7 @@ if(BUILD_TESTING)
     add_test(NAME storage-copy COMMAND osmlin-storage-copy-test)
 
     add_executable(osmlin-storage-location-test tests/storage/StorageLocationTest.cpp
+        tests/storage/StorageLocationTest.h tests/storage/StorageReconnectTests.cpp
         src/storage/StorageLocation.cpp src/storage/StorageLocation.h
         $<TARGET_OBJECTS:osmlin-storage-copy-test-object>)
     target_include_directories(osmlin-storage-location-test PRIVATE src)
