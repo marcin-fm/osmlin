@@ -327,9 +327,23 @@ void MapViewTest::managesParkingWithTouch()
         };
         QTRY_VERIFY(!overlayGone(overlayGone, window->contentItem()));
         QTest::qWait(500);
-        const auto cancel = scroll->mapToScene({scroll->width() - 40, scroll->height() + 24}).toPoint();
-        QTest::touchEvent(window, touch).press(0, cancel, window);
-        QTest::touchEvent(window, touch).release(0, cancel, window);
+        const auto findCancel = [](const auto &self, QQuickItem *parent) -> QQuickItem * {
+            if (parent->isVisible() && parent->property("text").toString() == QStringLiteral("Cancel")
+                && parent->metaObject()->indexOfSignal("clicked()") >= 0)
+                return parent;
+            for (auto *child : parent->childItems())
+                if (auto *found = self(self, child))
+                    return found;
+            return nullptr;
+        };
+        auto *cancel = findCancel(findCancel, window->contentItem());
+        QVERIFY(cancel);
+        QSignalSpy cancelClicked(cancel, SIGNAL(clicked()));
+        QVERIFY(cancelClicked.isValid());
+        QPointF cancelCenter;
+        QVERIFY(CheckedTouch::centerVisibleThroughClips(cancel, cancelCenter));
+        QVERIFY(CheckedTouch::tapControl(window, touch, cancel));
+        QTRY_COMPARE(cancelClicked.count(), 1);
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QVERIFY(favorites.parking().isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(overlayGone(overlayGone, window->contentItem()), 5000);
@@ -340,6 +354,13 @@ void MapViewTest::managesParkingWithTouch()
         QTRY_VERIFY(!item("limitedParking")->property("checked").toBool());
         QVERIFY(tap("limitedParking"));
         QTRY_VERIFY(item("parkingMinutes") && item("parkingMinutes")->isVisible());
+        window->resize(580, 180);
+        QTRY_COMPARE(window->height(), 180);
+        auto *flick = qvariant_cast<QObject *>(scroll->property("contentItem"));
+        QVERIFY(flick);
+        QTRY_VERIFY(flick->property("contentHeight").toReal() > flick->property("height").toReal());
+        const qreal beforeScroll = flick->property("contentY").toReal();
+        QTest::qWait(500);
         saveScreenshot(window, QStringLiteral("parking-landscape-initial.png"));
         const auto center = sceneCenter(scroll);
         const auto start = center + QPoint(0, int(scroll->height() / 3));
@@ -349,7 +370,19 @@ void MapViewTest::managesParkingWithTouch()
         QTest::qWait(30);
         QTest::touchEvent(window, touch).move(0, end, window);
         QTest::touchEvent(window, touch).release(0, end, window);
-        QTest::qWait(300);
+        QTRY_VERIFY(flick->property("contentY").toReal() > beforeScroll);
+        QPointF saveCenter;
+        for (int attempt = 0; attempt < 4
+             && !CheckedTouch::centerVisibleThroughClips(item("saveParking"), saveCenter); ++attempt) {
+            QTest::touchEvent(window, touch).press(0, start, window);
+            QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
+            QTest::qWait(30);
+            QTest::touchEvent(window, touch).move(0, end, window);
+            QTest::touchEvent(window, touch).release(0, end, window);
+            QTest::qWait(300);
+        }
+        QTRY_VERIFY(!flick->property("moving").toBool());
+        QVERIFY(CheckedTouch::centerVisibleThroughClips(item("saveParking"), saveCenter));
         saveScreenshot(window, QStringLiteral("parking-landscape-scrolled.png"));
     }
     QVERIFY(tap("saveParking"));
@@ -393,6 +426,8 @@ void MapViewTest::managesParkingWithTouch()
     if (QTest::currentTestFailed())
         return;
     QTRY_VERIFY(item("saveParking") && item("saveParking")->isVisible());
+    QPointF removeCenter;
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(item("saveParking"), removeCenter));
     QVERIFY(tap("saveParking"));
     QTRY_VERIFY(favorites.parking().isEmpty());
     QTRY_VERIFY(!item("placePanel")->isVisible());
