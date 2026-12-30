@@ -528,8 +528,8 @@ void MapViewTest::editsWaypointGroupWithTouch()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
-    window->showMaximized();
-    QTRY_COMPARE(window->visibility(), QWindow::Maximized);
+    QTRY_COMPARE(window->visibility(), QWindow::Windowed);
+    QTRY_COMPARE(window->size(), QSize(390, 720));
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
@@ -568,6 +568,60 @@ void MapViewTest::editsWaypointGroupWithTouch()
         QCOMPARE(accessible->text(QAccessible::Name), QString::fromLatin1(expected));
         QCOMPARE(accessible->role(), QAccessible::EditableText);
     }
+    const QByteArray originalFile = readTrack(path);
+    window->resize(580, 258);
+    QTRY_COMPARE(window->size(), QSize(580, 258));
+    auto *scroll = item("waypointGroupScroll");
+    QVERIFY(scroll);
+    const QPoint start = scroll->mapToScene(QPointF(scroll->width() / 2, scroll->height() - 10)).toPoint();
+    const QPoint end = scroll->mapToScene(QPointF(scroll->width() / 2, 10)).toPoint();
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 8; ++step) {
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 8, window);
+            QTest::qWait(20);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTRY_VERIFY(!scroll->property("moving").toBool());
+        QTRY_VERIFY(!scroll->property("flicking").toBool());
+    }
+    const auto fullyVisible = [&](QQuickItem *control) {
+        if (!control || !control->isVisible())
+            return false;
+        const auto topLeft = control->mapToItem(scroll, QPointF(0, 0));
+        const auto bottomRight = control->mapToItem(scroll, QPointF(control->width(), control->height()));
+        return topLeft.y() >= -0.5 && bottomRight.y() <= scroll->height() + 0.5;
+    };
+    QTRY_VERIFY(fullyVisible(item("updateWaypointGroupPoints")));
+    QTRY_VERIFY(fullyVisible(item("applyWaypointGroupBatch")));
+    auto *checkbox = item("updateWaypointGroupPoints");
+    const bool originallyChecked = checkbox->property("checked").toBool();
+    QSignalSpy clicked(checkbox, SIGNAL(clicked()));
+    QSignalSpy toggled(checkbox, SIGNAL(toggled()));
+    QVERIFY(clicked.isValid() && toggled.isValid());
+    tap(checkbox);
+    QTRY_COMPARE(checkbox->property("checked").toBool(), !originallyChecked);
+    QCOMPARE(clicked.size(), 1);
+    QCOMPARE(toggled.size(), 1);
+    for (int i = 0; i < 12 && window->activeFocusItem() != item("waypointGroupIcon"); ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QTRY_COMPARE(window->activeFocusItem(), item("waypointGroupIcon"));
+    QTRY_VERIFY(fullyVisible(item("waypointGroupIcon")));
+    QTest::keyClick(window, Qt::Key_A);
+    for (int i = 0; i < 12 && window->activeFocusItem() != item("applyWaypointGroupBatch"); ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QTRY_COMPARE(window->activeFocusItem(), item("applyWaypointGroupBatch"));
+    QTRY_VERIFY(fullyVisible(item("applyWaypointGroupBatch")));
+    window->resize(360, 580);
+    QTRY_COMPARE(window->size(), QSize(360, 580));
+    QTRY_VERIFY(fullyVisible(item("applyWaypointGroupBatch")));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!item("waypointGroupName") || !item("waypointGroupName")->isVisible());
+    QCOMPARE(readTrack(path), originalFile);
+    window->resize(390, 720);
+    QTRY_COMPARE(window->size(), QSize(390, 720));
+    tap(item("editWaypointGroup"));
+    QTRY_VERIFY(item("waypointGroupName") && item("waypointGroupName")->isVisible());
     tap(item("waypointGroupName"));
     QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
     for (const char key : QByteArray("hike")) QTest::keyClick(window, key);
