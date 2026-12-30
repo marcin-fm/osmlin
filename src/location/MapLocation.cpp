@@ -321,6 +321,13 @@ void MapLocation::endSimulation()
 void MapLocation::connectSource()
 {
     connect(m_source, &QGeoPositionInfoSource::positionUpdated, this, [this](const QGeoPositionInfo &fix) {
+        // Replaying either side of a pending downgrade must neither cancel
+        // its original deadline nor submit either measurement a second time.
+        // Compare the entire fix: GeoClue can improve within the same second.
+        if (m_fallback.isValid() && (fix == m_deviceFix || fix == m_fallback)) {
+            logFix("update", "replay", fix, false);
+            return;
+        }
         // A provider callback can be older than the display fix. Unlike an
         // explicit lastKnownPosition lookup it is eligible for recording.
         // Do not let a future timestamp prevent later recorder samples.

@@ -60,6 +60,7 @@ private slots:
     void rejectsExpiredUpdatesDuringRecovery();
     void preservesRecentPrecisionUntilFallback();
     void expiresPrecisionAndStaleCallbacks();
+    void replayCannotCancelPendingFallback();
     void locationRequestsAvailableMethods();
     void nearbyIgnoresRejectedDeviceFixes();
     void accessErrorRetryRestartsLocationUpdates();
@@ -186,6 +187,42 @@ void MapLocationDeviceContractTest::expiresPrecisionAndStaleCallbacks()
     coarse.setTimestamp(now);
     emit source->positionUpdated(coarse);
     QCOMPARE(location.fix(), coarse);
+}
+
+void MapLocationDeviceContractTest::replayCannotCancelPendingFallback()
+{
+    for (bool upgrade : {false, true}) {
+        auto *source = new TestPositionSource;
+        const auto start = QDateTime::currentDateTimeUtc();
+        auto now = start;
+        MapLocation location(source, nullptr, [&] { return now; });
+        location.recenter();
+        QSignalSpy recording(&location, &MapLocation::recordingFix);
+        QSignalSpy navigation(&location, &MapLocation::positionForNavigation);
+        QGeoPositionInfo precise(QGeoCoordinate(1, 1), start);
+        precise.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 5);
+        emit source->positionUpdated(precise);
+        now = start.addSecs(1);
+        QGeoPositionInfo coarse(QGeoCoordinate(1.001, 1), now);
+        coarse.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 3500);
+        emit source->positionUpdated(coarse);
+        for (int second : {2, 6, 11}) {
+            now = start.addSecs(second);
+            emit source->positionUpdated(coarse);
+            emit source->positionUpdated(precise);
+            QCOMPARE(location.fix(), precise);
+        }
+        if (upgrade) {
+            precise.setTimestamp(now);
+            precise.setCoordinate(QGeoCoordinate(1.0001, 1));
+            emit source->positionUpdated(precise);
+        }
+        now = start.addSecs(12);
+        QVERIFY(QMetaObject::invokeMethod(&location, "refreshDeviceFix"));
+        QCOMPARE(location.fix(), upgrade ? precise : coarse);
+        QCOMPARE(navigation.size(), 2);
+        QCOMPARE(recording.size(), upgrade ? 3 : 2);
+    }
 }
 
 void MapLocationDeviceContractTest::locationDiagnosticIsOptInAndCoordinateFree()
