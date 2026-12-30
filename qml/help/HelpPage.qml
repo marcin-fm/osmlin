@@ -74,21 +74,28 @@ Kirigami.ScrollablePage {
         ++positionGeneration
         pendingPosition = null
     }
+    function passagePosition(saved, text) {
+        if (!saved)
+            return -1
+        let position = saved.position
+        if (saved.original !== text) {
+            if (!saved.context)
+                return -1
+            const found = text.indexOf(saved.context)
+            if (found < 0 || text.indexOf(saved.context, found + 1) >= 0)
+                return -1
+            position = found + saved.contextOffset
+        }
+        return position
+    }
     function restorePassage() {
         const saved = pendingPosition
         if (!saved || !readerUrl || list.dragging || list.flicking)
             return false
         const article = list.headerItem.reader
-        const text = article.getText(0, article.length)
-        let position = saved.position
-        if (saved.original !== text) {
-            if (!saved.context)
-                return false
-            const found = text.indexOf(saved.context)
-            if (found < 0 || text.indexOf(saved.context, found + 1) >= 0)
-                return false
-            position = found + saved.contextOffset
-        }
+        const position = passagePosition(saved, article.getText(0, article.length))
+        if (position < 0)
+            return false
         const rect = article.positionToRectangle(position)
         const y = article.mapToItem(list.contentItem, 0, rect.y).y - saved.offset
         list.contentY = Math.max(list.originY - list.topMargin,
