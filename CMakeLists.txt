@@ -344,7 +344,7 @@ set(osmlin_shared_sources
     src/routing/rendering/MeasurementRenderer.h
     src/routing/RouteAlarm.cpp
     src/routing/RouteAlarm.h
-    src/routing/RoutePlanner.cpp
+    src/routing/RoutePlanner.cpp src/routing/options/RoutePlannerDisplayPreferences.cpp
     src/routing/calculation/RoutePlannerAdmission.cpp
     src/routing/calculation/RoutePlannerResults.cpp
     src/routing/guidance/RoutePlannerGuidance.cpp
