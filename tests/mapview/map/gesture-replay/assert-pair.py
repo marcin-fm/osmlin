@@ -20,10 +20,13 @@ try:
     ordinary, pan=map(measure,sys.argv[1:3])
     oz=ordinary[2][2]-ordinary[1][2]; pz=pan[2][2]-pan[1][2]
     oa=math.remainder(ordinary['angle'],360); pa=math.remainder(pan['angle'],360)
-    if abs(oz)<0.1 or abs(oa)<2: raise ValueError(f'ordinary pinch lacks visible response zoom={oz}, angle={oa}')
+    mode = sys.argv[3] if len(sys.argv)>3 else 'mixed'
+    if mode != 'translation' and abs(oz)<0.1: raise ValueError(f'ordinary pinch lacks zoom response {oz}')
+    if mode == 'mixed' and abs(oa)<2: raise ValueError(f'ordinary pinch lacks rotation response {oa}')
     if abs(pz-oz)>=0.05 or abs(math.remainder(pa-oa,360))>=1:
         raise ValueError(f'pan-first geometry mismatch ordinary={oz}/{oa}, pan-first={pz}/{pa}')
     oc=tuple(ordinary[2][i]-ordinary[1][i] for i in range(2)); pc=tuple(pan[2][i]-pan[1][i] for i in range(2))
+    if mode == 'translation' and math.hypot(*oc)<0.001: raise ValueError(f'ordinary translation lacks visible center response {oc}')
     if math.hypot(pc[0]-oc[0],pc[1]-oc[1])>0.0001: raise ValueError(f'anchor-relative center movement mismatch {oc} vs {pc}')
     for label, s in [('ordinary',ordinary),('pan-first',pan)]:
         if abs(s[3][2]-s[2][2])>=0.02: raise ValueError(f'{label}: zoom changed after lift')

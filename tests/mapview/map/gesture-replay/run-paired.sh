@@ -43,7 +43,7 @@ public:
  auto t=QTest::touchEvent(w,dev,false);
  QMetaObject::invokeMethod(map,"showLinkedPlace",Q_ARG(QPointF,QPointF(0,0)),Q_ARG(int,15));
  QTest::qWait(1600);
- bool pan=qEnvironmentVariable("PASS")=="reverse";
+ bool pan=qEnvironmentVariable("PASS").endsWith("reverse");
  t.press(0,{pan?65:135,270},w).commit();QTest::qWait(65);
  if(pan)for(int i=1;i<=14;i++){t.move(0,{65+5*i,270},w).commit();QTest::qWait(22);}
  note(1);out<<"initialAngle "<<map->property("azimuth").toDouble()<<Qt::endl;
@@ -65,13 +65,17 @@ g++ -std=c++20 -shared -fPIC "$s/probe.cpp" -o "$s/generic/libuxprobe.so" $(pkg-
 args=()
 if [[ -f ${OSMLIN_TEST_MONACO:-} ]]; then args+=("$OSMLIN_TEST_MONACO");elif [[ -d ${OSMLIN_TEST_MONACO:-} ]]; then args+=("$OSMLIN_TEST_MONACO"/*.obf);fi
 echo "fixture ${args[*]}"
+for gesture in mixed fast fastpaced translation; do
 for pass in reverse control; do
  if [[ $pass = eng ]];then sed -i 's/preferredLocale=ar/preferredLocale=en/' "$s/config/osmlin/osmlin.conf";fi
  if [[ $pass = de ]];then sed -i "s/preferredLocale=en/preferredLocale=de/" "$s/config/osmlin/osmlin.conf";fi
  rm -f "$s/config/osmlin/osmlin.conf"
  printf "[firstRun]\ncompleted=true\n" > "$s/config/osmlin/osmlin.conf"
- dbus-run-session -- bash scripts/test-headless.sh "$b" --executable timeout 60 env PASS="$pass" QT_QUICK_CONTROLS_MOBILE=1 QT_PLUGIN_PATH="$s" OSMLIN_BREEZE_PREVIEW=light "$s/app/bin/osmlin" -plugin uxprobe "${args[@]}" > "$o/$pass.log" 2>&1 || { tail -25 "$o/$pass.log"; exit 1; }
+ dbus-run-session -- bash scripts/test-headless.sh "$b" --executable timeout 60 env PASS="${gesture}-$pass" GESTURE="$gesture" QT_QUICK_CONTROLS_MOBILE=1 QT_PLUGIN_PATH="$s" OSMLIN_BREEZE_PREVIEW=light "$s/app/bin/osmlin" -plugin uxprobe "${args[@]}" > "$o/$gesture-$pass.log" 2>&1 || { tail -25 "$o/$gesture-$pass.log"; exit 1; }
  true
 done
+done
 
-python3 "$OSMLIN_SOURCE_DIR/tests/mapview/map/gesture-replay/assert-pair.py" "$o/control.focus" "$o/reverse.focus"
+for gesture in mixed fast fastpaced translation; do
+ python3 "$OSMLIN_SOURCE_DIR/tests/mapview/map/gesture-replay/assert-pair.py" "$o/$gesture-control.focus" "$o/$gesture-reverse.focus" "$gesture"
+done
