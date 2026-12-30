@@ -31,6 +31,79 @@
 
 using namespace MapViewTestSupport;
 
+void MapMarkerTest::closesMarkerActionsOnScroll()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")));
+    for (int i = 0; i < 26; ++i)
+        QVERIFY(markers.add(QStringLiteral("Sample %1").arg(i, 2, 10, QLatin1Char('0')), {i * .001, i * .001}));
+    const auto original = markers.activeMarkers();
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 360}, {QStringLiteral("height"), 580},
+                                           {QStringLiteral("markers"), QVariant::fromValue(&markers)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("markersAction")), "trigger"));
+    QVERIFY(layersReady(window));
+    auto *list = sceneItem(window->contentItem(), QStringLiteral("mapMarkersList"));
+    QVERIFY(list);
+    auto *touch = QTest::createTouchDevice();
+    auto *entry = sceneItem(window->contentItem(), QStringLiteral("mapMarkerEntry"));
+    QVERIFY(entry);
+    auto *button = sceneItem(entry, QStringLiteral("markerActions"));
+    QVERIFY(button);
+    QVERIFY(CheckedTouch::tapControl(window, touch, button));
+    auto *menu = entry->findChild<QObject *>(QStringLiteral("markerRowMenu"));
+    QVERIFY(menu);
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!menu->property("opened").toBool());
+    QVERIFY(CheckedTouch::tapControl(window, touch, button));
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto *oldRemove = sceneItem(window->contentItem(), QStringLiteral("removeMarkerAction"));
+    QVERIFY(oldRemove);
+    const QPoint stalePosition = sceneCenter(oldRemove);
+    const auto y = list->property("contentY").toReal();
+    const QPoint start = list->mapToScene(QPointF(list->width() * .5, list->height() * .8)).toPoint();
+    QTest::touchEvent(window, touch).press(0, start, window);
+    for (int step = 1; step <= 12; ++step) {
+        QTest::touchEvent(window, touch).move(0, start - QPoint(0, step * 12), window);
+        QTest::qWait(15);
+    }
+    QTest::touchEvent(window, touch).release(0, start - QPoint(0, 144), window);
+    QTRY_VERIFY(list->property("contentY").toReal() != y);
+    QTRY_VERIFY(!menu->property("opened").toBool());
+    QTest::touchEvent(window, touch).press(0, stalePosition, window);
+    QTest::touchEvent(window, touch).release(0, stalePosition, window);
+    QCOMPARE(markers.activeMarkers(), original);
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("markersPage"));
+    QVERIFY(page && QMetaObject::invokeMethod(page, "closeRequested"));
+    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("markersPage")));
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("markersAction")), "trigger"));
+    QTRY_VERIFY(layersReady(window));
+    list = sceneItem(window->contentItem(), QStringLiteral("mapMarkersList"));
+    QVERIFY(list);
+    list->setProperty("contentY", y);
+    QTRY_VERIFY(qAbs(list->property("contentY").toReal() - y) < 1);
+    entry = sceneItem(window->contentItem(), QStringLiteral("mapMarkerEntry"));
+    QVERIFY(entry);
+    const auto selectedId = entry->property("markerId").toString();
+    button = sceneItem(entry, QStringLiteral("markerActions"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, button));
+    menu = entry->findChild<QObject *>(QStringLiteral("markerRowMenu"));
+    QTRY_VERIFY(menu && menu->property("opened").toBool());
+    auto *remove = sceneItem(window->contentItem(), QStringLiteral("removeMarkerAction"));
+    QVERIFY(remove);
+    QVERIFY(CheckedTouch::tapControl(window, touch, remove));
+    QTRY_COMPARE(markers.activeMarkers().size(), original.size() - 1);
+    for (const auto &marker : markers.activeMarkers())
+        QVERIFY(marker.id != selectedId);
+    for (const auto &marker : original)
+        if (marker.id != selectedId)
+            QVERIFY(markers.activeMarkers().contains(marker));
+}
+
 namespace {
 struct MarkerFrames
 {

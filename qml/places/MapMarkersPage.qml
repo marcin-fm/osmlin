@@ -485,6 +485,13 @@ Kirigami.ScrollablePage {
         objectName: "mapMarkersList"
         model: page.markers
         clip: true
+        function closeRowActions() {
+            for (let i = 0; i < count; ++i)
+                itemAtIndex(i)?.closeActions()
+        }
+        onVisibleChanged: if (!visible) closeRowActions()
+        onCountChanged: closeRowActions()
+        onContentYChanged: closeRowActions()
         section.property: "markerPassed"
         section.delegate: Kirigami.ListSectionHeader {
             required property string section
@@ -504,6 +511,10 @@ Kirigami.ScrollablePage {
             required property string favoriteGroup
             required property string trackFile
             required property string trackGroup
+            function closeActions() { markerMenu.close() }
+            ListView.onPooled: markerMenu.close()
+            onMarkerIdChanged: markerMenu.close()
+            onIndexChanged: markerMenu.close()
             readonly property string accessibleMarkerName: text + " (" + (index + 1) + ")"
 
             objectName: "mapMarkerEntry"
@@ -578,12 +589,14 @@ Kirigami.ScrollablePage {
 
                     QQC.Menu {
                         id: markerMenu
+                        objectName: "markerRowMenu"
                         QQC.MenuItem {
                             text: qsTr("Move to top")
                             enabled: !entry.markerPassed && entry.index > 0
                             onTriggered: page.markers.moveToTop(entry.index)
                         }
                         QQC.MenuItem {
+                            objectName: "removeMarkerAction"
                             text: qsTr("Remove")
                             visible: !entry.fromFavorite && entry.trackFile.length === 0
                             height: visible ? implicitHeight : 0
