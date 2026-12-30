@@ -1627,6 +1627,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/profiles/CustomProfileTests.cpp
         tests/mapview/backup/ProfileArchiveTests.cpp
         tests/mapview/transport/PublicTransportTests.cpp
+        tests/mapview/transport/TransitRoutingTests.cpp
         tests/mapview/transport/PublicTransportTest.h
         tests/mapview/map/RasterMapTests.cpp
         tests/mapview/map/RasterPrimarySourceTests.cpp
