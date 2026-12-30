@@ -911,7 +911,7 @@ if(Qt6_VERSION VERSION_GREATER_EQUAL 6.7)
 endif()
 qt_add_translations(osmlin
     ${osmlin_translation_targets}
-    TS_FILES translations/osmlin_fr.ts translations/osmlin_de.ts translations/osmlin_ar.ts
+    TS_FILES translations/osmlin_en.ts translations/osmlin_fr.ts translations/osmlin_de.ts translations/osmlin_ar.ts
     RESOURCE_PREFIX "/i18n"
 )
 target_include_directories(osmlin PRIVATE src)
@@ -1798,6 +1798,7 @@ if(BUILD_TESTING)
         OSMLIN_RESOURCES_BUNDLE="/resources/$<TARGET_FILE_NAME:OsmAndCore_ResourcesBundle_shared>"
         OSMLIN_TEST_MAP="${OSMAND_ROOT}/resources/test-resources/routing/Routing_test_114_riga_urban_trunk_link.obf"
         OSMLIN_ROUTING_FIXTURES="${OSMAND_ROOT}/resources/test-resources/routing"
+        OSMLIN_TEST_TRANSLATIONS="${CMAKE_CURRENT_BINARY_DIR}"
         OSMLIN_LANE_FIXTURES="${OSMAND_ROOT}/resources/test-resources/turn_lanes"
         OSMLIN_SEARCH_FIXTURES="${OSMAND_ROOT}/resources/test-resources/search"
         OSMLIN_TRAVEL_FIXTURE="${PROJECT_SOURCE_DIR}/tests/fixtures/docks.travel.obf"

@@ -15,6 +15,8 @@ private slots:
     void opensNearestCityGroupWithTouch();
     void positionsCompactSmartFolderSortSheet();
     void boundsLongTrackFolderHeading();
+    void localizedTrackResultCounts_data();
+    void localizedTrackResultCounts();
     void organizesSmartFolderWithTouch();
     void combinesListAlternativesWithRequiredTrackAttributes();
     void filtersTracksAndPersistsSmartFolders();
