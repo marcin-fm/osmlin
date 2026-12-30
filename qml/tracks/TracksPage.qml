@@ -10,6 +10,11 @@ import Osmlin
 Kirigami.ScrollablePage {
     id: page
     objectName: "tracksPage"
+    signal closeFolderActions()
+    Connections {
+        target: page.flickable
+        function onContentYChanged() { page.closeFolderActions() }
+    }
 
     required property Tracks tracks
     property bool compactLibrary: false
@@ -380,10 +385,12 @@ Kirigami.ScrollablePage {
         onScrollToStart: files.positionViewAtBeginning()
     }
 
-    ListView {
-        id: files
-        objectName: "trackFiles"
-        readonly property var groups: trackList.groups
+ListView {
+id: files
+objectName: "trackFiles"
+onContentYChanged: page.closeFolderActions()
+onVisibleChanged: if (!visible) page.closeFolderActions()
+readonly property var groups: trackList.groups
         model: groups.length > 0 ? null : trackList
         clip: true
 
@@ -514,6 +521,10 @@ Kirigami.ScrollablePage {
                 }
                 TrackFolderManagementDialog {
                     id: folderManagement
+                    Connections {
+                        target: page
+                        function onCloseFolderActions() { folderManagement.closeActions() }
+                    }
                     visible: !page.filtering
                     tracks: page.tracks
                     folder: page.folder

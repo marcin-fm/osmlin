@@ -23,6 +23,10 @@ Item {
     signal moveRequested()
     signal exportRequested()
     signal showOnMapRequested()
+    function closeActions() { folderMenu.close() }
+    onFolderChanged: folderMenu.close()
+    onVisibleChanged: if (!visible) folderMenu.close()
+    Component.onDestruction: folderMenu.close()
 
     function parentOf(path: string): string {
         return path.substring(0, Math.max(0, path.lastIndexOf("/")))
