@@ -6,9 +6,7 @@
 #include <QVariantList>
 #include <QtQmlIntegration>
 #include <atomic>
-#ifdef OSMLIN_STORAGE_TEST_BARRIER
 #include <functional>
-#endif
 
 class StorageLocation : public QObject {
     Q_OBJECT
@@ -22,7 +20,8 @@ class StorageLocation : public QObject {
     Q_PROPERTY(double progress READ progress NOTIFY changed)
     Q_PROPERTY(QString currentFile READ currentFile NOTIFY changed)
 public:
-    StorageLocation(QSettings &settings, QString defaultPath);
+    using LocationCheck = std::function<bool(const QString &, const QString &)>;
+    StorageLocation(QSettings &settings, QString defaultPath, LocationCheck check = {});
     QString dataPath() const;
     QString mediaPath() const;
     QString error() const { return m_error; }
@@ -51,6 +50,7 @@ signals:
 private:
     QSettings &m_settings;
     QString m_defaultPath;
+    LocationCheck m_check;
     QString m_error;
     QString m_currentFile;
     double m_progress = 0;

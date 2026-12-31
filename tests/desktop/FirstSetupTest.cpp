@@ -351,6 +351,63 @@ private slots:
         }
     }
 
+    void refusedMoveDoesNotRecreateImplicitMedia()
+    {
+        for (bool media : {false, true}) {
+            QTemporaryDir root;
+            QVERIFY(prepare(root.path()));
+            const auto dir = root.filePath("config");
+            const auto data = root.filePath("data/osmlin");
+            const auto library = data + "/avnotes";
+            const auto destination = QUrl::fromLocalFile(root.filePath("media"));
+            DesktopActivation owner(dir);
+            QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+            const FirstSetup transaction(owner, dir);
+            QCOMPARE(transaction.createDefaults(data, [](auto, auto) { return true; },
+                                                [](Step, int) { return true; }), Result::Completed);
+            QSettings settings(dir + "/settings-v1.ini", QSettings::IniFormat);
+            const auto originalData = inspectRecoverySelection(data);
+            const auto originalMedia = inspectRecoverySelection(library);
+            StorageLocation location(settings, data, [&](const QString &current, const QString &notes) {
+                return recoverySelectionUnchanged(originalData, inspectRecoverySelection(current))
+                    && recoverySelectionUnchanged(originalMedia, inspectRecoverySelection(notes));
+            });
+            QVERIFY(location.available());
+            QFile note(library + "/keep.jpg");
+            QVERIFY(note.open(QIODevice::WriteOnly));
+            QCOMPARE(note.write("keep"), 4);
+            note.close();
+            const auto saved = root.filePath("original");
+            for (bool scheduled : {false, true}) {
+                if (scheduled)
+                    QVERIFY(location.schedule(destination, media));
+                QVERIFY(QDir().rename(library, saved));
+                for (int replacement = 0; replacement < 3; ++replacement) {
+                    if (replacement == 1)
+                        QVERIFY(QFile::link(saved, library));
+                    if (replacement == 2) {
+                        QVERIFY(QFile::remove(library));
+                        QVERIFY(QDir().mkdir(library));
+                    }
+                    const auto before = snapshot(root.path());
+                    QVERIFY(!location.available());
+                    if (scheduled)
+                        QVERIFY(!location.migrate());
+                    else
+                        QVERIFY(!location.schedule(destination, media));
+                    QVERIFY(!location.error().isEmpty());
+                    QCOMPARE(location.pending(), scheduled);
+                    QVERIFY(!location.busy());
+                    QCOMPARE(snapshot(root.path()), before);
+                    QCOMPARE(QFileInfo(library).isSymLink(), replacement == 1);
+                }
+                QVERIFY(QDir().rmdir(library));
+                QVERIFY(QDir().rename(saved, library));
+                QVERIFY(location.available());
+            }
+        }
+    }
+
     void unexpectedSiblingsBlockProgress()
     {
         for (auto boundary : {Step::Pending, Step::DataCreated, Step::MediaCreated, Step::Preferences, Step::Completed}) {

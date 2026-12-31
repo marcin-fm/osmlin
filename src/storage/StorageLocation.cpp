@@ -188,8 +188,8 @@ struct MigrationDevices {
 };
 }
 
-StorageLocation::StorageLocation(QSettings &settings, QString defaultPath)
-    : m_settings(settings), m_defaultPath(QDir(defaultPath).absolutePath())
+StorageLocation::StorageLocation(QSettings &settings, QString defaultPath, LocationCheck check)
+    : m_settings(settings), m_defaultPath(QDir(defaultPath).absolutePath()), m_check(std::move(check))
 {
 }
 
@@ -206,11 +206,13 @@ QString StorageLocation::mediaPath() const
 bool StorageLocation::available() const
 {
     const auto data = dataPath();
-    if (!m_settings.contains(dataKey) && !QDir().mkpath(data))
+    if (m_check && !m_check(data, mediaPath()))
+        return false;
+    if (!m_check && !m_settings.contains(dataKey) && !QDir().mkpath(data))
         return false;
     if (!availableOnDevice(data, m_settings.value(dataDevice).toByteArray()))
         return false;
-    if (m_settings.contains(mediaKey)
+    if ((m_check || m_settings.contains(mediaKey))
         && !availableOnDevice(mediaPath(), m_settings.value(mediaDevice).toByteArray()))
         return false;
     return true;
@@ -300,8 +302,9 @@ bool StorageLocation::schedule(const QUrl &directory, bool media)
         return false;
     }
     const QString source = media ? mediaPath() : dataPath();
-    if (media && !QFileInfo::exists(source) && !QDir().mkpath(source)) {
-        setError(tr("Could not create the current media directory."));
+    if (media && !QFileInfo::exists(source) && (m_check || !QDir().mkpath(source))) {
+        setError(m_check ? tr("The current storage is unavailable. Reconnect it and try again.")
+                         : tr("Could not create the current media directory."));
         return false;
     }
     const QString from = QFileInfo(source).exists()
