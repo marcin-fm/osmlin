@@ -56,6 +56,7 @@ Kirigami.ScrollablePage {
         modal: true
         standardButtons: QQC.Dialog.Close
         contentItem: QQC.Label {
+            objectName: "widgetProfileFullName"
             text: page.activeProfile?.label ?? ""
             wrapMode: Text.Wrap
         }

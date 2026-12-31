@@ -240,6 +240,28 @@ void MapViewTest::opensConfigureScreenFromDrawer()
                 && layers->property("currentItem").value<QQuickItem *>() == item("widgetPanelPage"));
     QCOMPARE(item("widgetPanelPage")->property("selectedPanel").toString(), QStringLiteral("right"));
     QCOMPARE(item("widgetPanelPage")->property("layout").toString(), layout);
+    const auto profileA = profiles.createProfile(QStringLiteral("default"),
+        QStringLiteral("A very long synthetic profile with a shared prefix ending alpha"));
+    const auto profileB = profiles.createProfile(QStringLiteral("default"),
+        QStringLiteral("A very long synthetic profile with a shared prefix ending bravo"));
+    QVERIFY(!profileA.isEmpty());
+    QVERIFY(!profileB.isEmpty());
+    for (const auto &profileId : {profileA, profileB}) {
+        profiles.setActive(profileId);
+        auto *profileButton = item("widgetPanelProfile");
+        QVERIFY(profileButton);
+        QTRY_VERIFY(profileButton->property("text").toString().contains(
+            profileId == profileA ? QStringLiteral("alpha") : QStringLiteral("bravo")));
+        QVERIFY(CheckedTouch::tapControl(window, touch, profileButton));
+        auto *nameDialog = window->findChild<QObject *>(QStringLiteral("widgetProfileNameDialog"));
+        QVERIFY(nameDialog);
+        QTRY_VERIFY(nameDialog->property("opened").toBool());
+        QVERIFY(item("widgetProfileFullName")->property("text").toString().endsWith(
+            profileId == profileA ? QStringLiteral("alpha") : QStringLiteral("bravo")));
+        QVERIFY(QMetaObject::invokeMethod(nameDialog, "close"));
+        QTRY_VERIFY(!nameDialog->property("visible").toBool());
+    }
+    profiles.setActive(QStringLiteral("default"));
     auto *firstUp = item("panelEditorMoveUp-trueBearing");
     auto *lastDown = item("panelEditorMoveDown-relative_bearing");
     QVERIFY(firstUp && !firstUp->isEnabled());
