@@ -109,6 +109,17 @@ Kirigami.ScrollablePage {
                     catalogSearch.forceActiveFocus()
             })
         }
+        function navigateBack() {
+            if (selectedCategory.length) {
+                returnToCatalog()
+            } else if (searching) {
+                catalogSearch.clear()
+                searching = false
+                catalogSearch.focus = false
+            } else {
+                close()
+            }
+        }
         objectName: "addPanelWidgetDialog"
         parent: QQC.Overlay.overlay
         margins: Kirigami.Units.largeSpacing
@@ -127,6 +138,11 @@ Kirigami.ScrollablePage {
         }
         standardButtons: QQC.Dialog.Close
         contentItem: ColumnLayout {
+            Keys.priority: Keys.BeforeItem
+            Keys.onEscapePressed: event => {
+                addDialog.navigateBack()
+                event.accepted = true
+            }
             QQC.Button {
                 objectName: "widgetCatalogProfile"
                 Layout.fillWidth: true
@@ -143,14 +159,10 @@ Kirigami.ScrollablePage {
                 QQC.ToolButton {
                     id: groupBack
                     objectName: "widgetCatalogGroupBack"
-                    visible: addDialog.selectedCategory.length > 0
+                    visible: addDialog.selectedCategory.length > 0 || addDialog.searching
                     icon.name: "go-previous"
                     Accessible.name: qsTr("All widget groups")
-                    onClicked: addDialog.returnToCatalog()
-                    Keys.onEscapePressed: event => {
-                        addDialog.returnToCatalog()
-                        event.accepted = true
-                    }
+                    onClicked: addDialog.navigateBack()
                 }
                 QQC.TextField {
                     id: catalogSearch
@@ -159,17 +171,9 @@ Kirigami.ScrollablePage {
                     visible: !addDialog.selectedCategory.length
                     placeholderText: qsTr("Search widgets")
                     onActiveFocusChanged: if (activeFocus) addDialog.searching = true
-                    onTextChanged: catalogList.positionViewAtBeginning()
-                    Keys.onEscapePressed: event => {
-                        if (addDialog.selectedCategory.length)
-                            addDialog.returnToCatalog()
-                        else if (addDialog.searching) {
-                            clear()
-                            addDialog.searching = false
-                            focus = false
-                        } else
-                            addDialog.close()
-                        event.accepted = true
+                    onTextChanged: {
+                        ++addDialog.navigationGeneration
+                        catalogList.positionViewAtBeginning()
                     }
                 }
                 QQC.ToolButton {
