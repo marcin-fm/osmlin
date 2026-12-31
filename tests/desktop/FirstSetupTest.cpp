@@ -417,11 +417,12 @@ private slots:
                 child.closeWriteChannel();
                 QVERIFY(child.waitForFinished(15000));
                 const auto output = child.readAll();
-                const bool interrupted = operation.startsWith("interrupt");
+                const auto action = operation.startsWith("default-") ? operation.mid(8) : operation;
+                const bool interrupted = action.startsWith("interrupt");
                 QVERIFY2(child.exitStatus() == QProcess::NormalExit && child.exitCode() == (interrupted ? 42 : 0),
                          output.constData());
                 if (!interrupted)
-                    QVERIFY2(output.contains(operation.startsWith("read") ? "REOPEN_CHECKED" : "WRITE_CHECKED"),
+                    QVERIFY2(output.contains(action.startsWith("read") ? "REOPEN_CHECKED" : "WRITE_CHECKED"),
                              output.constData());
             };
             const QString operation = QString::fromLatin1(stage);
