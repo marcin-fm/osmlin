@@ -7,6 +7,7 @@
 #include "settings/StorageRecoveryReview.h"
 
 #include <QDir>
+#include <QLockFile>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QThread>
@@ -202,6 +203,14 @@ void StorageLocationTest::setupInventoryIsBoundedAndReadOnly()
     QCOMPARE(inspectSetupInventory(QFile::encodeName(link + "/.")), SetupInventory::Unavailable);
     QCOMPARE(inspectSetupInventory("relative"), SetupInventory::Unavailable);
     QCOMPARE(inspectSetupInventory(QByteArray("/x\0/y", 5)), SetupInventory::Unavailable);
+    auto nulPath = QFile::encodeName(root.path());
+    nulPath.append('\0');
+    nulPath.append("/ignored");
+    QCOMPARE(inspectSetupInventory(nulPath), SetupInventory::Unavailable);
+    QCOMPARE(inspectSetupInventory("."), SetupInventory::Unavailable);
+    QVERIFY(QDir(root.path()).mkdir("child"));
+    QCOMPARE(inspectSetupInventory(QFile::encodeName(root.filePath("child/.."))), SetupInventory::Unavailable);
+    QVERIFY(QDir(root.path()).rmdir("child"));
     QCOMPARE(inventory(), SetupInventory::Review);
     QVERIFY(QFile::remove(link));
     for (const auto &name : {"settings-v1.ini", "setup-v1.record", "osmlin.conf",
@@ -250,6 +259,32 @@ void StorageLocationTest::setupInventoryIsBoundedAndReadOnly()
     QVERIFY(excess.open(QIODevice::WriteOnly | QIODevice::NewOnly));
     excess.close();
     QCOMPARE(inventory(), SetupInventory::Unavailable);
+}
+
+void StorageLocationTest::lockedSetupInventoryIsAdvisory()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto path = QFile::encodeName(root.path());
+    QLockFile actual(root.filePath(QStringLiteral("storage.lock")));
+    QLockFile different(root.filePath(QStringLiteral("other.lock")));
+    QCOMPARE(inspectLockedSetupInventory(path, actual), SetupInventory::Unavailable);
+    QVERIFY(different.tryLock());
+    QCOMPARE(inspectLockedSetupInventory(path, different), SetupInventory::Unavailable);
+    different.unlock();
+    QVERIFY(actual.tryLock());
+    QCOMPARE(inspectLockedSetupInventory(path, actual), SetupInventory::Empty);
+    QFile unknown(root.filePath(QStringLiteral("unknown")));
+    QVERIFY(unknown.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+    unknown.close();
+    QCOMPARE(inspectLockedSetupInventory(path, actual), SetupInventory::Review);
+    QVERIFY(QFile::remove(unknown.fileName()));
+    QFile legacy(root.filePath(QStringLiteral("osmlin.conf")));
+    QVERIFY(legacy.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+    legacy.close();
+    QCOMPARE(inspectLockedSetupInventory(path, actual), SetupInventory::Review);
+    actual.unlock();
+    QCOMPARE(inspectLockedSetupInventory(path, actual), SetupInventory::Unavailable);
 }
 
 void StorageLocationTest::explicitSettingsFilesAreIndependent()

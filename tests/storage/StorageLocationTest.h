@@ -42,4 +42,5 @@ private slots:
     void recoverySelectionDetectsReplacement();
     void recoveryReviewInvalidatesConsent();
     void setupInventoryIsBoundedAndReadOnly();
+    void lockedSetupInventoryIsAdvisory();
 };
