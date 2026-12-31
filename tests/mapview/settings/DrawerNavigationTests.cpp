@@ -176,6 +176,8 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     const auto otherStopsKey = QStringLiteral("widgets/%1/averageSpeed/skipStops").arg(otherProfile);
     settings.setValue(QStringLiteral("widgets/default/averageSpeed/skipStops"), true);
     settings.setValue(otherStopsKey, true);
+    settings.setValue(QStringLiteral("widgets/default/placement/average_speed"), QStringLiteral("left"));
+    settings.setValue(QStringLiteral("widgets/%1/placement/average_speed").arg(otherProfile), QStringLiteral("top"));
     QQmlApplicationEngine engine;
     QQmlComponent relay(&engine);
     relay.setData(R"(import QtQml
@@ -386,6 +388,19 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     profiles.setActive(QStringLiteral("default"));
     QCOMPARE(profiles.widgets(), defaultBeforeSwitch);
     QVERIFY(!addDialog->property("visible").toBool());
+    QVERIFY(CheckedTouch::tapControl(window, touch, add));
+    QTRY_VERIFY(addDialog->property("opened").toBool());
+    QVERIFY(search->setProperty("text", QStringLiteral("average speed")));
+    QTRY_VERIFY(item("addPanelWidget-average_speed"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("addPanelWidget-average_speed")));
+    QTRY_VERIFY(speedDialog->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(speedDialog, "accept"));
+    QTRY_VERIFY(!addDialog->property("opened").toBool());
+    QCOMPARE(settings.value(QStringLiteral("widgets/default/placement/average_speed")).toString(), QStringLiteral("right"));
+    QVERIFY(settings.value(QStringLiteral("widgets/default/enabled")).toStringList().contains(QStringLiteral("average_speed")));
+    QCOMPARE(settings.value(QStringLiteral("widgets/%1/placement/average_speed").arg(otherProfile)).toString(), QStringLiteral("top"));
+    QVERIFY(!settings.value(QStringLiteral("widgets/%1/enabled").arg(otherProfile)).toStringList().contains(QStringLiteral("average_speed")));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("average_speed"), false));
     auto ids = [&profiles](const QString &orientation) {
         QStringList result;
         for (const auto &widget : profiles.widgetsForLayout(orientation))
