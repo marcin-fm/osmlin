@@ -214,6 +214,8 @@ Kirigami.ScrollablePage {
                         id: panelRow
                         required property var modelData
                         required property int index
+                        objectName: "panelWidget-" + modelData.id
+                        readonly property bool widgetEnabled: modelData.enabled
                         Layout.fillWidth: true
                         Layout.minimumHeight: page.compactLayout ? Kirigami.Units.gridUnit * 2.5 : 0
                         QQC.Label {
