@@ -181,6 +181,33 @@ private slots:
         Fixture f;
         f.prepare(false);
         const auto active = read(f.file);
+        // A complete, independently usable older generation must not become
+        // a fallback when the selected one is damaged or missing.
+        const auto previous = uuid();
+        const auto prior = f.dir + "/" + name(previous);
+        write(prior, active);
+        {
+            QSettings settings(prior, QSettings::IniFormat);
+            settings.setValue("setup/generation", previous);
+            settings.sync();
+            QCOMPARE(settings.status(), QSettings::NoError);
+        }
+        const auto current = f.selector;
+        f.selector.insert("generation", previous);
+        f.selector.insert("file", name(previous));
+        f.retain(name(f.generation));
+        f.save();
+        const auto before = snapshot(f.root.path());
+        {
+            DesktopActivation owner(f.dir);
+            QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+            QCOMPARE(SetupSelector::selected(FirstSetup(owner, f.dir)), prior);
+        }
+        QCOMPARE(snapshot(f.root.path()), before);
+        f.selector = current;
+        f.retain(name(previous));
+        f.save();
+        f.cold("separate");
         QVERIFY(QFile::remove(f.file));
         f.cold("refuse");
         for (const auto &key : {"setup/id", "setup/generation", "storage/data", "storage/mediaDevice"}) {
@@ -192,6 +219,8 @@ private slots:
             }
             f.cold("refuse");
         }
+        write(f.file, read(prior));
+        f.cold("refuse");
         write(f.file, active);
         f.selector.insert("generation", uuid());
         f.save();
@@ -233,6 +262,21 @@ private slots:
         Fixture f;
         f.prepare(false);
         const auto original = f.selector;
+        const auto initial = read(f.old);
+        write(f.old, "changed");
+        f.cold("refuse");
+        QVERIFY(QFile::remove(f.old));
+        f.cold("refuse");
+        write(f.old, initial);
+        for (const auto &invalid : {QString("../settings-v1.ini"), QString("SETTINGS-v1.ini"),
+                                    QString("settings-invalid.ini")}) {
+            auto prior = original.value("retained").toArray().first().toObject();
+            prior.insert("file", invalid);
+            f.selector.insert("retained", QJsonArray{prior});
+            f.save();
+            f.cold("refuse");
+        }
+        f.selector = original;
         for (const auto &bad : {QString("settings-v1.ini"), name(f.generation)}) {
             f.retain(bad);
             f.save();
