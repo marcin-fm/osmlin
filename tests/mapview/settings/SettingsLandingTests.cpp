@@ -165,6 +165,9 @@ void PreferencesTest::opensSettingsLanding()
     auto *startup = item("globalSettingsStartupProfile");
     QVERIFY(remember && startup && item("globalSettingsStorage")
             && item("globalSettingsLanguage"));
+    QVERIFY(item("globalSettingsScope"));
+    QVERIFY(item("globalSettingsHistory"));
+    QVERIFY(!item("globalSettingsHistory")->isVisible());
     profiles.setStartup(QStringLiteral("bicycle"));
     QTRY_COMPARE(startup->property("currentValue").toString(), QStringLiteral("bicycle"));
     const bool remembered = profiles.rememberLast();
