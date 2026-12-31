@@ -9,6 +9,7 @@ class MediaNotesTest : public QObject
 private slots:
     void managesMediaNotes();
     void preservesDerivedNotesAfterDisappearance();
+    void preservesStagedPhotoDuringStorageChanges();
     void readsRecordingDates();
     void sortsRecordingsByMetadata();
     void managesMediaNoteLifecycle();

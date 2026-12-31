@@ -1582,6 +1582,7 @@ if(BUILD_TESTING)
         tests/mapview/media/MediaNotesTest.h
         src/desktop/DesktopActivation.cpp
         tests/mapview/media/MediaNotesTests.cpp
+        tests/mapview/media/MediaCaptureStorageTests.cpp
         tests/mapview/media/MediaLibraryInteractionTests.cpp
         tests/mapview/media/MediaNotesLifecycleTests.cpp
         tests/mapview/media/MediaNotesDurationTests.cpp

@@ -13,6 +13,9 @@
 #include <QTemporaryDir>
 
 #include <cmath>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace {
 struct AudioFormat {
@@ -85,7 +88,41 @@ MediaCapture::MediaCapture(MediaNotes &notes, CameraFactory cameraFactory,
     }, Qt::QueuedConnection);
 }
 
-MediaCapture::~MediaCapture() = default;
+MediaCapture::~MediaCapture()
+{
+    // Keep the stage and its descriptors alive through backend teardown.
+    if (m_staging && !stagingAvailable())
+        m_staging->setAutoRemove(false);
+}
+
+void MediaCapture::DirectoryPins::reset()
+{
+    if (stage >= 0)
+        ::close(stage);
+    if (library >= 0)
+        ::close(library);
+    stage = library = -1;
+}
+
+bool MediaCapture::stagingAvailable() const
+{
+    if (!m_notes.m_check)
+        return true;
+    struct stat expected {}, actual {};
+    return m_staging && m_pins.stage >= 0 && ::fstat(m_pins.stage, &expected) == 0
+        && ::lstat(QFile::encodeName(m_staging->path()).constData(), &actual) == 0
+        && actual.st_dev == expected.st_dev && actual.st_ino == expected.st_ino;
+}
+
+void MediaCapture::clearStaging()
+{
+    // Never recursively remove a substituted directory. The pinned parent
+    // keeps cleanup on the original library when its pathname disappears.
+    if (m_staging && !stagingAvailable())
+        m_staging->setAutoRemove(false);
+    m_staging.reset();
+    m_pins.reset();
+}
 
 bool MediaCapture::prepare(const QPointF &location)
 {
@@ -104,11 +141,21 @@ bool MediaCapture::prepare(const QPointF &location)
 
 bool MediaCapture::prepareStaging()
 {
-    if (m_notes.prepareDirectory())
-        m_staging = std::make_unique<QTemporaryDir>(QDir(m_notes.m_directory).filePath(".capture-XXXXXX"));
-    if (m_staging && m_staging->isValid())
+    if (m_notes.prepareDirectory()) {
+        QString parent = m_notes.m_directory;
+        if (m_notes.m_check) {
+            m_pins.library = ::open(QFile::encodeName(parent).constData(), O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC | O_RDONLY);
+            parent = QStringLiteral("/proc/self/fd/%1").arg(m_pins.library);
+        }
+        if (!m_notes.m_check || (m_pins.library >= 0 && QFileInfo(parent).isDir() && m_notes.prepareDirectory()))
+            m_staging = std::make_unique<QTemporaryDir>(QDir(parent).filePath(".capture-XXXXXX"));
+        if (m_notes.m_check && m_staging && m_staging->isValid())
+            m_pins.stage = ::open(QFile::encodeName(m_staging->path()).constData(),
+                                 O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC | O_RDONLY);
+    }
+    if (m_staging && m_staging->isValid() && stagingAvailable())
         return true;
-    m_staging.reset();
+    clearStaging();
     setError(m_notes.error().isEmpty() ? tr("Could not create the media notes folder.") : m_notes.error());
     setState(Idle);
     return false;
@@ -320,6 +367,10 @@ void MediaCapture::takePhoto()
 {
     if (m_state != PhotoPreview || !photoReady())
         return;
+    if (!stagingAvailable()) {
+        setError(tr("The capture folder is unavailable."));
+        return;
+    }
     m_photoPath = m_staging->filePath(QStringLiteral("photo.jpg"));
     setState(TakingPhoto);
     m_imageRequest = m_imageCapture.captureToFile(m_photoPath);
@@ -363,6 +414,10 @@ void MediaCapture::finishPhoto(bool keep)
     releaseCamera();
     QString savedId;
     if (keep) {
+        if (!stagingAvailable()) {
+            setError(tr("The capture folder is unavailable."));
+            return;
+        }
         savedId = m_notes.saveCapture(m_photoPath, m_location);
         if (savedId.isEmpty()) {
             setError(m_notes.error());
@@ -370,7 +425,7 @@ void MediaCapture::finishPhoto(bool keep)
         }
     }
     m_photoPath.clear();
-    m_staging.reset();
+    clearStaging();
     setState(Idle);
     emit photoPreviewChanged();
     if (!savedId.isEmpty())
@@ -393,6 +448,12 @@ void MediaCapture::finish()
     QString savedId;
     const bool video = m_camera != nullptr;
     if (m_keep && m_staging) {
+        if (!stagingAvailable() || (m_notes.m_check && !m_notes.prepareDirectory())) {
+            setError(tr("The capture folder is unavailable."));
+            m_keep = false;
+            setState(Recording);
+            return;
+        }
         if (m_receivedMedia && m_recorder.error() == QMediaRecorder::NoError) {
             const auto recording = m_recorder.actualLocation().toLocalFile();
             if (QFileInfo(recording).absolutePath() == m_staging->path())
@@ -414,7 +475,7 @@ void MediaCapture::finish()
     if (video || m_preview)
         releaseCamera();
     m_keep = false;
-    m_staging.reset();
+    clearStaging();
     setState(Idle);
     if (!savedId.isEmpty())
         emit saved(savedId);
