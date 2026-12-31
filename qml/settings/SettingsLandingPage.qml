@@ -149,6 +149,7 @@ Kirigami.ScrollablePage {
                 }
                 QQC.Switch {
                     objectName: "settingsEnableProfile-" + profileRow.modelData.id
+                    Layout.minimumHeight: 48
                     visible: profileRow.modelData.id !== "default"
                     Accessible.name: qsTr("Enable profile: %1").arg(profileRow.modelData.label)
                     checked: profileRow.modelData.available
