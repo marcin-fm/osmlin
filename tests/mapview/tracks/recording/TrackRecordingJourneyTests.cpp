@@ -51,8 +51,33 @@ void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
         QCOMPARE(recorder.interval(), 10);
         return;
     }
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
+    const auto writerRoot = qEnvironmentVariable("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT");
+    if (writerRoot.isEmpty()) {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto run = [&](const QString &variable) {
+            QProcess process;
+            auto environment = QProcessEnvironment::systemEnvironment();
+            environment.insert(variable, root.path());
+            process.setProcessEnvironment(environment);
+            process.start(QCoreApplication::applicationFilePath(),
+                          {QStringLiteral("importedRecordingIntervalControlsSyntheticSampling")});
+            if (!process.waitForFinished(60000)) {
+                process.kill();
+                process.waitForFinished();
+                return false;
+            }
+            if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+                qWarning().noquote() << process.readAllStandardOutput() << process.readAllStandardError();
+                return false;
+            }
+            return true;
+        };
+        QVERIFY(run(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT")));
+        QVERIFY(run(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_COLD_ROOT")));
+        return;
+    }
+    QDir directory(writerRoot);
     const auto archive = directory.filePath(QStringLiteral("synthetic.osf"));
     const QByteArray items = R"({"version":3,"items":[{"type":"PROFILE","appMode":{"stringKey":"car","routingProfile":"CAR"},"file":"/profile_car.json"}]})";
     const QByteArray prefs = R"({"save_track_interval":"12000","save_global_track_interval":"30000"})";
