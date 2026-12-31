@@ -374,6 +374,7 @@ void LocationTest::updatesViewAngleCompass()
     });
     QQuickWindow window;
     MapView map(window.contentItem());
+    map.setOrientation(MapView::NorthUp);
     MapLocation location(new TestPositionSource);
     map.setLocation(&location);
     QVERIFY(!factory.backend);
