@@ -194,6 +194,10 @@ Item {
             mapView: navigation.mapView
             onCloseRequested: navigation.popPage()
             onWidgetsRequested: navigation.pageStack.push(widgetsPage)
+            onPanelRequested: panel => navigation.pageStack.push(widgetsPage, {
+                initialPanel: panel,
+                initialLayout: navigation.mapView.width > navigation.mapView.height ? "landscape" : "portrait"
+            })
             onQuickActionsRequested: navigation.pageStack.push(quickActionsPage)
         }
     }
