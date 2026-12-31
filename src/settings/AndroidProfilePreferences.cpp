@@ -212,6 +212,7 @@ QJsonObject AndroidProfilePreferences::exportPreferences(const QSettings &settin
     const int recordingSeconds = options.value(QStringLiteral("interval")).toInt(&validInterval);
     const auto baseline = options.value(QStringLiteral("_archiveIntervalBaseline")).toMap();
     const bool unchangedUnsupported = !baseline.isEmpty()
+        && !baseline.value(QStringLiteral("edited")).toBool()
         && baseline.value(QStringLiteral("value")).toInt()
             == qBound(0, options.value(QStringLiteral("interval"), 5).toInt(), 300);
     if (!unchangedUnsupported && validInterval && recordingSeconds >= 0 && recordingSeconds <= 300)

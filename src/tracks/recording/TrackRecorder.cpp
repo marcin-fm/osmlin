@@ -319,6 +319,14 @@ bool TrackRecorder::setOptions(int interval, int minimumDistance, int maximumAcc
     if (interval == m_interval && minimumDistance == m_minimumDistance
         && maximumAccuracy == m_maximumAccuracy && minimumSpeed == m_minimumSpeed)
         return true;
+    if (interval != m_interval && m_settings) {
+        const auto key = optionsKey(m_profiles);
+        auto options = m_settings->value(key).toMap();
+        const auto marker = QStringLiteral("_archiveIntervalBaseline");
+        if (options.contains(marker))
+            options.insert(marker, QVariantMap{{QStringLiteral("edited"), true}});
+        m_settings->setValue(key, options);
+    }
     m_interval = interval;
     m_minimumDistance = minimumDistance;
     m_maximumAccuracy = maximumAccuracy;
