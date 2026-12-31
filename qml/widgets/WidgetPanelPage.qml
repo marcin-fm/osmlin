@@ -18,6 +18,7 @@ Kirigami.ScrollablePage {
     property bool externalSensorsAvailable: false
     property bool developmentAvailable: false
     property string selectedPanel: initialPanel
+    readonly property var activeProfile: profiles.profiles.find(profile => profile.id === profiles.active)
     readonly property var panels: WidgetPanels.panels()
     // The catalog is an explicit dependency so compiled QML reevaluates after edits.
     readonly property var orderedWidgets: ordered(profiles.widgets, layout)
@@ -34,6 +35,32 @@ Kirigami.ScrollablePage {
         icon.name: "go-previous"
         onTriggered: page.closeRequested()
     }
+    header: QQC.Button {
+        objectName: "widgetPanelProfile"
+        text: qsTr("Profile: %1").arg(page.activeProfile?.label ?? "")
+        Accessible.name: text
+        onClicked: profileNameDialog.open()
+        contentItem: QQC.Label {
+            text: parent.text
+            elide: Text.ElideMiddle
+        }
+    }
+
+    QQC.Dialog {
+        id: profileNameDialog
+        objectName: "widgetProfileNameDialog"
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+        title: qsTr("Profile")
+        modal: true
+        standardButtons: QQC.Dialog.Close
+        contentItem: QQC.Label {
+            objectName: "widgetProfileFullName"
+            text: page.activeProfile?.label ?? ""
+            wrapMode: Text.Wrap
+        }
+    }
 
     QQC.Dialog {
         id: addDialog
@@ -44,26 +71,91 @@ Kirigami.ScrollablePage {
         y: (parent.height - height) / 2
         width: Math.max(0, Math.min(parent.width - 2 * margins, Kirigami.Units.gridUnit * 24))
         height: Math.max(0, Math.min(parent.height - 2 * margins, Kirigami.Units.gridUnit * 30))
-        title: qsTr("Add widget")
+        title: qsTr("Add widget — %1").arg(page.title)
         modal: true
+        onAboutToShow: {
+            catalogSearch.clear()
+            catalogList.positionViewAtBeginning()
+        }
         standardButtons: QQC.Dialog.Close
-        contentItem: ListView {
-            clip: true
-            model: page.profiles.widgets.filter(widget => widget.placement !== undefined && !widget.enabled
-                && WidgetPanels.available(widget.panel, page.recordingAvailable, page.vehicleMetricsAvailable,
-                                          page.externalSensorsAvailable, page.developmentAvailable))
-            delegate: QQC.ItemDelegate {
-                required property var modelData
-                width: ListView.view.width
-                text: modelData.label
-                objectName: "addPanelWidget-" + modelData.id
-                onClicked: {
-                    page.profiles.setWidgetPlacement(modelData.id, page.selectedPanel)
-                    page.profiles.setWidgetVisible(modelData.id, true)
-                    addDialog.close()
+        contentItem: ColumnLayout {
+            QQC.Button {
+                objectName: "widgetCatalogProfile"
+                Layout.fillWidth: true
+                text: qsTr("Profile: %1").arg(page.activeProfile?.label ?? "")
+                Accessible.name: text
+                onClicked: profileNameDialog.open()
+                contentItem: QQC.Label {
+                    text: parent.text
+                    elide: Text.ElideMiddle
                 }
             }
-            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+            RowLayout {
+                Layout.fillWidth: true
+                QQC.TextField {
+                    id: catalogSearch
+                    objectName: "widgetCatalogSearch"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Search widgets")
+                    onTextChanged: catalogList.positionViewAtBeginning()
+                }
+                QQC.ToolButton {
+                    objectName: "widgetCatalogClear"
+                    icon.name: "edit-clear"
+                    Accessible.name: qsTr("Clear search")
+                    enabled: catalogSearch.length > 0
+                    onClicked: catalogSearch.clear()
+                }
+            }
+            QQC.Label {
+                objectName: "widgetCatalogEmpty"
+                Layout.fillWidth: true
+                visible: catalogList.count === 0
+                text: catalogSearch.text.trim().length ? qsTr("No matching widgets") : qsTr("No widgets available")
+                wrapMode: Text.Wrap
+            }
+            ListView {
+                id: catalogList
+                objectName: "widgetCatalogList"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: WidgetPanels.categories().map(category => ({
+                    key: category.key, title: category.title,
+                    matches: page.profiles.widgets.filter(widget =>
+                        widget.panel === category.key && widget.placement !== undefined && !widget.enabled
+                        && WidgetPanels.available(widget.panel, page.recordingAvailable, page.vehicleMetricsAvailable,
+                                                  page.externalSensorsAvailable, page.developmentAvailable)
+                        && (!catalogSearch.text.trim().length
+                            || widget.label.toLocaleLowerCase().includes(catalogSearch.text.trim().toLocaleLowerCase())
+                            || category.title.toLocaleLowerCase().includes(catalogSearch.text.trim().toLocaleLowerCase())))
+                })).filter(category => category.matches.length)
+                delegate: Column {
+                    required property var modelData
+                    width: ListView.view.width
+                    Kirigami.Heading {
+                        width: parent.width
+                        level: 3
+                        text: parent.modelData.title
+                    }
+                    Repeater {
+                        model: parent.modelData.matches
+                        QQC.ItemDelegate {
+                            required property var modelData
+                            width: parent ? parent.width : 0
+                            text: modelData.label
+                            objectName: "addPanelWidget-" + modelData.id
+                            onClicked: {
+                                const id = modelData.id
+                                page.profiles.setWidgetPlacement(id, page.selectedPanel)
+                                page.profiles.setWidgetVisible(id, true)
+                                addDialog.close()
+                            }
+                        }
+                    }
+                }
+                QQC.ScrollBar.vertical: QQC.ScrollBar {}
+            }
         }
     }
 
