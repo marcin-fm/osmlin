@@ -1,6 +1,7 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/FramePresentation.h"
 #include "ProfilesTestSupport.h"
 
 #include <QCoreApplication>
