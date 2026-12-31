@@ -18,6 +18,7 @@ Kirigami.ScrollablePage {
     signal closeRequested
     signal globalRequested
     signal configureRequested
+    signal editProfileRequested(string profileId)
     signal importRequested
     signal exportRequested
     signal localBackupRequested
@@ -114,28 +115,27 @@ Kirigami.ScrollablePage {
             Layout.margins: Kirigami.Units.largeSpacing
         }
         Repeater {
-            model: page.profiles.profiles.filter(profile => profile.id !== "default")
-            ContrastSwitchDelegate {
+            model: page.profiles.profiles
+            RowLayout {
                 id: profileRow
                 required property var modelData
-                objectName: "settingsEnableProfile-" + modelData.id
                 Layout.fillWidth: true
                 Layout.minimumHeight: 48
-                text: modelData.label
-                checked: modelData.available
-                contentItem: Item {
-                    readonly property real switchSpace: profileRow.indicator.width + profileRow.spacing
-                    implicitWidth: profileContent.implicitWidth + switchSpace
-                    implicitHeight: profileContent.implicitHeight
-                    RowLayout {
-                        id: profileContent
-                        objectName: "profileSwitchContent"
-                        x: profileRow.mirrored ? parent.switchSpace : 0
-                        width: Math.max(0, parent.width - parent.switchSpace)
-                        height: parent.height
+                spacing: 0
+                QQC.ItemDelegate {
+                    id: profileEdit
+                    objectName: "settingsEditProfile-" + profileRow.modelData.id
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.minimumHeight: 48
+                    activeFocusOnTab: true
+                    text: profileRow.modelData.label
+                    Accessible.name: qsTr("Configure profile: %1").arg(text)
+                    onClicked: page.editProfileRequested(profileRow.modelData.id)
+                    contentItem: RowLayout {
                         spacing: Kirigami.Units.mediumSpacing
                         Kirigami.Icon {
-                            source: modelData.icon
+                            source: profileRow.modelData.icon
                             isMask: true
                             color: Kirigami.Theme.textColor
                             Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
@@ -143,12 +143,19 @@ Kirigami.ScrollablePage {
                         }
                         QQC.Label {
                             Layout.fillWidth: true
-                            text: modelData.label
+                            text: profileEdit.text
                             elide: Text.ElideRight
                         }
                     }
                 }
-                onToggled: page.profiles.setAvailable(modelData.id, checked)
+                QQC.Switch {
+                    objectName: "settingsEnableProfile-" + profileRow.modelData.id
+                    Layout.minimumHeight: 48
+                    visible: profileRow.modelData.id !== "default"
+                    Accessible.name: qsTr("Enable profile: %1").arg(profileRow.modelData.label)
+                    checked: profileRow.modelData.available
+                    onToggled: page.profiles.setAvailable(profileRow.modelData.id, checked)
+                }
             }
         }
         SettingsRow {

@@ -113,13 +113,34 @@ void ApplicationProfiles::setAltitudeUnit(UnitFormatter::AltitudeUnit unit)
 
 UnitFormatter::AngleUnit ApplicationProfiles::angleUnit() const
 {
+    return static_cast<UnitFormatter::AngleUnit>(angleUnitForProfile(m_active));
+}
+
+int ApplicationProfiles::angleUnitForProfile(const QString &id) const
+{
+    if (!hasProfile(id))
+        return -1;
     bool valid = false;
-    const auto saved = m_settings.value(unitKey(QStringLiteral("angle"))).toInt(&valid);
+    const auto saved = m_settings.value(QStringLiteral("units/%1/angle").arg(id)).toInt(&valid);
     return valid && saved >= UnitFormatter::SignedDegrees && saved <= UnitFormatter::Mils
-        ? static_cast<UnitFormatter::AngleUnit>(saved) : UnitFormatter::SignedDegrees;
+        ? saved : UnitFormatter::SignedDegrees;
 }
 
 void ApplicationProfiles::setAngleUnit(UnitFormatter::AngleUnit unit)
 {
-    setUnit(QStringLiteral("angle"), unit, UnitFormatter::Mils);
+    setAngleUnitForProfile(m_active, unit);
+}
+
+bool ApplicationProfiles::setAngleUnitForProfile(const QString &id, int unit)
+{
+    if (!hasProfile(id) || unit < UnitFormatter::SignedDegrees || unit > UnitFormatter::Mils)
+        return false;
+    const auto key = QStringLiteral("units/%1/angle").arg(id);
+    if (m_settings.value(key, -1).toInt() != unit) {
+        m_settings.setValue(key, unit);
+        emit profileAngleUnitChanged(id);
+        if (id == m_active)
+            emit unitsChanged();
+    }
+    return true;
 }
