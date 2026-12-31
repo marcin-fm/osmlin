@@ -38,6 +38,15 @@ using namespace MapViewTestSupport;
 void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
 {
     const auto coldRoot = qEnvironmentVariable("OSMLIN_SYNTHETIC_INTERVAL_COLD_ROOT");
+    const auto writerRoot = qEnvironmentVariable("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT");
+    const auto stageToken = qEnvironmentVariable("OSMLIN_SYNTHETIC_INTERVAL_STAGE");
+    if (!coldRoot.isEmpty() || !writerRoot.isEmpty()) {
+        QVERIFY2(stageToken == QStringLiteral("orchestrated") && (coldRoot.isEmpty() != writerRoot.isEmpty()),
+                 "Synthetic stage variables require the parent orchestrator");
+    } else {
+        QVERIFY2(stageToken.isEmpty() && qEnvironmentVariableIsEmpty("OSMLIN_SYNTHETIC_INTERVAL_PERSIST_60"),
+                 "Unexpected inherited synthetic stage variables");
+    }
     if (!coldRoot.isEmpty()) {
         QSettings settings(coldRoot + QStringLiteral("/settings.ini"), QSettings::IniFormat);
         ApplicationProfiles profiles(settings);
@@ -62,7 +71,6 @@ void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
         qInfo("SYNTHETIC_READER_COMPLETE");
         return;
     }
-    const auto writerRoot = qEnvironmentVariable("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT");
     if (writerRoot.isEmpty()) {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -72,6 +80,7 @@ void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
             environment.remove(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT"));
             environment.remove(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_COLD_ROOT"));
             environment.remove(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_PERSIST_60"));
+            environment.insert(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_STAGE"), QStringLiteral("orchestrated"));
             environment.insert(variable, path);
             if (persist60)
                 environment.insert(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_PERSIST_60"), QStringLiteral("1"));
@@ -92,6 +101,18 @@ void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
         };
         QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("live"))));
         QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("cold"))));
+        QProcess negative;
+        auto inherited = QProcessEnvironment::systemEnvironment();
+        inherited.remove(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_STAGE"));
+        inherited.remove(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_COLD_ROOT"));
+        inherited.remove(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_PERSIST_60"));
+        inherited.insert(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT"), root.filePath(QStringLiteral("live")));
+        negative.setProcessEnvironment(inherited);
+        negative.start(QCoreApplication::applicationFilePath(),
+                       {QStringLiteral("importedRecordingIntervalControlsSyntheticSampling")});
+        QVERIFY(negative.waitForFinished(30000));
+        QVERIFY(negative.exitStatus() == QProcess::NormalExit && negative.exitCode() != 0);
+        QVERIFY(negative.readAllStandardOutput().contains("Synthetic stage variables require the parent orchestrator"));
         QVERIFY(run(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT"), root.filePath(QStringLiteral("live")), "SYNTHETIC_WRITER_COMPLETE", false));
         QVERIFY(run(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT"), root.filePath(QStringLiteral("cold")), "SYNTHETIC_WRITER_COMPLETE", true));
         QVERIFY(run(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_COLD_ROOT"), root.filePath(QStringLiteral("cold")), "SYNTHETIC_READER_COMPLETE", false));
