@@ -142,7 +142,7 @@ Kirigami.ScrollablePage {
                         model: parent.modelData.matches
                         QQC.ItemDelegate {
                             required property var modelData
-                            width: parent.width
+                            width: parent ? parent.width : 0
                             text: modelData.label
                             objectName: "addPanelWidget-" + modelData.id
                             onClicked: {
