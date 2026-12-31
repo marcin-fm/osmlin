@@ -601,6 +601,7 @@ set(osmlin_qml_files
     qml/map/CompactMapActions.qml
     qml/map/CompactMapTopActions.qml
     qml/map/ConfigureMapPage.qml
+    qml/map/DistanceByTapDialog.qml
     qml/map/configuration/ConfigureMapWorkflow.qml
     qml/map/CoordinateGridDialog.qml
     qml/map/configuration/RasterSourceChooser.qml
