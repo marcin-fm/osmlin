@@ -26,6 +26,14 @@ QQC.Popup {
         id: startupChoice
         Layout.fillWidth: true
         implicitHeight: Math.max(48, implicitContentHeight + topPadding + bottomPadding)
+        contentItem: QQC.Label {
+            text: startupChoice.text
+            wrapMode: Text.Wrap
+            verticalAlignment: Text.AlignVCenter
+            color: startupChoice.palette.text
+            leftPadding: startupChoice.mirrored ? startupChoice.indicator.width + startupChoice.spacing : 0
+            rightPadding: startupChoice.mirrored ? 0 : startupChoice.indicator.width + startupChoice.spacing
+        }
         indicator: Rectangle {
             x: startupChoice.mirrored ? startupChoice.leftPadding : startupChoice.width - width - startupChoice.rightPadding
             y: (startupChoice.height - height) / 2
@@ -59,6 +67,13 @@ QQC.Popup {
                 font.bold: true
                 Layout.fillWidth: true
                 Layout.margins: 16
+            }
+            QQC.Label {
+                objectName: "profileStartupScope"
+                text: qsTr("All profiles")
+                Layout.fillWidth: true
+                Layout.leftMargin: 16
+                Layout.rightMargin: 16
             }
             QQC.Label {
                 text: qsTranslate("ProfilesPage", "Select the profile that will be used on application start.")

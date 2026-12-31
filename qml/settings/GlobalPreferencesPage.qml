@@ -19,6 +19,13 @@ Kirigami.ScrollablePage {
     signal storageRequested
     signal historyRequested
 
+    ProfileStartupSheet {
+        id: startupSheet
+        profiles: page.profiles
+        availableProfileOptions: page.profiles.profiles.filter(profile => profile.available)
+        selectionColor: Kirigami.Theme.highlightColor
+    }
+
     actions: Kirigami.Action {
         text: qsTr("Back")
         icon.name: "go-previous"
@@ -49,6 +56,13 @@ Kirigami.ScrollablePage {
         }
         QQC.Label {
             text: qsTr("Default profile")
+        }
+        QQC.Button {
+            objectName: "globalSettingsStartupEditor"
+            text: page.profiles.rememberLast ? qsTr("Last used")
+                : (page.profiles.profiles.find(profile => profile.id === page.profiles.startup)?.label ?? "")
+            Accessible.name: qsTr("Default profile, all profiles: %1").arg(text)
+            onClicked: startupSheet.open()
         }
         QQC.ComboBox {
             objectName: "globalSettingsStartupProfile"
