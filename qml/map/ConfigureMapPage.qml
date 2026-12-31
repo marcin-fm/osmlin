@@ -140,44 +140,10 @@ Kirigami.ScrollablePage {
         dialogWidth: page.standardDialogWidth
     }
 
-    QQC.Dialog {
+    DistanceByTapDialog {
         id: distanceByTap
-        objectName: "distanceByTapDialog"
-        title: qsTr("Distance by tap")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: page.standardDialogWidth
-        modal: true
-        standardButtons: QQC.Dialog.Close
-
-        ColumnLayout {
-            width: parent.width
-            QQC.Switch {
-                objectName: "showDistanceByTap"
-                text: qsTr("Show distance by tap")
-                checked: page.mapView.distanceByTap
-                VerticalTouchSwipeGuard { id: distanceSwipe }
-                onToggled: {
-                    if (distanceSwipe.swiped) {
-                        checked = Qt.binding(() => page.mapView.distanceByTap)
-                        return
-                    }
-                    page.mapView.distanceByTap = checked
-                }
-            }
-            QQC.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: qsTr("Tap the map to measure from your location, or tap with two fingers to measure between them.")
-            }
-            QQC.ComboBox {
-                objectName: "distanceByTapTextSize"
-                Accessible.name: qsTr("Text size")
-                enabled: page.mapView.distanceByTap
-                model: [qsTr("Normal"), qsTr("Large")]
-                currentIndex: page.mapView.distanceByTapLarge ? 1 : 0
-                onActivated: index => page.mapView.distanceByTapLarge = index === 1
-            }
-        }
+        mapView: page.mapView
+        dialogWidth: page.standardDialogWidth
     }
 
     MapLanguageDialog {
