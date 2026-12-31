@@ -180,19 +180,6 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
     QVERIFY(layersReady(window));
     auto *touch = QTest::createTouchDevice();
     const auto tap = MapComboTouch::makeTap(window, touch);
-    auto *list = sceneItem(window->contentItem(), QStringLiteral("mapConfigurationList"));
-    QVERIFY(list);
-    const auto entries = list->property("model").toList();
-    int appearanceIndex = 0;
-    while (appearanceIndex < entries.size()
-           && !entries.at(appearanceIndex).toMap().value(QStringLiteral("appearance")).toBool())
-        ++appearanceIndex;
-    QVERIFY(appearanceIndex < entries.size());
-    const auto revealAppearance = [&] {
-        return QMetaObject::invokeMethod(list, "positionViewAtIndex",
-                                         Q_ARG(int, appearanceIndex), Q_ARG(int, 2));
-    };
-    QVERIFY(revealAppearance());
     QVERIFY(tap(QStringLiteral("mapAppearance")));
     auto *appearanceDialog = window->findChild<QObject *>(QStringLiteral("mapAppearanceDialog"));
     QTRY_VERIFY(appearanceDialog && appearanceDialog->property("opened").toBool());
@@ -228,8 +215,6 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
 
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QVERIFY(layersReady(window));
-    list = sceneItem(window->contentItem(), QStringLiteral("mapConfigurationList"));
-    QVERIFY(list && revealAppearance());
     QVERIFY(tap(QStringLiteral("mapAppearance")));
     auto *page = sceneItem(window->contentItem(), QStringLiteral("configureMapPage"));
     QVERIFY(page);
