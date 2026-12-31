@@ -34,8 +34,8 @@ ColumnLayout {
                     required property var modelData
                     objectName: "configureMapProfile-" + modelData.id
                     text: modelData.label
-                    checkable: true
-                    checked: tabs.profiles?.active === modelData.id
+                    highlighted: tabs.profiles?.active === modelData.id
+                    Accessible.description: highlighted ? qsTr("Active profile") : ""
                     onClicked: tabs.profileRequested(modelData.id)
                 }
             }

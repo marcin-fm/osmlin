@@ -17,8 +17,27 @@ QtObject {
     required property real dialogWidth
     required property Item popupParent
 
-    function chooseLocal(role) { rasterSourceDialog.choose(role) }
-    function chooseOnline(role) { onlineSourcesDialog.choose(role) }
+    property int selectionGeneration: 0
+    property var activePicker: null
+    function chooseLocal(role) { selectionGeneration++; rasterSourceDialog.choose(role) }
+    function chooseOnline(role) { selectionGeneration++; onlineSourcesDialog.choose(role) }
+    function cancelSelection() {
+        selectionGeneration++
+        if (activePicker)
+            activePicker.close()
+        rasterSourceDialog.reject()
+        onlineSourcesDialog.reject()
+    }
+    function openPicker(component) {
+        const picker = component.createObject(chooser, { generation: selectionGeneration })
+        activePicker = picker
+        picker.open()
+    }
+    function finishPicker(picker) {
+        if (activePicker === picker)
+            activePicker = null
+        picker.destroy()
+    }
 
     function activate(role, source) {
         if (role === MapView.BaseRaster)
@@ -29,24 +48,29 @@ QtObject {
             mapView.rasterUnderlay = true
     }
 
-    property FileDialog filePicker: FileDialog {
-        id: rasterPicker
+    property Component filePicker: Component { FileDialog {
+        id: fileDialog
+        property int generation
         objectName: "rasterDatabasePicker"
         title: qsTranslate("ConfigureMapPage", "Choose an OsmAnd raster database")
         nameFilters: [qsTranslate("ConfigureMapPage", "OsmAnd raster databases (*.sqlitedb)")]
-        onAccepted: rasterSourceDialog.useSource(selectedFile)
-    }
+        onAccepted: { rasterSourceDialog.useSourceForRequest(selectedFile, generation); chooser.finishPicker(fileDialog) }
+        onRejected: chooser.finishPicker(fileDialog)
+    } }
 
-    property FolderDialog folderPicker: FolderDialog {
-        id: rasterFolderPicker
+    property Component folderPicker: Component { FolderDialog {
+        id: folderDialog
+        property int generation
         objectName: "rasterFolderPicker"
         title: qsTranslate("ConfigureMapPage", "Choose a folder containing downloaded tiles")
-        onAccepted: rasterSourceDialog.useSource(selectedFolder)
-    }
+        onAccepted: { rasterSourceDialog.useSourceForRequest(selectedFolder, generation); chooser.finishPicker(folderDialog) }
+        onRejected: chooser.finishPicker(folderDialog)
+    } }
 
     property QQC.Dialog localDialog: QQC.Dialog {
         id: rasterSourceDialog
         objectName: "rasterSourceDialog"
+        readonly property int requestGeneration: chooser.selectionGeneration
         property int role: MapView.BaseRaster
         property string sourceError
         property var downloadedSources: []
@@ -60,6 +84,11 @@ QtObject {
         }
 
         function useSource(url) {
+            useSourceForRequest(url, chooser.selectionGeneration)
+        }
+        function useSourceForRequest(url, generation) {
+            if (generation !== chooser.selectionGeneration)
+                return
             if (!chooser.mapView.setLocalRasterSource(role, url)) {
                 sourceError = qsTranslate("ConfigureMapPage", "No readable OsmAnd tiles were found in this source.")
                 return
@@ -95,13 +124,13 @@ QtObject {
                 objectName: "chooseRasterDatabase"
                 Layout.fillWidth: true
                 text: qsTranslate("ConfigureMapPage", "Open OsmAnd raster database…")
-                onClicked: rasterPicker.open()
+                onClicked: chooser.openPicker(chooser.filePicker)
             }
             QQC.Button {
                 objectName: "chooseRasterFolder"
                 Layout.fillWidth: true
                 text: qsTranslate("ConfigureMapPage", "Open tile folder…")
-                onClicked: rasterFolderPicker.open()
+                onClicked: chooser.openPicker(chooser.folderPicker)
             }
             QQC.Button {
                 Layout.fillWidth: true

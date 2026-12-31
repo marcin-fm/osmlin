@@ -1527,6 +1527,7 @@ if(BUILD_TESTING)
         tests/mapview/location/LocationWidgetTests.cpp
         tests/mapview/location/LocationTest.h
         tests/mapview/map/MapAppearanceTests.cpp
+        tests/mapview/map/configuration/ConfigureMapHierarchyTests.cpp
         tests/mapview/map/terrain/MapTerrainAppearanceTests.cpp
         tests/mapview/map/CoordinateGridTests.cpp
         tests/mapview/map/ExternalMapStyleTests.cpp

@@ -54,6 +54,7 @@ Kirigami.ScrollablePage {
     Connections {
         target: page.profiles
         function onActiveChanged() {
+            rasterChooser.cancelSelection()
             coordinateGrid.reject()
             appearance.reject()
             mapMode.reject()
