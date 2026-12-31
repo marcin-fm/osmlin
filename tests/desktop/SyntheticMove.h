@@ -18,7 +18,7 @@ public:
         PendingLinked, PendingRenamed, Pending, Copying, Copied, Staged,
         BeforeProposal, ProposalLinked, ProposalSynced,
         PreparedLinked, PreparedRenamed, Prepared, Linked, BeforeSync, Switched,
-        KeepLinked, KeepRenamed, Kept
+        KeepLinked, KeepRenamed, Kept, BeforeRestore, RestoreLinked, RestoreRenamed, RestoreSynced
     };
     using Checkpoint = std::function<bool(Step)>;
     explicit SyntheticMove(const FirstSetup &setup) : s(setup), root(setup.m_root) {}
@@ -160,6 +160,67 @@ public:
         return result;
     }
 
+    // Test-only alternative to Keep. No claim that these are the files
+    // present when the move was scheduled. Inspect closed synthetic trees.
+    struct Offer {
+        QUuid nonce;
+        QByteArray pending;
+        QString message;
+        bool operator==(const Offer &other) const
+        {
+            return nonce == other.nonce && pending == other.pending && message == other.message;
+        }
+    };
+
+    Offer inspectCurrent()
+    {
+        offered = {};
+        const auto pending = s.readRecord();
+        observed = inspect(pending, {});
+        if (observed.isEmpty())
+            return {};
+        const auto intent = QJsonDocument::fromJson(pending).object();
+        const auto prior = intent.value("previous").toObject();
+        offered = {QUuid::createUuid(), pending,
+            QStringLiteral("Use previous settings with the files there now\n"
+                           "Files may have changed since the move was requested.\n"
+                           "Settings: %1\nData: %2\nMedia: %3\nUnused target: %4")
+                .arg(root.filePath(prior.value("file").toString()), path(prior, "data"),
+                     path(prior, "media"), path(intent, "parent") + "/" + intent.value("generation").toString())};
+        return offered;
+    }
+
+    bool useCurrent(const Offer &response, bool confirm, const Checkpoint &hook = [](Step) { return true; })
+    {
+        const auto expected = std::exchange(offered, Offer{});
+        const auto bound = std::exchange(observed, QByteArray{});
+        if (!confirm || expected.nonce.isNull() || !(response == expected) || bound.isEmpty())
+            return false;
+        const auto prior = encode(QJsonDocument::fromJson(expected.pending).object().value("previous").toObject());
+        const auto check = [&](const QString &extra = {}) {
+            return inspect(expected.pending, extra) == bound;
+        };
+        if (!check() || !hook(Step::BeforeRestore) || !check())
+            return false;
+        const auto next = root.filePath("setup-v1.next");
+        const auto stage = [&](Step step) {
+            if (step != Step::RestoreLinked)
+                return hook(step);
+            QFile pinned(next);
+            if (!pinned.open(QFile::ReadOnly) || pinned.readAll() != prior || pinned.error() != QFile::NoError)
+                return false;
+            struct stat before {}, after {};
+            if (::fstat(pinned.handle(), &before) || !FirstSetup::privateFile(next)
+                || !check("setup-v1.next") || !hook(step) || !check("setup-v1.next"))
+                return false;
+            return FirstSetup::privateFile(next) && !::lstat(QFile::encodeName(next).constData(), &after)
+                && before.st_dev == after.st_dev && before.st_ino == after.st_ino
+                && pinned.seek(0) && pinned.readAll() == prior && pinned.error() == QFile::NoError;
+        };
+        return publish({}, prior, stage, Step::RestoreLinked, Step::RestoreRenamed)
+            && hook(Step::RestoreSynced) && s.readRecord() == prior && !Selector::selected(s).isEmpty();
+    }
+
     // Explicit recovery only for a complete proposed generation. No
     // resumption of a partial copy and no deletion of either tree.
     bool keepCurrent(const QByteArray &confirmedPending, const Checkpoint &checkpoint = [](Step) { return true; })
@@ -197,6 +258,57 @@ public:
     }
 
 private:
+    Offer offered;
+    QByteArray observed;
+    Q_DISABLE_COPY_MOVE(SyntheticMove)
+
+    QByteArray inspect(const QByteArray &bytes, const QString &extra) const
+    {
+        const auto intent = QJsonDocument::fromJson(bytes).object();
+        const auto prior = intent.value("previous").toObject();
+        const auto generation = intent.value("generation").toString();
+        const auto parent = path(intent, "parent");
+        const auto data = path(prior, "data"), media = path(prior, "media");
+        if (!s.owned() || bytes.isEmpty() || s.readRecord() != bytes || intent.size() != 6
+            || encode(intent) != bytes || intent.value("state") != "pending"
+            || !intent.value("moveMedia").isBool() || !Selector::uuid(generation)
+            || generation == prior.value("generation") || generation == prior.value("id")
+            || !validPrior(prior, intent.value("sha256").toString(), extra)
+            || recoveryPathsOverlap(parent, data) || recoveryPathsOverlap(parent, media)
+            || recoveryPathsOverlap(parent, s.m_root))
+            return {};
+        for (const auto &item : prior.value("retained").toArray())
+            if (item.toObject().value("file") == Selector::basename(generation))
+                return {};
+        const auto destination = inspectRecoverySelection(parent);
+        if (!destination.candidate.error.isEmpty() || FirstSetup::location(destination) != intent.value("parent"))
+            return {};
+        const int fd = ::open(QFile::encodeName(parent).constData(), O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC);
+        if (fd < 0)
+            return {};
+        const auto close = qScopeGuard([fd] { ::close(fd); });
+        struct stat st {};
+        if (::fstat(fd, &st) || quint64(st.st_dev) != destination.deviceId || quint64(st.st_ino) != destination.inode
+            || ::fstatat(fd, generation.toLatin1().constData(), &st, AT_SYMLINK_NOFOLLOW) != -1 || errno != ENOENT)
+            return {};
+        QByteArray result;
+        for (const auto &folder : {data, media, parent}) {
+            const auto digest = manifest(folder);
+            if (digest.isEmpty())
+                return {};
+            result += digest.toLatin1();
+        }
+        QStringList files{"setup-v1.json", prior.value("file").toString()};
+        for (const auto &item : prior.value("retained").toArray())
+            files << item.toObject().value("file").toString();
+        for (const auto &file : files) {
+            if (::lstat(QFile::encodeName(root.filePath(file)).constData(), &st))
+                return {};
+            result += ":" + QByteArray::number(qulonglong(st.st_dev)) + ":" + QByteArray::number(qulonglong(st.st_ino));
+        }
+        return s.owned() && s.readRecord() == bytes ? result : QByteArray{};
+    }
+
     // Closed, bounded synthetic fixture only; include empty directories.
     static QString manifest(const QString &path)
     {

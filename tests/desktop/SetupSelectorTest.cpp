@@ -532,6 +532,9 @@ private slots:
         QFAIL("Missing interruption");
     }
 
+    void currentFilesConsent();
+    void currentFilesChanges();
+
     void observeSix();
     void sixFieldContinuity();
 
@@ -975,5 +978,6 @@ private slots:
 };
 
 #include "SixFieldContinuityTests.h"
+#include "CurrentFilesTests.h"
 QTEST_GUILESS_MAIN(SetupSelectorTest)
 #include "SetupSelectorTest.moc"
