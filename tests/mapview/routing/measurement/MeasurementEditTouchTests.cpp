@@ -563,6 +563,9 @@ void MapViewTest::splitsMeasurementWithTouch()
     QTRY_VERIFY(routingDialog->property("opened").toBool());
     window->resize(580, 258);
     QTRY_COMPARE(window->height(), 258);
+    QPointF firstCancelCenter;
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(item("cancelMeasurementRouting"), firstCancelCenter)
+                && window->contentItem()->contains(firstCancelCenter));
     QVERIFY(tapMeasurementControl(window, touch, "cancelMeasurementRouting"));
     QTRY_VERIFY(!routingDialog->property("visible").toBool());
     QCOMPARE(measurement->routingProfile(), QStringLiteral("car"));
