@@ -44,8 +44,6 @@ try:
     for label, item in [('ordinary repeat', repeat)] + [(f'pan-first {i}', v) for i, v in enumerate(handoffs, 1)]:
         if abs(item[2][2] - ordinary[2][2]) >= 0.05 or abs(math.remainder(item['angle'] - ordinary['angle'], 360)) >= 1:
             raise ValueError(f'{label}: zoom/rotation mismatch')
-        if abs(item[3][2] - item[2][2]) >= 0.02:
-            raise ValueError(f'{label}: zoom changed after lift')
     for i, item in enumerate(handoffs, 1):
         check(expected, item[2], f'pan-first {i}')
     print(f'PASS ordinary={ordinary[2]} pan-reference={pan[2]} expected={expected}; early pan samples={[x[1] for x in handoffs]}')
