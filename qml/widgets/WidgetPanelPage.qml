@@ -35,6 +35,12 @@ Kirigami.ScrollablePage {
         icon.name: "go-previous"
         onTriggered: page.closeRequested()
     }
+    header: QQC.Label {
+        objectName: "widgetPanelProfile"
+        text: qsTr("Profile: %1").arg(page.activeProfile?.label ?? "")
+        elide: Text.ElideRight
+        Accessible.name: text
+    }
 
     QQC.Dialog {
         id: addDialog
@@ -130,12 +136,6 @@ Kirigami.ScrollablePage {
 
     ColumnLayout {
         width: page.availableWidth
-        QQC.Label {
-            objectName: "widgetPanelProfile"
-            Layout.fillWidth: true
-            text: qsTr("Profile: %1").arg(page.activeProfile?.label ?? "")
-            wrapMode: Text.Wrap
-        }
         QQC.TabBar {
             Layout.fillWidth: true
             currentIndex: page.panels.findIndex(panel => panel.id === page.selectedPanel)
