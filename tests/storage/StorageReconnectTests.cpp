@@ -15,6 +15,13 @@ void StorageLocationTest::legacyStorageInspectionIsReadOnly()
     QVERIFY(root.isValid());
     const auto path = root.filePath(QStringLiteral("legacy.conf"));
     QVERIFY(QDir(root.path()).mkdir(QStringLiteral("data")));
+    QVERIFY(QDir(root.filePath(QStringLiteral("data"))).mkdir(QStringLiteral("nested")));
+    const auto sentinelPath = root.filePath(QStringLiteral("data/nested/sentinel"));
+    {
+        QFile sentinel(sentinelPath);
+        QVERIFY(sentinel.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+        QCOMPARE(sentinel.write("keep"), qint64(4));
+    }
     const auto entries = [&] {
         return QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name);
     };
@@ -60,6 +67,28 @@ void StorageLocationTest::legacyStorageInspectionIsReadOnly()
     QCOMPARE(entries(), beforePending);
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), pending);
+    file.close();
+    QFile sentinel(sentinelPath);
+    QVERIFY(sentinel.open(QIODevice::ReadOnly));
+    QCOMPARE(sentinel.readAll(), QByteArray("keep"));
+    QCOMPARE(QDir(root.filePath(QStringLiteral("data/nested"))).entryList(QDir::Files), QStringList{"sentinel"});
+
+    const auto link = root.filePath(QStringLiteral("linked.conf"));
+    QVERIFY(QFile::link(path, link));
+    QVERIFY(!legacyStorageProblem(link).isEmpty());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), pending);
+    file.close();
+
+    const auto corruptPath = root.filePath(QStringLiteral("corrupt.conf"));
+    QFile corrupt(corruptPath);
+    QVERIFY(corrupt.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+    const QByteArray corruptBytes("[broken\nvalue=untouched\n");
+    QCOMPARE(corrupt.write(corruptBytes), corruptBytes.size());
+    corrupt.close();
+    QVERIFY(!legacyStorageProblem(corruptPath).isEmpty());
+    QVERIFY(corrupt.open(QIODevice::ReadOnly));
+    QCOMPARE(corrupt.readAll(), corruptBytes);
 }
 
 void StorageLocationTest::explicitSettingsFilesAreIndependent()
