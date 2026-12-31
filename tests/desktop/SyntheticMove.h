@@ -14,7 +14,12 @@ class SyntheticMove
     using Selection = StorageRecoverySelection;
     using Json = QJsonObject;
 public:
-    enum class Step { Pending, Copied, Staged, Prepared, Linked, BeforeSync, Switched };
+    enum class Step {
+        PendingLinked, PendingRenamed, Pending, Copying, Copied, Staged,
+        BeforeProposal, ProposalLinked, ProposalSynced,
+        PreparedLinked, PreparedRenamed, Prepared, Linked, BeforeSync, Switched,
+        KeepLinked, KeepRenamed, Kept
+    };
     using Checkpoint = std::function<bool(Step)>;
     explicit SyntheticMove(const FirstSetup &setup) : s(setup), root(setup.m_root) {}
 
@@ -50,7 +55,9 @@ public:
         const auto unchanged = [&](const QString &extra = {}) {
             return s.readRecord() == pending && destinationValid() && validPrior(prior, digest, extra);
         };
-        if (!replace(original, pending) || !checkpoint(Step::Pending) || !unchanged()
+        if (!s.owned() || s.readRecord() != original
+            || !publish({}, pending, checkpoint, Step::PendingLinked, Step::PendingRenamed)
+            || !checkpoint(Step::Pending) || !unchanged()
             || !QDir(parent).mkdir(generation))
             return false;
         const auto moved = inspectRecoverySelection(target);
@@ -59,7 +66,10 @@ public:
                 && moved.deviceId == destination.deviceId;
         };
         const auto payload = manifest(source);
-        if (payload.isEmpty() || !stillHere() || !StorageCopy::copy(source, target).success
+        const auto copying = [&](qint64 copied, qint64, const QString &) {
+            return !copied || (checkpoint(Step::Copying) && stillHere() && unchanged());
+        };
+        if (payload.isEmpty() || !stillHere() || !StorageCopy::copy(source, target, copying).success
             || !syncTree(target) || !syncDirectory(parent) || !unchanged() || !stillHere())
             return false;
 
@@ -105,8 +115,11 @@ public:
         ready.insert("proposal", hash(bytes));
         const auto prepared = encode(ready);
         if (!complete || !scratch.remove() || !unchanged() || !valid()
-            || !publish(proposed, bytes) || !unchanged(proposed) || !valid()
-            || Selector::snapshot(file) != hash(bytes) || !replace(pending, prepared)
+            || !checkpoint(Step::BeforeProposal) || !unchanged() || !valid()
+            || !publish(proposed, bytes, checkpoint, Step::ProposalLinked, Step::ProposalLinked)
+            || !checkpoint(Step::ProposalSynced) || !unchanged(proposed) || !valid()
+            || Selector::snapshot(file) != hash(bytes)
+            || !publish({}, prepared, checkpoint, Step::PreparedLinked, Step::PreparedRenamed)
             || !checkpoint(Step::Prepared) || s.readRecord() != prepared || !destinationValid()
             || !validPrior(prior, digest, proposed) || !valid() || Selector::snapshot(file) != hash(bytes)
             || !FirstSetup::matchesFile(file, prior.value("id").toString(), nextData, nextMedia, derived, generation))
@@ -119,7 +132,7 @@ public:
         next.insert("media", FirstSetup::location(nextMedia));
         const auto completed = encode(next);
         if (!s.owned() || s.readRecord() != prepared
-            || !publish({}, completed, checkpoint) || !checkpoint(Step::Switched))
+            || !publish({}, completed, checkpoint, Step::Linked, Step::BeforeSync) || !checkpoint(Step::Switched))
             return false; // A visible switch requires a new owner to establish durability.
         return s.readRecord() == completed
             && Selector::selected(s) == file;
@@ -127,7 +140,7 @@ public:
 
     // Explicit recovery only for a complete proposed generation. No
     // resumption of a partial copy and no deletion of either tree.
-    bool keepCurrent(const QByteArray &confirmedPending)
+    bool keepCurrent(const QByteArray &confirmedPending, const Checkpoint &checkpoint = [](Step) { return true; })
     {
         const auto intent = QJsonDocument::fromJson(confirmedPending).object();
         const auto prior = intent.value("previous").toObject();
@@ -155,7 +168,9 @@ public:
             || intent.value("payload") != payload || payload != manifest(path(prior, moveMedia ? "media" : "data"))
             || !FirstSetup::matchesFile(file, prior.value("id").toString(), data, media, derived, generation))
             return false;
-        return replace(confirmedPending, encode(retain(prior, proposed, snapshot)))
+        return s.owned() && s.readRecord() == confirmedPending
+            && publish({}, encode(retain(prior, proposed, snapshot)), checkpoint, Step::KeepLinked, Step::KeepRenamed)
+            && checkpoint(Step::Kept)
             && Selector::selected(s) == root.filePath(prior.value("file").toString());
     }
 
@@ -226,19 +241,16 @@ private:
         }
         return syncDirectory(path);
     }
-    bool replace(const QByteArray &old, const QByteArray &next) const
-    {
-        return s.owned() && s.readRecord() == old && publish({}, next);
-    }
-    bool publish(const QString &name, const QByteArray &bytes, const Checkpoint &hooks = {}) const
+    bool publish(const QString &name, const QByteArray &bytes, const Checkpoint &hooks,
+                 Step linked, Step visible) const
     {
         const int dir = ::open(QFile::encodeName(s.m_root).constData(), O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC);
         if (dir < 0)
             return false;
         const auto close = qScopeGuard([dir] { ::close(dir); });
         return s.owned() && FirstSetup::publish(dir, bytes, name.isEmpty(), name.toLatin1(),
-                                                [&] { return (!hooks || hooks(Step::Linked)) && s.owned(); })
-            && (!hooks || hooks(Step::BeforeSync))
+                                                [&] { return hooks(linked) && s.owned(); })
+            && hooks(visible) && s.owned()
             && ::fsync(dir) == 0 && s.owned();
     }
 };
