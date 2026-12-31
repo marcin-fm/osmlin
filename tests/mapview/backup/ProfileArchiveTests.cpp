@@ -3,6 +3,7 @@
 #include "mapview/location/TestPositionSource.h"
 
 #include "settings/ApplicationProfiles.h"
+#include "settings/AndroidProfilePreferences.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "location/MapLocation.h"
 #include "map/MapSession.h"
@@ -10,6 +11,8 @@
 #include "routing/NavigationInfo.h"
 #include "backup/ProfileArchive.h"
 #include "routing/RoutePlanner.h"
+#include "tracks/Tracks.h"
+#include "tracks/recording/TrackRecorder.h"
 
 #include <QQmlApplicationEngine>
 #include <QQmlExpression>
@@ -42,6 +45,7 @@ bool writeProfiles(const QString &path)
           "accessibility_mode":"ON","direction_style":"CLOCKWISE","accessibility_smart_autoannounce":"false",
           "direction_haptic_feedback":"true","direction_audio_feedback":"true",
             "accessibility_autoannounce_period":"45000","save_track_interval":"12000",
+            "save_global_track_interval":"30000",
             "save_track_min_distance":"5.0","save_track_precision":"25.0"})json"}
     }));
 }
@@ -130,6 +134,18 @@ void ProfileArchiveGuiTest::skipsExistingProfileAndRestoresMissingPreferences()
     const QTemporaryDir directory;
     const auto path = directory.filePath(QStringLiteral("reference.osf"));
     QVERIFY(writeProfiles(path));
+    {
+        QSettings existing(directory.filePath(QStringLiteral("existing-import.ini")), QSettings::IniFormat);
+        const QJsonObject oldRaw{{"save_track_interval", "12000"}, {"save_global_track_interval", "30000"}};
+        existing.setValue(QStringLiteral("profiles/androidPreferences/car"), QJsonDocument(oldRaw).toJson(QJsonDocument::Compact));
+        existing.setValue(QStringLiteral("recording/options/car"), QVariantMap{{"interval", 12}});
+        ApplicationProfiles upgraded(existing);
+        QVERIFY(upgraded.importProfiles(QUrl::fromLocalFile(path)).isEmpty());
+        QCOMPARE(existing.value(QStringLiteral("recording/options/car")).toMap().value("interval").toInt(), 12);
+        QCOMPARE(existing.value(QStringLiteral("recording/options/car_1")).toMap().value("interval").toInt(), 30);
+        QCOMPARE(AndroidProfilePreferences::exportPreferences(existing, QStringLiteral("car"))
+                     .value("save_global_track_interval").toString(), QStringLiteral("30000"));
+    }
     QSettings skipSettings(directory.filePath(QStringLiteral("skip.ini")), QSettings::IniFormat);
     ApplicationProfiles skipped(skipSettings);
     skipped.setActive(QStringLiteral("car"));
@@ -188,6 +204,151 @@ void ProfileArchiveGuiTest::roundTripsViewAngleVisibility()
 void ProfileArchiveGuiTest::importsAndroidProfiles()
 {
     const QTemporaryDir directory;
+    // Unknown or legacy navigation intervals are never treated as manual.
+    {
+        QSettings isolated(directory.filePath(QStringLiteral("intervals.ini")), QSettings::IniFormat);
+        const QString id = QStringLiteral("synthetic");
+        const QString optionsKey = QStringLiteral("recording/options/") + id;
+        const QString rawKey = QStringLiteral("profiles/androidPreferences/") + id;
+        const QJsonObject raw{{"save_track_interval", "12000"},
+                              {"save_global_track_interval", "1500"},
+                              {"future", "untouched"}};
+        isolated.setValue(optionsKey, QVariantMap{{"interval", 17}, {"distance", 4}});
+        isolated.setValue(rawKey, QJsonDocument(raw).toJson(QJsonDocument::Compact));
+        AndroidProfilePreferences::restore(isolated, id, raw);
+        auto exported = AndroidProfilePreferences::exportPreferences(isolated, id);
+        QCOMPARE(exported.value("save_track_interval"), raw.value("save_track_interval"));
+        QCOMPARE(exported.value("save_global_track_interval"), raw.value("save_global_track_interval"));
+        auto options = isolated.value(optionsKey).toMap();
+        options.insert(QStringLiteral("distance"), 9);
+        isolated.setValue(optionsKey, options);
+        isolated.sync();
+        QSettings reopened(isolated.fileName(), QSettings::IniFormat);
+        AndroidProfilePreferences::restore(reopened, id, raw, true);
+        exported = AndroidProfilePreferences::exportPreferences(reopened, id);
+        QCOMPARE(exported.value("save_global_track_interval"), raw.value("save_global_track_interval"));
+        {
+            ApplicationProfiles localProfiles(reopened);
+            // Use the active default profile for the real recorder edit path.
+            const auto active = localProfiles.active();
+            const auto activeOptionsKey = QStringLiteral("recording/options/") + active;
+            const auto activeRawKey = QStringLiteral("profiles/androidPreferences/") + active;
+            reopened.setValue(activeOptionsKey, reopened.value(optionsKey));
+            reopened.setValue(activeRawKey, reopened.value(rawKey));
+            Tracks tracks(directory.filePath(QStringLiteral("synthetic-tracks")));
+            MapLocation location(new MapViewTestSupport::TestPositionSource);
+            TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("synthetic.sqlite")),
+                                   &reopened, &localProfiles);
+            QVERIFY(recorder.setOptions(17, 7, 50, 0)); // Unrelated edit preserves the raw interval.
+            QCOMPARE(AndroidProfilePreferences::exportPreferences(reopened, active).value("save_global_track_interval"),
+                     raw.value("save_global_track_interval"));
+            QVERIFY(recorder.setOptions(45, 7, 50, 0));
+            QCOMPARE(AndroidProfilePreferences::exportPreferences(reopened, active).value("save_global_track_interval").toString(),
+                     QStringLiteral("45000"));
+            QVERIFY(recorder.setOptions(17, 7, 50, 0));
+            reopened.sync();
+            QSettings afterRestart(reopened.fileName(), QSettings::IniFormat);
+            AndroidProfilePreferences::restore(afterRestart, active, raw, true);
+            exported = AndroidProfilePreferences::exportPreferences(afterRestart, active);
+            QCOMPARE(exported.value("save_global_track_interval").toString(), QStringLiteral("17000"));
+            const QJsonObject replacement{{"save_global_track_interval", "2500"}};
+            afterRestart.setValue(activeRawKey, QJsonDocument(replacement).toJson(QJsonDocument::Compact));
+            AndroidProfilePreferences::restore(afterRestart, active, replacement);
+            QCOMPARE(AndroidProfilePreferences::exportPreferences(afterRestart, active).value("save_global_track_interval"),
+                     replacement.value("save_global_track_interval"));
+        }
+        QCOMPARE(exported.value("save_track_interval"), raw.value("save_track_interval"));
+        QCOMPARE(exported.value("future").toString(), QStringLiteral("untouched"));
+        QSettings reimport(directory.filePath(QStringLiteral("intervals-reimport.ini")), QSettings::IniFormat);
+        AndroidProfilePreferences::restore(reimport, id, exported);
+        QCOMPARE(reimport.value(optionsKey).toMap().value("interval").toInt(), 17);
+        QSettings legacy(directory.filePath(QStringLiteral("legacy.ini")), QSettings::IniFormat);
+        const QJsonObject legacyRaw{{"save_track_interval", "12000"}, {"unknown", "keep"}};
+        legacy.setValue(rawKey, QJsonDocument(legacyRaw).toJson(QJsonDocument::Compact));
+        AndroidProfilePreferences::restore(legacy, id, legacyRaw);
+        QVERIFY(!legacy.value(optionsKey).toMap().contains(QStringLiteral("interval")));
+        QCOMPARE(AndroidProfilePreferences::exportPreferences(legacy, id).value("save_track_interval"),
+                 legacyRaw.value("save_track_interval"));
+        QSettings manualOnly(directory.filePath(QStringLiteral("manual.ini")), QSettings::IniFormat);
+        const QJsonObject manualRaw{{"save_global_track_interval", "30000"}};
+        manualOnly.setValue(rawKey, QJsonDocument(manualRaw).toJson(QJsonDocument::Compact));
+        AndroidProfilePreferences::restore(manualOnly, id, manualRaw);
+        QCOMPARE(manualOnly.value(optionsKey).toMap().value("interval").toInt(), 30);
+        const auto manualExport = AndroidProfilePreferences::exportPreferences(manualOnly, id);
+        QCOMPARE(manualExport.value("save_global_track_interval"), manualRaw.value("save_global_track_interval"));
+        QVERIFY(manualExport.value("save_track_interval").isUndefined());
+        QSettings neither(directory.filePath(QStringLiteral("neither.ini")), QSettings::IniFormat);
+        AndroidProfilePreferences::restore(neither, id, {});
+        QVERIFY(!neither.contains(optionsKey));
+        QVERIFY(AndroidProfilePreferences::exportPreferences(neither, id).value("save_global_track_interval").isUndefined());
+        for (const int existing : {12, 45}) {
+            const auto file = directory.filePath(QStringLiteral("upgrade-%1.ini").arg(existing));
+            QSettings upgrade(file, QSettings::IniFormat);
+            const QJsonObject oldRaw{{"save_track_interval", "12000"},
+                                     {"save_global_track_interval", "30000"},
+                                     {"unknown", "keep"}};
+            upgrade.setValue(rawKey, QJsonDocument(oldRaw).toJson(QJsonDocument::Compact));
+            upgrade.setValue(optionsKey, QVariantMap{{"interval", existing}, {"distance", 7}});
+            AndroidProfilePreferences::restore(upgrade, id, oldRaw, true);
+            QCOMPARE(upgrade.value(optionsKey).toMap().value("interval").toInt(), existing);
+            QCOMPARE(AndroidProfilePreferences::exportPreferences(upgrade, id).value("save_global_track_interval"),
+                     oldRaw.value("save_global_track_interval"));
+            upgrade.sync();
+            QSettings restarted(file, QSettings::IniFormat);
+            AndroidProfilePreferences::restore(restarted, id, oldRaw, true);
+            const auto preserved = AndroidProfilePreferences::exportPreferences(restarted, id);
+            QCOMPARE(preserved.value("save_track_interval"), oldRaw.value("save_track_interval"));
+            QCOMPARE(preserved.value("save_global_track_interval"), oldRaw.value("save_global_track_interval"));
+            QCOMPARE(preserved.value("unknown"), oldRaw.value("unknown"));
+            const auto active = QStringLiteral("car");
+            const auto activeOptionsKey = QStringLiteral("recording/options/") + active;
+            const auto activeRawKey = QStringLiteral("profiles/androidPreferences/") + active;
+            restarted.setValue(activeOptionsKey, restarted.value(optionsKey));
+            restarted.setValue(activeRawKey, restarted.value(rawKey));
+            ApplicationProfiles upgradeProfiles(restarted);
+            upgradeProfiles.setActive(active);
+            QCOMPARE(upgradeProfiles.active(), active);
+            Tracks upgradeTracks(directory.filePath(QStringLiteral("upgrade-tracks-%1").arg(existing)));
+            MapLocation upgradeLocation(new MapViewTestSupport::TestPositionSource);
+            TrackRecorder upgradeRecorder(upgradeTracks, upgradeLocation,
+                                          directory.filePath(QStringLiteral("upgrade-%1.sqlite").arg(existing)),
+                                          &restarted, &upgradeProfiles);
+            QVERIFY(upgradeRecorder.setOptions(60, 7, 50, 0));
+            QCOMPARE(AndroidProfilePreferences::exportPreferences(restarted, active)
+                         .value("save_global_track_interval").toString(), QStringLiteral("60000"));
+            AndroidProfilePreferences::restore(restarted, id, oldRaw);
+            QCOMPARE(restarted.value(optionsKey).toMap().value("interval").toInt(), 30);
+            QCOMPARE(restarted.value(optionsKey).toMap().value("distance").toInt(), 7);
+        }
+        for (const bool fresh : {true, false}) {
+            const auto file = directory.filePath(QStringLiteral("supported-%1.ini").arg(fresh));
+            QSettings supported(file, QSettings::IniFormat);
+            const QJsonObject supportedRaw{{"save_track_interval", "12000"}, {"save_global_track_interval", "30000"}};
+            const auto profile = QStringLiteral("car");
+            const auto key = QStringLiteral("recording/options/") + profile;
+            supported.setValue(QStringLiteral("profiles/androidPreferences/") + profile,
+                               QJsonDocument(supportedRaw).toJson(QJsonDocument::Compact));
+            if (!fresh)
+                supported.setValue(key, QVariantMap{{"interval", 30}});
+            AndroidProfilePreferences::restore(supported, profile, supportedRaw, !fresh);
+            {
+                ApplicationProfiles profiles(supported);
+                profiles.setActive(profile);
+                Tracks tracks(directory.filePath(QStringLiteral("supported-tracks-%1").arg(fresh)));
+                MapLocation location(new MapViewTestSupport::TestPositionSource);
+                TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("supported-%1.sqlite").arg(fresh)),
+                                       &supported, &profiles);
+                QCOMPARE(recorder.interval(), 30);
+                QVERIFY(recorder.setOptions(45, recorder.minimumDistance(), recorder.maximumAccuracy(), recorder.minimumSpeed()));
+            }
+            supported.sync();
+            QSettings restarted(file, QSettings::IniFormat);
+            ApplicationProfiles reopened(restarted);
+            const auto result = AndroidProfilePreferences::exportPreferences(restarted, profile);
+            QCOMPARE(result.value("save_track_interval").toString(), QStringLiteral("12000"));
+            QCOMPARE(result.value("save_global_track_interval").toString(), QStringLiteral("45000"));
+        }
+    }
     const auto path = directory.filePath(QStringLiteral("reference.osf"));
     QVERIFY(writeProfiles(path));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
@@ -226,10 +387,10 @@ void ProfileArchiveGuiTest::importsAndroidProfiles()
         QVERIFY(navigationInfo.directionAudio());
         QCOMPARE(navigationInfo.announcementSeconds(), 45);
         auto recording = settings.value(QStringLiteral("recording/options/car_1")).toMap();
-        QCOMPARE(recording.value(QStringLiteral("interval")).toInt(), 12);
+        QCOMPARE(recording.value(QStringLiteral("interval")).toInt(), 30);
         QCOMPARE(recording.value(QStringLiteral("distance")).toInt(), 5);
         QCOMPARE(recording.value(QStringLiteral("accuracy")).toInt(), 25);
-        recording.insert(QStringLiteral("interval"), 30);
+        recording.insert(QStringLiteral("interval"), 45);
         recording.insert(QStringLiteral("distance"), 7);
         recording.insert(QStringLiteral("accuracy"), 0);
         settings.setValue(QStringLiteral("recording/options/car_1"), recording);
@@ -261,7 +422,8 @@ void ProfileArchiveGuiTest::importsAndroidProfiles()
         QCOMPARE(car.preferences.value("direction_haptic_feedback").toString(), QStringLiteral("false"));
         QCOMPARE(car.preferences.value("direction_audio_feedback").toString(), QStringLiteral("false"));
         QCOMPARE(car.preferences.value("accessibility_autoannounce_period").toString(), QStringLiteral("60000"));
-        QCOMPARE(car.preferences.value("save_track_interval").toString(), QStringLiteral("30000"));
+        QCOMPARE(car.preferences.value("save_track_interval").toString(), QStringLiteral("12000"));
+        QCOMPARE(car.preferences.value("save_global_track_interval").toString(), QStringLiteral("45000"));
         QCOMPARE(car.preferences.value("save_track_min_distance").toString(), QStringLiteral("7"));
         QCOMPARE(car.preferences.value("save_track_precision").toString(), QStringLiteral("0"));
         QVERIFY(profiles.importProfiles(QUrl::fromLocalFile(exported)).isEmpty());
@@ -272,7 +434,7 @@ void ProfileArchiveGuiTest::importsAndroidProfiles()
         QCOMPARE(navigationInfo.mode(), NavigationInfo::Off);
         QCOMPARE(navigationInfo.announcementSeconds(), 60);
         QCOMPARE(settings.value(QStringLiteral("recording/options/car_1_1")).toMap()
-                     .value(QStringLiteral("interval")).toInt(), 30);
+                     .value(QStringLiteral("interval")).toInt(), 45);
         QCOMPARE(settings.value(QStringLiteral("recording/options/car_1_1")).toMap()
                      .value(QStringLiteral("distance")).toInt(), 7);
         QCOMPARE(settings.value(QStringLiteral("recording/options/car_1_1")).toMap()

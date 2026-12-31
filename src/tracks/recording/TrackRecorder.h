@@ -128,7 +128,7 @@ private:
     using RecordedWaypoint = RecordingAssembly::Waypoint;
     void startDraft(const QDateTime &time);
     void recordFix(const QGeoPositionInfo &fix);
-    void saveOptions(bool saveActivity = false);
+    void saveOptions(bool saveActivity = false, bool intervalEdited = false);
     void restoreOptions();
     void restoreDraft();
     void resetDraftData();
