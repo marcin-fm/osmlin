@@ -114,12 +114,17 @@ void LocationTest::locationRadiusProfile()
         MapView map(window.contentItem());
         MapSession session(map, settings, &profiles);
         QCOMPARE(map.locationRadiusVisibility(), 3);
+        QCOMPARE(map.viewAngleVisibility(), 1);
+        map.setViewAngleVisibility(3);
         map.setLocationRadiusVisibility(1);
         profiles.setActive(QStringLiteral("car"));
         QCOMPARE(map.locationRadiusVisibility(), 3);
+        QCOMPARE(map.viewAngleVisibility(), 1);
+        map.setViewAngleVisibility(0);
         map.setLocationRadiusVisibility(2);
         profiles.setActive(QStringLiteral("default"));
         QCOMPARE(map.locationRadiusVisibility(), 1);
+        QCOMPARE(map.viewAngleVisibility(), 3);
         map.setLocationRadiusVisibility(8);
         QCOMPARE(map.locationRadiusVisibility(), 1);
         settings.sync();
@@ -133,8 +138,10 @@ void LocationTest::locationRadiusProfile()
         MapSession session(map, settings, &profiles);
         profiles.setActive(QStringLiteral("default"));
         QCOMPARE(map.locationRadiusVisibility(), 1);
+        QCOMPARE(map.viewAngleVisibility(), 3);
         profiles.setActive(QStringLiteral("car"));
         QCOMPARE(map.locationRadiusVisibility(), 2);
+        QCOMPARE(map.viewAngleVisibility(), 0);
         // Removing one profile's saved value restores its default on the
         // next activation without changing the other profile's preference.
         settings.remove(QStringLiteral("map/appearance/car/locationRadiusVisibility"));

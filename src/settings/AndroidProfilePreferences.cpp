@@ -27,6 +27,8 @@ const EnumPreference enumPreferences[]{
     {"map/appearance/%1/palette", "daynight_mode", {"DAY", "NIGHT", "APP_THEME", "AUTO", "SENSOR"}},
     {"map/appearance/%1/locationRadiusVisibility", "location_radius_visibility",
      {"OFF", "RESTING", "NAVIGATION", "RESTING_NAVIGATION"}},
+    {"map/appearance/%1/viewAngleVisibility", "view_angle_visibility",
+     {"OFF", "RESTING", "NAVIGATION", "RESTING_NAVIGATION"}},
     {"map/orientationByProfile/%1/mode", "rotate_map", {"0", "1", "2", "3"}},
     {"profiles/%1/accessibility/mode", "accessibility_mode", {"DEFAULT", "ON", "OFF"}},
 };

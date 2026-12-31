@@ -758,6 +758,15 @@ void MapView::setLocationRadiusVisibility(int option)
     update();
 }
 
+void MapView::setViewAngleVisibility(int option)
+{
+    if (option < 0 || option > 3 || m_viewAngleVisibility == option)
+        return;
+    m_viewAngleVisibility = option;
+    emit viewAngleVisibilityChanged();
+    update();
+}
+
 static void updateLayerViewports(const MapView &view, const QGeoRectangle &bounds, int zoom)
 {
     if (auto *notes = view.osmNotes())

@@ -65,6 +65,7 @@ class MapView : public MapAppearanceView
     Q_PROPERTY(bool showFavorites READ showFavorites WRITE setShowFavorites NOTIFY showFavoritesChanged FINAL)
     Q_PROPERTY(bool showDownloadedRegions READ showDownloadedRegions WRITE setShowDownloadedRegions NOTIFY showDownloadedRegionsChanged FINAL)
     Q_PROPERTY(int locationRadiusVisibility READ locationRadiusVisibility WRITE setLocationRadiusVisibility NOTIFY locationRadiusVisibilityChanged FINAL)
+    Q_PROPERTY(int viewAngleVisibility READ viewAngleVisibility WRITE setViewAngleVisibility NOTIFY viewAngleVisibilityChanged FINAL)
     Q_PROPERTY(bool downloadedRegionsAvailable READ downloadedRegionsAvailable NOTIFY downloadedRegionsAvailableChanged FINAL)
     Q_PROPERTY(Tracks *tracks READ tracks WRITE setTracks NOTIFY tracksChanged FINAL)
     Q_PROPERTY(MapLocation *location READ location WRITE setLocation NOTIFY locationChanged FINAL)
@@ -196,6 +197,8 @@ public:
     void setShowDownloadedRegions(bool show);
     int locationRadiusVisibility() const { return m_locationRadiusVisibility; }
     void setLocationRadiusVisibility(int option);
+    int viewAngleVisibility() const { return m_viewAngleVisibility; }
+    void setViewAngleVisibility(int option);
     bool downloadedRegionsAvailable() const;
     StreetImageryLayer *panoramax() const;
     void setPanoramax(StreetImageryLayer *layer);
@@ -324,6 +327,7 @@ signals:
     void aisReceiverChanged();
     void showDownloadedRegionsChanged();
     void locationRadiusVisibilityChanged();
+    void viewAngleVisibilityChanged();
     void downloadedRegionsAvailableChanged();
     void panoramaxChanged();
     void mapillaryChanged();
@@ -442,6 +446,7 @@ private:
     QPointer<MapDownloads> m_mapDownloads;
     bool m_showDownloadedRegions = true;
     int m_locationRadiusVisibility = 3;
+    int m_viewAngleVisibility = 1;
     quint64 m_downloadedRegionsRevision = 0;
     void setImageryLayer(MapViewPrivate::ImageryInput &input, StreetImageryLayer *layer, void (MapView::*changed)());
     MapViewPrivate::ImageryInput m_panoramax;
