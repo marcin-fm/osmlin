@@ -21,10 +21,17 @@ QtObject {
     property var activePicker: null
     function chooseLocal(role) { selectionGeneration++; rasterSourceDialog.choose(role) }
     function chooseOnline(role) { selectionGeneration++; onlineSourcesDialog.choose(role) }
-    function cancelSelection() {
+    function cancelPicker() {
         selectionGeneration++
-        if (activePicker)
-            activePicker.close()
+        if (activePicker) {
+            const picker = activePicker
+            picker.close()
+            if (activePicker === picker)
+                finishPicker(picker)
+        }
+    }
+    function cancelSelection() {
+        cancelPicker()
         rasterSourceDialog.reject()
         onlineSourcesDialog.reject()
     }
@@ -34,6 +41,9 @@ QtObject {
         picker.open()
     }
     function finishPicker(picker) {
+        if (picker.finished)
+            return
+        picker.finished = true
         if (activePicker === picker)
             activePicker = null
         picker.destroy()
@@ -51,6 +61,7 @@ QtObject {
     property Component filePicker: Component { FileDialog {
         id: fileDialog
         property int generation
+        property bool finished: false
         objectName: "rasterDatabasePicker"
         title: qsTranslate("ConfigureMapPage", "Choose an OsmAnd raster database")
         nameFilters: [qsTranslate("ConfigureMapPage", "OsmAnd raster databases (*.sqlitedb)")]
@@ -61,6 +72,7 @@ QtObject {
     property Component folderPicker: Component { FolderDialog {
         id: folderDialog
         property int generation
+        property bool finished: false
         objectName: "rasterFolderPicker"
         title: qsTranslate("ConfigureMapPage", "Choose a folder containing downloaded tiles")
         onAccepted: { rasterSourceDialog.useSourceForRequest(selectedFolder, generation); chooser.finishPicker(folderDialog) }
@@ -70,7 +82,7 @@ QtObject {
     property QQC.Dialog localDialog: QQC.Dialog {
         id: rasterSourceDialog
         objectName: "rasterSourceDialog"
-        readonly property int requestGeneration: chooser.selectionGeneration
+        onAboutToHide: chooser.cancelPicker()
         property int role: MapView.BaseRaster
         property string sourceError
         property var downloadedSources: []

@@ -32,7 +32,12 @@ Kirigami.ScrollablePage {
     function categoryExpanded(id) {
         // Reading the revision makes changes immediately visible to delegates.
         const revision = expansionRevision
-        return categorySettings.value((profiles?.active ?? "default") + "/" + id, true)
+        const value = categorySettings.value((profiles?.active ?? "default") + "/" + id, true)
+        if (value === false || value === "false")
+            return false
+        if (value === true || value === "true")
+            return true
+        return true
     }
 
     function categoryLabel(id) {

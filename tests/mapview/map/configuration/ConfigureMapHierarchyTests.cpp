@@ -82,9 +82,10 @@ void MapViewTest::configureMapProfileTabsAndSections()
     QVERIFY(tap("localRasterSource"));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("rasterSourceDialog"));
     QTRY_VERIFY(dialog && dialog->property("opened").toBool());
-    const int oldGeneration = dialog->property("requestGeneration").toInt();
     QVERIFY(tap("chooseRasterDatabase"));
     QTRY_VERIFY(window->findChild<QObject *>(QStringLiteral("rasterDatabasePicker")));
+    auto *picker = window->findChild<QObject *>(QStringLiteral("rasterDatabasePicker"));
+    const int oldGeneration = picker->property("generation").toInt();
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     const auto source = map->mapSource();
@@ -96,7 +97,9 @@ void MapViewTest::configureMapProfileTabsAndSections()
     profiles.setActive(QStringLiteral("default"));
     QVERIFY(tap("localRasterSource"));
     QTRY_VERIFY(dialog->property("opened").toBool());
-    QVERIFY(dialog->property("requestGeneration").toInt() != oldGeneration);
+    QVERIFY(tap("chooseRasterDatabase"));
+    QTRY_VERIFY(window->findChild<QObject *>(QStringLiteral("rasterDatabasePicker")));
+    QVERIFY(window->findChild<QObject *>(QStringLiteral("rasterDatabasePicker"))->property("generation").toInt() != oldGeneration);
     // Simulate the old native picker returning into the new session.
     QVERIFY(QMetaObject::invokeMethod(dialog, "useSourceForRequest",
                                      Q_ARG(QVariant, QVariant(QUrl())),
@@ -107,7 +110,53 @@ void MapViewTest::configureMapProfileTabsAndSections()
     QVERIFY(dialog->property("opened").toBool());
     QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
+    QTRY_VERIFY(!window->findChild<QObject *>(QStringLiteral("rasterDatabasePicker")));
     QCOMPARE(map->mapSource(), source);
+    QVERIFY(tap("localRasterSource"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(tap("chooseRasterFolder"));
+    QTRY_VERIFY(window->findChild<QObject *>(QStringLiteral("rasterFolderPicker")));
+    const int oldFolderGeneration = window->findChild<QObject *>(QStringLiteral("rasterFolderPicker"))->property("generation").toInt();
+    profiles.setActive(QStringLiteral("bicycle"));
+    QTRY_VERIFY(!window->findChild<QObject *>(QStringLiteral("rasterFolderPicker")));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    profiles.setActive(QStringLiteral("default"));
+    QVERIFY(tap("localRasterSource"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(tap("chooseRasterFolder"));
+    QTRY_VERIFY(window->findChild<QObject *>(QStringLiteral("rasterFolderPicker")));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+    QTRY_VERIFY(!window->findChild<QObject *>(QStringLiteral("rasterFolderPicker")));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    // Reopen for a different role and deliver both old generations late.
+    map->setRasterLayersEnabled(true);
+    map->setRasterOverlay(true);
+    const auto rasterEntries = list->property("model").toList();
+    int rasterIndex = 0;
+    while (rasterIndex < rasterEntries.size()
+           && !rasterEntries.at(rasterIndex).toMap().value(QStringLiteral("rasterLayers")).toBool())
+        ++rasterIndex;
+    QVERIFY(rasterIndex < rasterEntries.size());
+    QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, rasterIndex), Q_ARG(int, 2)));
+    QTRY_VERIFY(item("chooseOverlaySource") && item("chooseOverlaySource")->isVisible());
+    QVERIFY(tap("chooseOverlaySource"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QCOMPARE(dialog->property("role").toInt(), static_cast<int>(MapView::OverlayRaster));
+    QVERIFY(tap("chooseRasterFolder"));
+    QTRY_VERIFY(window->findChild<QObject *>(QStringLiteral("rasterFolderPicker")));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "useSourceForRequest",
+                                     Q_ARG(QVariant, QVariant(QUrl())),
+                                     Q_ARG(QVariant, QVariant(oldGeneration))));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "useSourceForRequest",
+                                     Q_ARG(QVariant, QVariant(QUrl())),
+                                     Q_ARG(QVariant, QVariant(oldFolderGeneration))));
+    QCOMPARE(map->mapSource(), source);
+    QCOMPARE(rasterChanges.count(), 0);
+    QVERIFY(dialog->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+    QTRY_VERIFY(!window->findChild<QObject *>(QStringLiteral("rasterFolderPicker")));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, index), Q_ARG(int, 2)));
     QVERIFY(tap("localRasterSource"));
     QTRY_VERIFY(dialog->property("opened").toBool());
     const auto tileDir = directory.filePath(QStringLiteral("tiles/1/0"));

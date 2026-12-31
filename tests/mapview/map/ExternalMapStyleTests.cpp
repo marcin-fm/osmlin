@@ -124,12 +124,12 @@ static void importRoseStyle(QQuickWindow *window, QPointingDevice *touch, MapVie
                             const QTemporaryDir &directory, const QString &source)
 {
     const auto tap = MapComboTouch::makeTap(window, touch);
-    auto *picker = window->findChild<QObject *>(QStringLiteral("mapStylePicker"));
-    QVERIFY(picker);
+    QVERIFY(tap(QStringLiteral("importMapStyle")));
+    QTRY_VERIFY(window->findChild<QObject *>(QStringLiteral("mapStylePicker")));
+    QPointer<QObject> picker = window->findChild<QObject *>(QStringLiteral("mapStylePicker"));
     constexpr int dontUseNativeDialog = 0x00000008;
     QVERIFY(picker->setProperty("options", dontUseNativeDialog));
     QVERIFY(picker->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
-    QVERIFY(tap(QStringLiteral("importMapStyle")));
     QTRY_VERIFY(picker->property("visible").toBool());
     const auto findEntry = [&]() -> QQuickItem * {
         return visibleItemWithTextInVisibleWindows(QStringLiteral("rose-map.render.xml"));
@@ -150,7 +150,7 @@ static void importRoseStyle(QQuickWindow *window, QPointingDevice *touch, MapVie
     QTRY_VERIFY(importWindow && open && open->window() == importWindow && open->isEnabled());
     QTest::mouseClick(importWindow.data(), Qt::LeftButton, Qt::NoModifier, sceneCenter(open));
     QTRY_VERIFY2(map->isExternalMapStyle(QStringLiteral("rose-map")), qPrintable(map->mapStyleError()));
-    QTRY_VERIFY(!picker->property("visible").toBool());
+    QTRY_VERIFY(!picker);
     QVERIFY(QTest::qWaitForWindowExposed(window));
     QVERIFY(layersReady(window));
 }
@@ -180,6 +180,19 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
     QVERIFY(layersReady(window));
     auto *touch = QTest::createTouchDevice();
     const auto tap = MapComboTouch::makeTap(window, touch);
+    auto *list = sceneItem(window->contentItem(), QStringLiteral("mapConfigurationList"));
+    QVERIFY(list);
+    const auto entries = list->property("model").toList();
+    int appearanceIndex = 0;
+    while (appearanceIndex < entries.size()
+           && !entries.at(appearanceIndex).toMap().value(QStringLiteral("appearance")).toBool())
+        ++appearanceIndex;
+    QVERIFY(appearanceIndex < entries.size());
+    const auto revealAppearance = [&] {
+        return QMetaObject::invokeMethod(list, "positionViewAtIndex",
+                                         Q_ARG(int, appearanceIndex), Q_ARG(int, 2));
+    };
+    QVERIFY(revealAppearance());
     QVERIFY(tap(QStringLiteral("mapAppearance")));
     auto *appearanceDialog = window->findChild<QObject *>(QStringLiteral("mapAppearanceDialog"));
     QTRY_VERIFY(appearanceDialog && appearanceDialog->property("opened").toBool());
@@ -215,6 +228,8 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
 
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QVERIFY(layersReady(window));
+    list = sceneItem(window->contentItem(), QStringLiteral("mapConfigurationList"));
+    QVERIFY(list && revealAppearance());
     QVERIFY(tap(QStringLiteral("mapAppearance")));
     auto *page = sceneItem(window->contentItem(), QStringLiteral("configureMapPage"));
     QVERIFY(page);
