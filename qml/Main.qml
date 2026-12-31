@@ -282,7 +282,7 @@ Kirigami.ApplicationWindow {
         readonly property var sharedActions: [astronomyNavigation.action, media.notesAction, osmEditing.notesAction, osmEditing.poiEditsAction, osmEditing.bulkUploadAction,
                   backupNavigation.placeBackupAction, backupNavigation.cloudBackupAction, navigationAccessibility.navigationInfoAction, deviceIntegrations.heartRateSensorAction,
                   deviceIntegrations.obd2AdapterAction, deviceIntegrations.aisReceiverAction,
-                  settingsNavigation.settingsAction, settingsNavigation.profilesAction,
+                  settingsNavigation.screenAction, settingsNavigation.settingsAction, settingsNavigation.profilesAction,
                    pluginsNavigation.pluginsAction, storageLocationWorkflow.action, displayLanguageWorkflow.action, helpNavigation.action]
         compactActions: [savedPlaces.markersAction, savedPlaces.myPlacesAction, searchAction, directionsWorkflow.action, configureMapWorkflow.action,
                        offlineNavigation.drawerAction, articleReturn.guideAction, measurementPanel.action, weatherWorkflow.action,
