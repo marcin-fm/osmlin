@@ -480,6 +480,7 @@ private slots:
     void dashboardRouteNavigationWithTouch_data();
     void dashboardRouteNavigationWithTouch();
     void opensDashboardFromDrawerWithTouch();
+    void opensConfigureScreenFromDrawer();
     void opensDashboardOnEligibleStartup();
     void doesNotPushDashboardDuringFirstRunWithDownloads();
     void pushesDashboardWhenWorkflowStartupIsEligible();

@@ -1,5 +1,6 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "mapview/CheckedTouch.h"
 #include "ProfilesTestSupport.h"
 
 #include <QCoreApplication>
@@ -152,4 +153,71 @@ void MapViewTest::opensDashboardFromDrawerWithTouch()
     if (QTest::currentTestFailed()) return;
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("dashboardPage"))
                 && sceneItem(window->contentItem(), QStringLiteral("dashboardPage"))->isVisible());
+}
+
+void MapViewTest::opensConfigureScreenFromDrawer()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadPhoneProfilesWindow(engine, profiles);
+    QVERIFY(window);
+    auto *action = window->findChild<QObject *>(QStringLiteral("configureScreenAction"));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    auto *touch = QTest::createTouchDevice();
+    tapDrawerAction(window, drawer, action, touch, QStringLiteral("phone-drawer-screen.png"));
+    if (QTest::currentTestFailed()) return;
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("configureScreenPage") && item("configureScreenPage")->isVisible());
+    auto *hub = item("configureScreenPage");
+    auto *pageStack = window->property("pageStack").value<QObject *>();
+    QVERIFY(pageStack);
+    auto *layers = pageStack->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    QTRY_VERIFY(!layers->property("busy").toBool()
+                && layers->property("currentItem").value<QQuickItem *>() == hub);
+    QVERIFY(item("configureScreenProfile")->property("text").toString().contains(
+        profiles.profiles().first().toMap().value(QStringLiteral("label")).toString()));
+    auto *widgets = item("configureScreenWidgets");
+    QVERIFY(widgets);
+    QSignalSpy widgetsPressed(widgets, SIGNAL(pressed()));
+    QSignalSpy widgetsClicked(widgets, SIGNAL(clicked()));
+    QVERIFY(CheckedTouch::tapControl(window, touch, widgets));
+    QTRY_COMPARE(widgetsPressed.count(), 1);
+    QTRY_COMPARE(widgetsClicked.count(), 1);
+    QTRY_VERIFY(item("widgetsPage") && item("widgetsPage")->isVisible());
+    QTRY_VERIFY(!layers->property("busy").toBool()
+                && layers->property("currentItem").value<QQuickItem *>() == item("widgetsPage"));
+    QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
+    QTRY_VERIFY(hub->isVisible());
+    QTRY_VERIFY(!layers->property("busy").toBool()
+                && layers->property("currentItem").value<QQuickItem *>() == hub);
+    auto *distance = item("configureScreenDistanceByTap");
+    QVERIFY(distance);
+    QSignalSpy distancePressed(distance, SIGNAL(pressed()));
+    QSignalSpy distanceClicked(distance, SIGNAL(clicked()));
+    QVERIFY(CheckedTouch::tapControl(window, touch, distance));
+    QTRY_COMPARE(distancePressed.count(), 1);
+    QTRY_COMPARE(distanceClicked.count(), 1);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("distanceByTapDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *toggle = item("showDistanceByTap");
+    QVERIFY(toggle);
+    const bool initial = toggle->property("checked").toBool();
+    QVERIFY(CheckedTouch::tapControl(window, touch, toggle));
+    QTRY_COMPARE(toggle->property("checked").toBool(), !initial);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(CheckedTouch::tapControl(window, touch, distance));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QCOMPARE(item("showDistanceByTap")->property("checked").toBool(), !initial);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(hub, "closeRequested"));
+    QTRY_VERIFY(!item("configureScreenPage") || !item("configureScreenPage")->isVisible());
 }
