@@ -14,6 +14,7 @@ Kirigami.ScrollablePage {
     readonly property var target: profiles.profiles.find(profile => profile.id === profileId)
     property int angleRevision: 0
     readonly property int angle: {
+        // A bare revision read is optimized away in compiled QML.
         return angleRevision >= 0 ? profiles.angleUnitForProfile(profileId) : -1
     }
     signal closeRequested
@@ -51,12 +52,6 @@ Kirigami.ScrollablePage {
             text: qsTr("Units & formats")
             font.bold: true
             Layout.margins: Kirigami.Units.largeSpacing
-        }
-        QQC.Label {
-            visible: page.targetChangedWhileEditing
-            text: qsTr("Profiles changed. Open the editor again to continue.")
-            wrapMode: Text.Wrap
-            Layout.fillWidth: true
         }
         QQC.ItemDelegate {
             id: angleRow
