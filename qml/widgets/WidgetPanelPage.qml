@@ -142,6 +142,15 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     placeholderText: qsTr("Search widgets")
                     onTextChanged: catalogList.positionViewAtBeginning()
+                    Keys.onEscapePressed: event => {
+                        if (addDialog.selectedCategory.length)
+                            addDialog.returnToCatalog()
+                        else if (text.length)
+                            clear()
+                        else
+                            addDialog.close()
+                        event.accepted = true
+                    }
                 }
                 QQC.ToolButton {
                     objectName: "widgetCatalogClear"
