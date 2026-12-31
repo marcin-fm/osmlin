@@ -24,6 +24,7 @@ SCRIPTS = ROOT / "scripts"
 SOURCE_CASE = re.compile(r"^void (?:MapViewTest|MapScenariosTest|StartupSearchScenariosTest)::(\w+)\(", re.MULTILINE)
 RESTART_CASE = "firstRunNearbyProcessRestart"
 PREVIEW_CASE = "previewAppTheme"
+MOBILE_RASTER_CASE = "rendersOnlineRasterWithMobileBreeze"
 PORTAL_CASE = "portalAppTheme"
 UNMANAGED_PALETTE_CASES = frozenset(("effectiveAppTheme", "missingBreezeScheme",
                                      "nativePaletteFallback"))
@@ -288,6 +289,7 @@ def groups(cases, order, batch_size=None, parallel_reviewed=False):
             key += (case.function in UNMANAGED_PALETTE_CASES,)
         if (order == "isolated" or case.function == RESTART_CASE
                 or (case.suite.name == "map-view" and case.function in (PREVIEW_CASE, PORTAL_CASE))
+                or (case.suite.name == "raster-gui" and case.function == MOBILE_RASTER_CASE)
                 or (parallel_reviewed and case.selector in REVIEWED_CASES)):
             key += (case.selector,)
         batches[key].append(case)
@@ -414,7 +416,10 @@ def run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime, qml
     env = private_environment(directory, runtime, qml_cache)
     if extra_env:
         env.update(extra_env)
-    if suite.name == "map-view" and cases[0].function == PREVIEW_CASE:
+    if suite.name == "raster-gui" and cases[0].function == MOBILE_RASTER_CASE:
+        env["OSMLIN_BREEZE_PREVIEW"] = env.get("OSMLIN_BREEZE_PREVIEW") or "dark"
+        env["QT_QUICK_CONTROLS_MOBILE"] = "1"
+    elif suite.name == "map-view" and cases[0].function == PREVIEW_CASE:
         env["OSMLIN_BREEZE_PREVIEW"] = env.get("OSMLIN_BREEZE_PREVIEW") or "dark"
     elif suite.name == "map-view" and cases[0].function == PORTAL_CASE:
         if not {"gui", "qt-test"} <= suite.labels:

@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QTimer>
 #include <QUrl>
+#include "elevation/MapTerrainView.h"
 
 class MapView;
 class ApplicationProfiles;
@@ -20,6 +21,12 @@ public:
     void restore(const QList<QUrl> &installed = {});
 
 private:
+    friend class MapTerrainView;
+    bool terrainReady() const;
+    void saveAppearance(const MapTerrainView::Appearance &before);
+    void saveTerrainFiles();
+    void changeTerrainMode();
+    void restoreTerrain();
     void bindAppearance(const ApplicationProfiles *profiles);
     void bindGridAndGestures(const ApplicationProfiles *profiles);
     void bindOrientation(const ApplicationProfiles *profiles);
@@ -36,8 +43,10 @@ private:
     QTimer m_saveTimer;
     QStringList m_unavailableMaps;
     QString m_orientationProfile;
-    bool m_restoringTerrainZoom = false;
-    bool m_restoringTerrainPalette = false;
-    bool m_restoringTerrainOpacity = false;
+    const ApplicationProfiles *m_profiles = nullptr;
+    QString m_terrainOwner;
+    quint64 m_terrainGeneration = 0;
+    int m_terrainMode = -1;
+    bool m_restoringTerrain = false;
     bool m_restoringRasterOpacity = false;
 };

@@ -16,4 +16,5 @@ private slots:
     void managesOnlineRasterCatalog();
     void preservesOfflineTilesAcrossExpiration();
     void rendersOnlineRasterWithTouch();
+    void rendersOnlineRasterWithMobileBreeze();
 };

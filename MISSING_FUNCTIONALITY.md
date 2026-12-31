@@ -274,7 +274,11 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Save native route symbol class selections and retain raster layer composition across restarts.
     - [ ] Offer to switch to the Winter and ski map style from Ski routes settings, with a Later option that keeps the current style.
     - [ ] Open the corresponding route details when a user taps a rendered ski slope or ski route.
-    - [ ] Toggle the coordinates grid directly in Configure map while keeping its settings accessible separately.
+    - [x] Toggle the coordinates grid directly in Configure map while keeping its settings accessible separately.
+    - [x] Switch active profiles in Configure map and remember expanded sections independently for each profile.
+    - [ ] Complete the [Configure map preview, section summaries and remaining layer routes](https://github.com/marcin-fm/osmlin/issues/294).
+    - [ ] Explain [which map settings affect other profiles](https://github.com/marcin-fm/osmlin/issues/279).
+    - [ ] Verify keyboard selection of filtered projected grid formats after resolving the [focus test failure](https://github.com/marcin-fm/osmlin/issues/198).
 - [ ] **Complete offline data management** — Android [downloads](../OsmAnd/OsmAnd/src/net/osmand/plus/download/), [DownloadValidationManager](../OsmAnd/OsmAnd/src/net/osmand/plus/download/DownloadValidationManager.java); osmlin [MapDownloads](src/offline-maps/MapDownloads.cpp), [OfflineMapsPage](qml/offline-maps/OfflineMapsPage.qml).
   - [ ] Fill any remaining Android storage and download safeguards.
     - [x] Show the count of installed files with updates from the primary online catalog in the Offline maps drawer action.

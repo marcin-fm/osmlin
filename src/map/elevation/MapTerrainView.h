@@ -6,6 +6,7 @@
 #include <QVariantList>
 
 class MapViewRenderer;
+class MapSession;
 
 // Owns the terrain-facing API on the same Qt Quick item as MapView.
 class MapTerrainView : public MapSelectionSignals
@@ -51,7 +52,12 @@ public:
     void setTerrainMaximumZoom(int zoom);
     Q_INVOKABLE void setTerrainZoomRange(int minimum, int maximum);
     Q_INVOKABLE bool setTerrainFiles(const QList<QUrl> &files);
+    Q_INVOKABLE int beginTerrainPreview();
+    Q_INVOKABLE bool terrainPreviewActive(int token) const;
+    Q_INVOKABLE bool terrainPreviewForProfile(int token, QObject *profiles) const;
+    Q_INVOKABLE bool finishTerrainPreview(int token, bool apply);
 signals:
+    void terrainPreviewInvalidated();
     void contourZoomChanged();
     void terrainChanged();
     void terrainModeChanged();
@@ -61,5 +67,19 @@ signals:
     void topographyEnabledChanged();
 private:
     friend class MapViewRenderer;
+    friend class MapSession;
+    struct Appearance {
+        int opacity, minimum, maximum;
+        QString palette;
+    };
+    Appearance appearance() const;
+    void commitAppearance(const Appearance &before);
+    void invalidateTerrainPreview();
+    MapSession *m_session = nullptr;
+    Appearance m_original{};
+    int m_nextToken = 0;
+    int m_preview = 0;
+    bool m_finishing = false;
+    quint64 m_terrainRevision = 0;
     MapViewPrivate::TerrainConfiguration m_terrain;
 };

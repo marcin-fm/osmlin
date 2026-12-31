@@ -13,11 +13,14 @@ QQC.Dialog {
     property ApplicationProfiles profiles
     required property bool skiEnabled
     required property real dialogWidth
+    property int selectionGeneration: 0
+    property var activeStylePicker: null
 
     Component.onDestruction: mapView.endMapAppearancePreview()
     Connections {
         target: appearance.profiles
         function onActiveChanged() {
+            appearance.cancelStyleRequests()
             if (appearance.opened)
                 appearance.reject()
         }
@@ -35,12 +38,24 @@ QQC.Dialog {
             styleError = qsTranslate("ConfigureMapPage", "Unable to preview this map appearance.")
     }
     onAboutToShow: {
+        selectionGeneration++
         styleChoice.currentIndex = styleChoice.indexOfValue(appearance.mapView.mapStyle)
         magnifier.selectValue(appearance.mapView.mapMagnifier)
         textScale.selectValue(appearance.mapView.mapTextScale)
         styleError = ""
         preview()
     }
+    function cancelStyleRequests() {
+        selectionGeneration++
+        const picker = activeStylePicker
+        if (picker) {
+            activeStylePicker = null
+            picker.close()
+            picker.destroy()
+        }
+        removeStyle.reject()
+    }
+    onAboutToHide: cancelStyleRequests()
     onClosed: appearance.mapView.endMapAppearancePreview()
     footer: QQC.DialogButtonBox {
         standardButtons: QQC.DialogButtonBox.Cancel
@@ -106,7 +121,13 @@ QQC.Dialog {
                 objectName: "importMapStyle"
                 text: qsTranslate("ConfigureMapPage", "Import style…")
                 icon.name: "document-open"
-                onClicked: stylePicker.open()
+                onClicked: {
+                    if (!appearance.opened || appearance.activeStylePicker)
+                        return
+                    const picker = stylePickerComponent.createObject(appearance, { generation: appearance.selectionGeneration })
+                    appearance.activeStylePicker = picker
+                    picker.open()
+                }
             }
             QQC.Button {
                 objectName: "removeMapStyle"
@@ -117,6 +138,7 @@ QQC.Dialog {
                 onClicked: {
                     removeStyle.styleId = styleChoice.currentValue
                     removeStyle.styleName = styleChoice.currentText
+                    removeStyle.generation = appearance.selectionGeneration
                     removeStyle.open()
                 }
             }
@@ -148,19 +170,34 @@ QQC.Dialog {
       }
     }
 
-    FileDialog {
+    Component { id: stylePickerComponent
+      FileDialog {
         id: stylePicker
+        property int generation
         objectName: "mapStylePicker"
         title: qsTranslate("ConfigureMapPage", "Choose an OsmAnd rendering style")
         nameFilters: [qsTranslate("ConfigureMapPage", "OsmAnd rendering styles (*.render.xml)")]
         onAccepted: {
-            const id = appearance.mapView.importMapStyle(selectedFile)
-            appearance.styleError = appearance.mapView.mapStyleError
-            if (id.length > 0) {
-                styleChoice.currentIndex = styleChoice.indexOfValue(id)
-                appearance.preview()
+            if (appearance.activeStylePicker !== stylePicker)
+                return
+            appearance.activeStylePicker = null
+            if (generation === appearance.selectionGeneration && appearance.opened) {
+                const id = appearance.mapView.importMapStyle(selectedFile)
+                appearance.styleError = appearance.mapView.mapStyleError
+                if (id.length > 0) {
+                    styleChoice.currentIndex = styleChoice.indexOfValue(id)
+                    appearance.preview()
+                }
             }
+            stylePicker.destroy()
         }
+        onRejected: {
+            if (appearance.activeStylePicker !== stylePicker)
+                return
+            appearance.activeStylePicker = null
+            stylePicker.destroy()
+        }
+      }
     }
 
     QQC.Dialog {
@@ -174,12 +211,15 @@ QQC.Dialog {
         standardButtons: QQC.Dialog.Yes | QQC.Dialog.Cancel
         property string styleId: ""
         property string styleName: ""
+        property int generation: -1
         onOpened: standardButton(QQC.Dialog.Yes).objectName = "confirmRemoveMapStyle"
         contentItem: QQC.Label {
             text: qsTranslate("ConfigureMapPage", "Remove the imported copy of %1?").arg(removeStyle.styleName)
             wrapMode: Text.Wrap
         }
         onAccepted: {
+            if (generation !== appearance.selectionGeneration || !appearance.opened)
+                return
             const removed = appearance.mapView.removeMapStyle(styleId)
             appearance.styleError = appearance.mapView.mapStyleError
             if (removed) {

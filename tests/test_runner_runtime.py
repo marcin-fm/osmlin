@@ -389,6 +389,29 @@ class FixturePreflightTest(unittest.TestCase):
 
 
 class BatchTest(unittest.TestCase):
+    def test_mobile_raster_preview_is_private_to_one_case(self):
+        suite = runner.Suite("raster-gui", ["map-test", "--suite", "raster-gui"], {"gui", "qt-test"})
+        names = ["rendersOnlineRasterWithTouch", "rendersOnlineRasterWithMobileBreeze", "other"]
+        cases = [runner.Case(suite, "map", name) for name in names]
+        selected = runner.select(cases, "feature", "map")
+        for order in ("serial", "reverse", "isolated"):
+            batches = runner.groups(selected, order)
+            self.assertCountEqual([c.selector for batch in batches for c in batch], names)
+            self.assertIn([cases[1]], batches)
+        self.assertEqual(runner.groups(runner.select(cases, "case", names[1]), "serial"), [[cases[1]]])
+        for preview in ("", "light"):
+            with tempfile.TemporaryDirectory() as parent, \
+                 patch.dict(os.environ, {"OSMLIN_BREEZE_PREVIEW": preview}), \
+                 patch.object(runner.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run, \
+                 patch.object(runner, "qt_results", return_value=({}, True)):
+                os.environ.pop("QT_QUICK_CONTROLS_MOBILE", None)
+                root = Path(parent)
+                for index, batch in enumerate(([cases[1]], [cases[0], cases[2]])):
+                    runner.run_batch_with_runtime(root, root / str(index), batch, False, root)
+                    env = run.call_args.kwargs["env"]
+                    self.assertEqual(env.get("OSMLIN_BREEZE_PREVIEW"), preview if index else preview or "dark")
+                    self.assertEqual(env.get("QT_QUICK_CONTROLS_MOBILE"), None if index else "1")
+
     def test_unmanaged_palette_cases_partition_only_for_explicit_preview(self):
         suite = runner.Suite("map-view", ["map-test"], {"gui", "qt-test"})
         names = ["visual", "effectiveAppTheme", "missingBreezeScheme",

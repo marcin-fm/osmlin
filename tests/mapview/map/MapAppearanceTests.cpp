@@ -311,9 +311,8 @@ void chooseNightPalette(QQuickWindow *window, MapView *map, ApplicationProfiles 
 void configureContourAndDetails(QQuickWindow *window, MapView *map, QPointingDevice *touch)
 {
     const auto tap = MapComboTouch::makeTap(window, touch);
-    for (const auto &name : {QStringLiteral("contourZoom"), QStringLiteral("contourZoom13")}) {
-        QVERIFY(tap(name));
-    }
+    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("contourZoom"),
+                                  QStringLiteral("contourZoom13"), 13));
     QTRY_COMPARE(map->contourZoom(), 13);
     map->setContourZoom(17);
     QCOMPARE(map->contourZoom(), 13);
@@ -484,6 +483,56 @@ static void selectProjectedGrid(QQuickWindow *window, QPointingDevice *touch, co
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_VERIFY(!picker->property("visible").toBool());
     QTRY_COMPARE(item("coordinateGridFormat")->property("currentValue").toString(), format);
+}
+
+void MapViewTest::togglesCoordinateGridFromMapPage()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("grid.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    MapSession session(*map, settings, &profiles);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) { return CheckedTouch::tapControl(window, touch, item(name)); };
+    const QColor color(26, 0, 204);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(hasMapDetail(mapImage(window)));
+    QVERIFY(!showsTrack(window->grabWindow(), color.rgb()));
+    auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    const auto originalProfile = profiles.active();
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(layersReady(window));
+    QCOMPARE(profiles.active(), originalProfile);
+    QTRY_VERIFY(item("configureMapProfileScope"));
+    QTRY_VERIFY(item("configureMapProfile-default"));
+    QTRY_VERIFY(item("configureMapCategory-show"));
+    QTRY_VERIFY(item("coordinateGridVisibility"));
+    saveScreenshot(window, QStringLiteral("phone-configure-map-first-viewport.png"));
+    QSignalSpy changes(map, &MapView::coordinateGridChanged);
+    QVERIFY(tap("coordinateGridVisibility"));
+    QTRY_VERIFY(map->coordinateGridEnabled());
+    QCOMPARE(changes.count(), 1);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("coordinateGridDialog"));
+    QVERIFY(dialog && !dialog->property("visible").toBool());
+    QVERIFY(tap("coordinateGrid"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QCOMPARE(changes.count(), 1);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+    QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
+    QVERIFY(layersReady(window));
+    QTRY_VERIFY(showsTrack(window->grabWindow(), color.rgb()));
 }
 
 void MapViewTest::showsCoordinateGridWithTouch()
@@ -772,6 +821,7 @@ void MapViewTest::mapAppearanceShortLandscape()
             << "visible through clips" << CheckedTouch::centerVisibleThroughClips(option, center);
     QVERIFY(CheckedTouch::tapControl(window, touch, option));
     QTRY_COMPARE(last->property("currentValue").toInt(), 125);
+    QTRY_VERIFY(!popup->property("visible").toBool());
     QVERIFY(CheckedTouch::tapControl(window, touch, apply));
     QTRY_COMPARE(map->mapTextScale(), 125);
     window->resize(360, 580);

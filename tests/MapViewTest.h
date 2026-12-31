@@ -355,6 +355,14 @@ private slots:
     void switchesMapModeWithTouch();
     void describesDesktopMapModesWithTouch();
     void showsCoordinateGridWithTouch();
+    void togglesCoordinateGridFromMapPage();
+    void configureMapProfileTabsAndSections();
+    void terrainAppearanceProfileSwitch();
+    void terrainPreviewOwnership();
+    void terrainPreviewZoomPersistence();
+    void terrainNestedProfileDialog();
+    void terrainUnboundProfileDialog();
+    void terrainFileRequestLifetime();
     void scrollsCoordinateGridInLandscape();
     void measuresDistanceByTap();
     void radiusRulerTouchAndState();

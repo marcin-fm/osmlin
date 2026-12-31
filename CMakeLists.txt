@@ -604,6 +604,7 @@ set(osmlin_qml_files
     qml/map/configuration/DistanceByTapDialog.qml
     qml/widgets/ConfigureScreenPage.qml
     qml/map/configuration/ConfigureMapWorkflow.qml
+    qml/map/configuration/ConfigureMapProfileTabs.qml
     qml/map/CoordinateGridDialog.qml
     qml/map/configuration/RasterSourceChooser.qml
     qml/map/configuration/MapAppearanceDialog.qml
@@ -1534,6 +1535,7 @@ if(BUILD_TESTING)
         tests/mapview/location/LocationWidgetTests.cpp
         tests/mapview/location/LocationTest.h
         tests/mapview/map/MapAppearanceTests.cpp
+        tests/mapview/map/configuration/ConfigureMapHierarchyTests.cpp
         tests/mapview/map/terrain/MapTerrainAppearanceTests.cpp
         tests/mapview/map/CoordinateGridTests.cpp
         tests/mapview/map/ExternalMapStyleTests.cpp

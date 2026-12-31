@@ -17,8 +17,46 @@ QtObject {
     required property real dialogWidth
     required property Item popupParent
 
-    function chooseLocal(role) { rasterSourceDialog.choose(role) }
-    function chooseOnline(role) { onlineSourcesDialog.choose(role) }
+    component ScopeLabel: QQC.Label {
+        objectName: "rasterSelectionScope"
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        text: qsTranslate("ConfigureMapPage", "Selection applies to all profiles.")
+    }
+
+    property int selectionGeneration: 0
+    property var activePicker: null
+    function chooseLocal(role) { selectionGeneration++; rasterSourceDialog.choose(role) }
+    function chooseOnline(role) { selectionGeneration++; onlineSourcesDialog.choose(role) }
+    function cancelPicker() {
+        selectionGeneration++
+        if (activePicker) {
+            const picker = activePicker
+            picker.close()
+            if (activePicker === picker)
+                finishPicker(picker)
+        }
+    }
+    function cancelSelection() {
+        cancelPicker()
+        rasterSourceDialog.reject()
+        onlineSourcesDialog.reject()
+    }
+    function openPicker(component) {
+        if (activePicker)
+            return
+        const picker = component.createObject(chooser, { generation: selectionGeneration })
+        activePicker = picker
+        picker.open()
+    }
+    function finishPicker(picker) {
+        if (picker.finished)
+            return
+        picker.finished = true
+        if (activePicker === picker)
+            activePicker = null
+        picker.destroy()
+    }
 
     function activate(role, source) {
         if (role === MapView.BaseRaster)
@@ -29,24 +67,31 @@ QtObject {
             mapView.rasterUnderlay = true
     }
 
-    property FileDialog filePicker: FileDialog {
-        id: rasterPicker
+    property Component filePicker: Component { FileDialog {
+        id: fileDialog
+        property int generation
+        property bool finished: false
         objectName: "rasterDatabasePicker"
         title: qsTranslate("ConfigureMapPage", "Choose an OsmAnd raster database")
         nameFilters: [qsTranslate("ConfigureMapPage", "OsmAnd raster databases (*.sqlitedb)")]
-        onAccepted: rasterSourceDialog.useSource(selectedFile)
-    }
+        onAccepted: { rasterSourceDialog.useSourceForRequest(selectedFile, generation); chooser.finishPicker(fileDialog) }
+        onRejected: chooser.finishPicker(fileDialog)
+    } }
 
-    property FolderDialog folderPicker: FolderDialog {
-        id: rasterFolderPicker
+    property Component folderPicker: Component { FolderDialog {
+        id: folderDialog
+        property int generation
+        property bool finished: false
         objectName: "rasterFolderPicker"
         title: qsTranslate("ConfigureMapPage", "Choose a folder containing downloaded tiles")
-        onAccepted: rasterSourceDialog.useSource(selectedFolder)
-    }
+        onAccepted: { rasterSourceDialog.useSourceForRequest(selectedFolder, generation); chooser.finishPicker(folderDialog) }
+        onRejected: chooser.finishPicker(folderDialog)
+    } }
 
     property QQC.Dialog localDialog: QQC.Dialog {
         id: rasterSourceDialog
         objectName: "rasterSourceDialog"
+        onAboutToHide: chooser.cancelPicker()
         property int role: MapView.BaseRaster
         property string sourceError
         property var downloadedSources: []
@@ -60,6 +105,11 @@ QtObject {
         }
 
         function useSource(url) {
+            useSourceForRequest(url, chooser.selectionGeneration)
+        }
+        function useSourceForRequest(url, generation) {
+            if (generation !== chooser.selectionGeneration)
+                return
             if (!chooser.mapView.setLocalRasterSource(role, url)) {
                 sourceError = qsTranslate("ConfigureMapPage", "No readable OsmAnd tiles were found in this source.")
                 return
@@ -73,14 +123,17 @@ QtObject {
         modal: true
         parent: chooser.popupParent
         anchors.centerIn: QQC.Overlay.overlay
+        margins: Kirigami.Units.largeSpacing
         width: chooser.dialogWidth
+        height: Math.min(implicitHeight, (QQC.Overlay.overlay?.height ?? chooser.pageHeight) - 2 * margins)
         standardButtons: QQC.Dialog.Cancel
         contentItem: QQC.ScrollView {
-            implicitHeight: Math.min(sourceColumn.implicitHeight, chooser.pageHeight * 0.65)
+            implicitHeight: sourceColumn.implicitHeight
             contentWidth: availableWidth
             ColumnLayout {
             id: sourceColumn
             width: parent.width
+            ScopeLabel { Layout.leftMargin: Kirigami.Units.largeSpacing }
             Repeater {
                 model: rasterSourceDialog.downloadedSources
                 QQC.Button {
@@ -95,15 +148,16 @@ QtObject {
                 objectName: "chooseRasterDatabase"
                 Layout.fillWidth: true
                 text: qsTranslate("ConfigureMapPage", "Open OsmAnd raster database…")
-                onClicked: rasterPicker.open()
+                onClicked: chooser.openPicker(chooser.filePicker)
             }
             QQC.Button {
                 objectName: "chooseRasterFolder"
                 Layout.fillWidth: true
                 text: qsTranslate("ConfigureMapPage", "Open tile folder…")
-                onClicked: rasterFolderPicker.open()
+                onClicked: chooser.openPicker(chooser.folderPicker)
             }
             QQC.Button {
+                objectName: "resetRasterSource"
                 Layout.fillWidth: true
                 text: qsTranslate("ConfigureMapPage", "Use OsmAnd HD (online)")
                 onClicked: rasterSourceDialog.useSource("")
@@ -156,11 +210,14 @@ QtObject {
         modal: true
         parent: chooser.popupParent
         anchors.centerIn: QQC.Overlay.overlay
+        margins: Kirigami.Units.largeSpacing
         width: Math.min(chooser.pageWidth - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 26)
-        height: Math.min(chooser.pageHeight - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 30)
+        height: Math.min((QQC.Overlay.overlay?.height ?? chooser.pageHeight) - 2 * margins,
+                         Kirigami.Units.gridUnit * 30)
         padding: Kirigami.Units.largeSpacing
         standardButtons: QQC.Dialog.Cancel
         contentItem: ColumnLayout {
+            ScopeLabel { }
             RowLayout {
                 QQC.Button {
                     objectName: "refreshOnlineRaster"
@@ -174,6 +231,7 @@ QtObject {
                 }
             }
             QQC.Label {
+                objectName: "onlineRasterError"
                 Layout.fillWidth: true
                 visible: text.length > 0
                 text: chooser.onlineRasterSources ? chooser.onlineRasterSources.error : ""

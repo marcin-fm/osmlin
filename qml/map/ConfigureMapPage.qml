@@ -1,8 +1,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtCore
 import QtQuick.Controls as QQC
-import QtQuick.Dialogs
+import QtQuick.Templates as T
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Osmlin
@@ -22,6 +23,63 @@ Kirigami.ScrollablePage {
     readonly property real standardDialogWidth:
         Math.min(width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
     signal closeRequested
+    property int expansionRevision: 0
+
+    Settings {
+        id: categorySettings
+        category: "configureMap/categories"
+    }
+
+    function categoryExpanded(id) {
+        // Reading the revision makes changes immediately visible to delegates.
+        const revision = expansionRevision
+        const value = categorySettings.value((profiles?.active ?? "default") + "/" + id, true)
+        if (value === false || value === "false")
+            return false
+        if (value === true || value === "true")
+            return true
+        return true
+    }
+
+    function categoryLabel(id) {
+        switch (id) {
+        case "show": return qsTr("Show on map")
+        case "source": return qsTr("Map source")
+        case "raster": return qsTr("Raster layers")
+        case "terrain": return qsTr("Terrain")
+        case "rendering": return qsTr("Map rendering")
+        default: return ""
+        }
+    }
+
+    function toggleCategory(id) {
+        categorySettings.setValue((profiles?.active ?? "default") + "/" + id, !categoryExpanded(id))
+        expansionRevision++
+    }
+
+    Connections {
+        target: page.profiles
+        function onActiveChanged() {
+            rasterChooser.cancelSelection()
+            coordinateGrid.reject()
+            appearance.reject()
+            mapMode.reject()
+            mapLanguage.reject()
+            routeLayers.reject()
+            renderAttributes.reject()
+            poiFiltersDialog.reject()
+            poiCategoriesDialog.reject()
+            wikipediaLanguages.reject()
+            // A nested profile switch can finish restoring and reopen the
+            // editor before the outer activeChanged reaches this page.
+            if (!page.mapView.terrainPreviewForProfile(terrainSettings.terrainAppearanceDialog.token, page.profiles))
+                terrainSettings.reject()
+            mapillarySettings.reject()
+            panoramaxSettings.reject()
+            distanceByTap.reject()
+            page.expansionRevision++
+        }
+    }
 
     // Keep the native indicators and hit targets, adding an outline only
     // where Breeze's unchecked dark indicator blends into the background.
@@ -39,8 +97,31 @@ Kirigami.ScrollablePage {
             Accessible.ignored: true
         }
     }
+    component SharedRasterLabel: QQC.Label {
+        required property T.AbstractButton button
+        readonly property real gutter: button.indicator ? button.indicator.width + button.spacing : 0
+        leftPadding: button.mirrored ? gutter : 0
+        rightPadding: button.mirrored ? 0 : gutter
+        textFormat: Text.PlainText
+        text: qsTr("%1 — All profiles").arg(button.text)
+        wrapMode: Text.Wrap
+        verticalAlignment: Text.AlignVCenter
+        Accessible.ignored: true
+    }
+    component RasterSwitch: ContrastSwitchDelegate {
+        id: control
+        contentItem: SharedRasterLabel { button: control }
+        Accessible.description: qsTr("All profiles")
+    }
+    component RasterChoice: QQC.ItemDelegate {
+        id: control
+        contentItem: SharedRasterLabel { button: control }
+        Accessible.description: qsTr("All profiles")
+    }
     component ContrastRadioDelegate: QQC.RadioDelegate {
         id: control
+        contentItem: SharedRasterLabel { button: control }
+        Accessible.description: qsTr("All profiles")
         Rectangle {
             parent: control.indicator
             anchors.fill: parent
@@ -179,37 +260,43 @@ Kirigami.ScrollablePage {
         objectName: "mapConfigurationList"
         // Kirigami's overlay scrollbar can be on either side of the list.
         readonly property real scrollBarGutter: Kirigami.Units.largeSpacing * 2
+        header: ConfigureMapProfileTabs {
+            width: configurationList.width
+            profiles: page.profiles
+            gutter: configurationList.scrollBarGutter
+            onProfileRequested: id => page.profiles.active = id
+        }
         model: [
-            { section: qsTr("Map source"), name: qsTr("Offline vector maps"), mapSource: MapView.OfflineVector },
-            { section: qsTr("Map source"), name: qsTr("OsmAnd HD (online)"), mapSource: MapView.OsmAndHd },
-            { section: qsTr("Map source"), onlineRaster: true },
-            { section: qsTr("Map source"), localRaster: true },
-            { section: qsTr("Raster layers"), rasterLayers: true },
-            { section: qsTr("Map appearance"), appearance: true },
-            { section: qsTr("Terrain"), contours: true },
-            { section: qsTr("Terrain"), terrainOverlay: true },
-            { section: qsTr("Terrain"), name: qsTr("Depth contours"), attributeGroup: "depth" },
-            { section: qsTr("Map mode"), mapMode: true },
-            { section: qsTr("Map appearance"), language: true },
-            { section: qsTr("Show on map"), name: qsTr("Food and drink"), category: "sustenance" },
-            { section: qsTr("Show on map"), name: qsTr("Shopping"), category: "shop" },
-            { section: qsTr("Show on map"), name: qsTr("Tourism"), category: "tourism" },
-            { section: qsTr("Show on map"), poiCategories: true },
-            { section: qsTr("Show on map"), poiFilters: true },
-            { section: qsTr("Show on map"), poiLabels: true },
-            { section: qsTr("Show on map"), transportMaster: true },
-            { section: qsTr("Show on map"), wikipedia: true },
-            { section: qsTr("Show on map"), name: qsTr("Transport stops"), attribute: "transportStops" },
-            { section: qsTr("Show on map"), name: qsTr("Transport lines"), attributeGroup: "transport" },
-            { section: qsTr("Show on map"), downloadedRegions: true },
-            { section: qsTr("Show on map"), coordinateGrid: true },
-            { section: qsTr("Show on map"), distanceByTap: true },
-            { section: qsTr("Show on map"), routeLayers: true },
-            { section: qsTr("Show on map"), panoramax: true },
-            { section: qsTr("Show on map"), mapillary: true },
-            { section: qsTr("Map rendering"), name: qsTr("Details"), attributeGroup: "details" },
-            { section: qsTr("Map rendering"), name: qsTr("Hide"), attributeGroup: "hide" },
-            { section: qsTr("Map rendering"), name: qsTr("Other map attributes"), attributeGroup: "other" }
+            { section: "show", coordinateGrid: true },
+            { section: "show", name: qsTr("Food and drink"), category: "sustenance" },
+            { section: "show", name: qsTr("Shopping"), category: "shop" },
+            { section: "show", name: qsTr("Tourism"), category: "tourism" },
+            { section: "show", poiCategories: true },
+            { section: "show", poiFilters: true },
+            { section: "show", poiLabels: true },
+            { section: "show", transportMaster: true },
+            { section: "show", wikipedia: true },
+            { section: "show", name: qsTr("Transport stops"), attribute: "transportStops" },
+            { section: "show", name: qsTr("Transport lines"), attributeGroup: "transport" },
+            { section: "show", downloadedRegions: true },
+            { section: "show", distanceByTap: true },
+            { section: "show", routeLayers: true },
+            { section: "show", panoramax: true },
+            { section: "show", mapillary: true },
+            { section: "source", name: qsTr("Offline vector maps"), mapSource: MapView.OfflineVector },
+            { section: "source", name: qsTr("OsmAnd HD (online)"), mapSource: MapView.OsmAndHd },
+            { section: "source", onlineRaster: true },
+            { section: "source", localRaster: true },
+            { section: "raster", rasterLayers: true },
+            { section: "terrain", contours: true },
+            { section: "terrain", terrainOverlay: true },
+            { section: "terrain", name: qsTr("Depth contours"), attributeGroup: "depth" },
+            { section: "rendering", appearance: true },
+            { section: "rendering", mapMode: true },
+            { section: "rendering", language: true },
+            { section: "rendering", name: qsTr("Details"), attributeGroup: "details" },
+            { section: "rendering", name: qsTr("Hide"), attributeGroup: "hide" },
+            { section: "rendering", name: qsTr("Other map attributes"), attributeGroup: "other" }
         ].filter(entry => (!entry.rasterLayers || page.mapView.rasterLayersEnabled)
             && (!entry.wikipedia || page.mapView.wikipediaEnabled)
             && (!entry.downloadedRegions || page.mapView.downloadedRegionsAvailable)
@@ -223,19 +310,23 @@ Kirigami.ScrollablePage {
                         attribute => attribute.id === "depthContours" && attribute.boolean)))
                        )
         section.property: "section"
-        section.delegate: Kirigami.Heading {
+        section.delegate: QQC.ItemDelegate {
             required property string section
-            level: 2
-            text: section
-            padding: Kirigami.Units.smallSpacing
-            leftPadding: padding + configurationList.scrollBarGutter
-            rightPadding: leftPadding
+            objectName: "configureMapCategory-" + section
+            text: (page.categoryExpanded(section) ? "▾  " : "▸  ") + page.categoryLabel(section)
+            width: configurationList.width
+            leftPadding: configurationList.scrollBarGutter
+            rightPadding: configurationList.scrollBarGutter
+            onClicked: page.toggleCategory(section)
+            Accessible.description: page.categoryExpanded(section) ? qsTr("Expanded") : qsTr("Collapsed")
         }
         delegate: Loader {
             id: entry
             required property var modelData
-            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
             width: Math.max(0, configurationList.width - 2 * configurationList.scrollBarGutter)
+            visible: page.categoryExpanded(modelData.section)
+            height: visible && item ? item.implicitHeight : 0
             sourceComponent: {
                 if (modelData.mapSource !== undefined)
                     return mapSourceEntry
@@ -296,10 +387,29 @@ Kirigami.ScrollablePage {
 
             Component {
                 id: coordinateGridEntry
-                QQC.ItemDelegate {
-                    objectName: "coordinateGrid"
-                    text: qsTr("Coordinates grid")
-                    onClicked: coordinateGrid.open()
+                RowLayout {
+                    spacing: 0
+                    ContrastSwitchDelegate {
+                        objectName: "coordinateGridVisibility"
+                        Layout.fillWidth: true
+                        text: qsTr("Coordinates grid")
+                        Accessible.description: checked ? qsTr("On") : qsTr("Off")
+                        checked: page.mapView.coordinateGridEnabled
+                        onToggled: {
+                            if (!page.mapView.setCoordinateGrid(checked, page.mapView.coordinateGridFormat,
+                                    page.mapView.coordinateGridMinimum, page.mapView.coordinateGridMaximum,
+                                    page.mapView.coordinateGridCentered, page.mapView.coordinateGridDayColor,
+                                    page.mapView.coordinateGridNightColor))
+                                checked = Qt.binding(() => page.mapView.coordinateGridEnabled)
+                        }
+                    }
+                    QQC.ToolButton {
+                        objectName: "coordinateGrid"
+                        icon.name: "configure"
+                        Layout.minimumWidth: Kirigami.Units.gridUnit * 3
+                        Accessible.name: qsTr("Coordinates grid settings")
+                        onClicked: coordinateGrid.open()
+                    }
                 }
             }
 
@@ -459,8 +569,10 @@ Kirigami.ScrollablePage {
             Component {
                 id: rasterLayersEntry
                 ColumnLayout {
+                    id: layers
+                    readonly property string profileLabel: configurationList.headerItem?.activeProfile?.label ?? qsTr("Active profile")
                     spacing: 0
-                    ContrastSwitchDelegate {
+                    RasterSwitch {
                         objectName: "rasterOverlay"
                         Layout.fillWidth: true
                         text: qsTr("Overlay: %1").arg(page.mapView.localOverlayTitle
@@ -468,15 +580,21 @@ Kirigami.ScrollablePage {
                         checked: page.mapView.rasterOverlay
                         onToggled: page.mapView.rasterOverlay = checked
                     }
-                    RowLayout {
+                    ColumnLayout {
                         visible: page.mapView.rasterOverlay
                         Layout.leftMargin: Kirigami.Units.largeSpacing
                         Layout.rightMargin: Kirigami.Units.largeSpacing
-                        QQC.Label { text: qsTr("Overlay opacity") }
+                        QQC.Label {
+                            id: rasterOverlayLabel
+                            Layout.fillWidth: true
+                            text: qsTr("Overlay opacity — %1").arg(layers.profileLabel)
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                        }
                         QQC.Slider {
                             objectName: "rasterOverlayOpacity"
                             Layout.fillWidth: true
-                            Accessible.name: qsTr("Overlay opacity")
+                            Accessible.name: rasterOverlayLabel.text
                             from: 0
                             to: 255
                             stepSize: 1
@@ -484,14 +602,14 @@ Kirigami.ScrollablePage {
                             onMoved: page.mapView.overlayOpacity = value
                         }
                     }
-                    QQC.ItemDelegate {
+                    RasterChoice {
                         objectName: "chooseOverlaySource"
                         Layout.fillWidth: true
                         visible: page.mapView.rasterOverlay
                         text: qsTr("Change overlay source…")
                         onClicked: rasterChooser.chooseLocal(MapView.OverlayRaster)
                     }
-                    ContrastSwitchDelegate {
+                    RasterSwitch {
                         objectName: "rasterUnderlay"
                         Layout.fillWidth: true
                         text: qsTr("Underlay: %1").arg(page.mapView.localUnderlayTitle
@@ -499,22 +617,28 @@ Kirigami.ScrollablePage {
                         checked: page.mapView.rasterUnderlay
                         onToggled: page.mapView.rasterUnderlay = checked
                     }
-                    QQC.ItemDelegate {
+                    RasterChoice {
                         objectName: "chooseUnderlaySource"
                         Layout.fillWidth: true
                         visible: page.mapView.rasterUnderlay
                         text: qsTr("Change underlay source…")
                         onClicked: rasterChooser.chooseLocal(MapView.UnderlayRaster)
                     }
-                    RowLayout {
+                    ColumnLayout {
                         visible: page.mapView.rasterUnderlay
                         Layout.leftMargin: Kirigami.Units.largeSpacing
                         Layout.rightMargin: Kirigami.Units.largeSpacing
-                        QQC.Label { text: qsTr("Vector map opacity") }
+                        QQC.Label {
+                            id: rasterUnderlayLabel
+                            Layout.fillWidth: true
+                            text: qsTr("Vector map opacity — %1").arg(layers.profileLabel)
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                        }
                         QQC.Slider {
                             objectName: "rasterVectorOpacity"
                             Layout.fillWidth: true
-                            Accessible.name: qsTr("Vector map opacity")
+                            Accessible.name: rasterUnderlayLabel.text
                             from: 0
                             to: 255
                             stepSize: 1
@@ -522,7 +646,7 @@ Kirigami.ScrollablePage {
                             onMoved: page.mapView.vectorOpacity = value
                         }
                     }
-                    ContrastSwitchDelegate {
+                    RasterSwitch {
                         objectName: "underlayPolygons"
                         Layout.fillWidth: true
                         visible: page.mapView.rasterUnderlay
