@@ -479,6 +479,25 @@ void SmartTrackFolderTest::organizesSmartFolderWithTouch()
     QVERIFY(CheckedTouch::centerVisibleThroughClips(cancelOrganization, cancelCenter));
     QVERIFY(!saveOrganization->mapRectToScene(saveOrganization->boundingRect()).intersects(
         cancelOrganization->mapRectToScene(cancelOrganization->boundingRect())));
+    QVERIFY(item("trackOrganizationStep")->setProperty("text", QStringLiteral("1")));
+    QVERIFY(tap("saveTrackOrganization"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(folders->organization("Outdoors").value("type").toString(), QStringLiteral("LENGTH"));
+    QCOMPARE(folders->organization("Outdoors").value("stepSize").toDouble(), 1000.0);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(item("trackOrganizationStep")->setProperty("text", QStringLiteral("2")));
+    QVERIFY(tap("cancelTrackOrganization"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(folders->organization("Outdoors").value("stepSize").toDouble(), 1000.0);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(item("trackOrganizationStep")->setProperty("text", QStringLiteral("3")));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(folders->organization("Outdoors").value("stepSize").toDouble(), 1000.0);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
     item("trackOrganizationType")->setProperty("currentIndex", 2);
     QVERIFY(tap("saveTrackOrganization"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
