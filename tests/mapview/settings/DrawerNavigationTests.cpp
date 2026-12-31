@@ -266,6 +266,9 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QVERIFY(first >= 0 && last > first + 1);
     const int hidden = expected.indexOf(QStringLiteral("magnetic_bearing"));
     QVERIFY(hidden > first && hidden < last);
+    const auto visibleState = membership(profiles.widgetsForLayout(layout));
+    QVERIFY(visibleState.contains(QStringLiteral("magnetic_bearing")));
+    QVERIFY(!visibleState.value(QStringLiteral("magnetic_bearing")).second);
     expected.swapItemsAt(first, last);
     auto *moveDown = item("panelEditorMoveDown-trueBearing");
     QVERIFY(moveDown && moveDown->isEnabled());
