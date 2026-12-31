@@ -10,8 +10,16 @@
 // parent trust, legacy locations, data and explicit consent need separate checks.
 enum class SetupInventory { Empty, Review, Unavailable };
 
-inline SetupInventory inspectSetupInventory(const QByteArray &root)
+template<typename ReadEntry>
+inline SetupInventory inspectSetupInventoryWith(const QByteArray &root, ReadEntry readEntry)
 {
+    if (root.isEmpty() || !root.startsWith('/') || root.contains('\0')
+        || (root.size() > 1 && root.endsWith('/')))
+        return SetupInventory::Unavailable;
+    for (const auto &part : root.split('/')) {
+        if (part == "." || part == "..")
+            return SetupInventory::Unavailable;
+    }
     const int fd = ::open(root.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
         return SetupInventory::Unavailable;
@@ -24,7 +32,7 @@ inline SetupInventory inspectSetupInventory(const QByteArray &root)
     unsigned count = 0;
     for (;;) {
         errno = 0;
-        const auto *entry = ::readdir(dir);
+        const auto *entry = readEntry(dir);
         if (!entry) {
             if (errno)
                 result = SetupInventory::Unavailable;
@@ -37,10 +45,14 @@ inline SetupInventory inspectSetupInventory(const QByteArray &root)
             result = SetupInventory::Unavailable;
             break;
         }
-        if (name == "settings-v1.ini" || name == "setup-v1.record"
-            || name == "osmlin.conf" || name.startsWith("settings-v1-generation-"))
-            result = SetupInventory::Review;
+        // Unknown, case-equivalent and scratch names are not evidence of a fresh setup.
+        result = SetupInventory::Review;
     }
     ::closedir(dir);
     return result;
+}
+
+inline SetupInventory inspectSetupInventory(const QByteArray &root)
+{
+    return inspectSetupInventoryWith(root, [](DIR *dir) { return ::readdir(dir); });
 }

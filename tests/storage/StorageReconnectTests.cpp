@@ -198,6 +198,12 @@ void StorageLocationTest::setupInventoryIsBoundedAndReadOnly()
     const auto link = root.filePath("link");
     QVERIFY(QFile::link(root.path(), link));
     QCOMPARE(inspectSetupInventory(QFile::encodeName(link)), SetupInventory::Unavailable);
+    QCOMPARE(inspectSetupInventory(QFile::encodeName(link + "/")), SetupInventory::Unavailable);
+    QCOMPARE(inspectSetupInventory(QFile::encodeName(link + "/.")), SetupInventory::Unavailable);
+    QCOMPARE(inspectSetupInventory("relative"), SetupInventory::Unavailable);
+    QCOMPARE(inspectSetupInventory(QByteArray("/x\0/y", 5)), SetupInventory::Unavailable);
+    QCOMPARE(inventory(), SetupInventory::Review);
+    QVERIFY(QFile::remove(link));
     for (const auto &name : {"settings-v1.ini", "setup-v1.record", "osmlin.conf",
                               "settings-v1-generation-orphan"}) {
         const auto path = root.filePath(QString::fromLatin1(name));
@@ -214,6 +220,36 @@ void StorageLocationTest::setupInventoryIsBoundedAndReadOnly()
         QVERIFY(QFile::remove(path));
     }
     QCOMPARE(inventory(), SetupInventory::Empty);
+    const auto reserved = root.filePath("settings-v1-generation-orphan");
+    QVERIFY(QDir().mkdir(reserved));
+    QCOMPARE(inventory(), SetupInventory::Review);
+    QVERIFY(QDir().rmdir(reserved));
+    QVERIFY(QFile::link(root.filePath("missing"), reserved));
+    QCOMPARE(inventory(), SetupInventory::Review);
+    QVERIFY(QFile::remove(reserved));
+    QFile alias(root.filePath("SETTINGS-V1.INI"));
+    QVERIFY(alias.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+    alias.close();
+    QCOMPARE(inventory(), SetupInventory::Review);
+    bool sawEntry = false;
+    QCOMPARE(inspectSetupInventoryWith(QFile::encodeName(root.path()), [&](DIR *dir) -> dirent * {
+        if (sawEntry) { errno = EIO; return nullptr; }
+        auto *entry = ::readdir(dir);
+        if (entry && QByteArray(entry->d_name) != "." && QByteArray(entry->d_name) != "..")
+            sawEntry = true;
+        return entry;
+    }), SetupInventory::Unavailable);
+    QVERIFY(sawEntry);
+    for (int i = 0; i < 4095; ++i) {
+        QFile item(root.filePath(QStringLiteral("entry-%1").arg(i)));
+        QVERIFY(item.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+    }
+    // The case-equivalent name plus these files total 4096 entries.
+    QCOMPARE(inventory(), SetupInventory::Review);
+    QFile excess(reserved);
+    QVERIFY(excess.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+    excess.close();
+    QCOMPARE(inventory(), SetupInventory::Unavailable);
 }
 
 void StorageLocationTest::explicitSettingsFilesAreIndependent()
