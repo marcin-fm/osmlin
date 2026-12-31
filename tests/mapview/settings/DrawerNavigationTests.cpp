@@ -247,6 +247,19 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
     QTRY_VERIFY(!layers->property("busy").toBool()
                 && layers->property("currentItem").value<QQuickItem *>() == hub);
+    for (const auto &panel : {QStringLiteral("left"), QStringLiteral("top"), QStringLiteral("bottom")}) {
+        const auto name = QStringLiteral("configureScreenPanel-") + panel;
+        auto *entry = sceneItem(window->contentItem(), name);
+        QVERIFY(entry);
+        QVERIFY(CheckedTouch::tapControl(window, touch, entry));
+        QTRY_VERIFY(item("widgetsPage") && item("widgetsPage")->isVisible());
+        QTRY_VERIFY(!layers->property("busy").toBool()
+                    && layers->property("currentItem").value<QQuickItem *>() == item("widgetsPage"));
+        QCOMPARE(item("widgetsPage")->property("initialPanel").toString(), panel);
+        QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
+        QTRY_VERIFY(!layers->property("busy").toBool()
+                    && layers->property("currentItem").value<QQuickItem *>() == hub);
+    }
     QVERIFY(CheckedTouch::tapControl(window, touch, rightPanel));
     QTRY_VERIFY(item("widgetsPage") && item("widgetsPage")->isVisible());
     QTRY_VERIFY(!layers->property("busy").toBool()

@@ -5,6 +5,7 @@ import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Osmlin
+import "WidgetPanels.js" as WidgetPanels
 
 Kirigami.ScrollablePage {
     id: page
@@ -56,12 +57,7 @@ Kirigami.ScrollablePage {
             onClicked: page.widgetsRequested()
         }
         Repeater {
-            model: [
-                {id: "left", title: qsTr("Left panel")},
-                {id: "right", title: qsTr("Right panel")},
-                {id: "top", title: qsTr("Top panel")},
-                {id: "bottom", title: qsTr("Bottom panel")}
-            ]
+            model: WidgetPanels.panels()
             delegate: QQC.ItemDelegate {
                 required property var modelData
                 objectName: "configureScreenPanel-" + modelData.id

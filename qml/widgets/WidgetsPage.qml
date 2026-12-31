@@ -5,6 +5,7 @@ import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Osmlin
+import "WidgetPanels.js" as WidgetPanels
 
 Kirigami.ScrollablePage {
     id: page
@@ -60,12 +61,7 @@ Kirigami.ScrollablePage {
         }
     }
 
-    readonly property var panels: [
-        {id: "left", title: qsTr("Left panel")},
-        {id: "right", title: qsTr("Right panel")},
-        {id: "top", title: qsTr("Top panel")},
-        {id: "bottom", title: qsTr("Bottom panel")}
-    ]
+    readonly property var panels: WidgetPanels.panels()
 
     readonly property var solarEvents: [
         {id: "", title: qsTr("Next event")},
