@@ -174,7 +174,8 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     const auto otherProfile = profiles.createProfile(QStringLiteral("default"), QStringLiteral("Other"));
     QVERIFY(!otherProfile.isEmpty());
     const auto otherStopsKey = QStringLiteral("widgets/%1/averageSpeed/skipStops").arg(otherProfile);
-    settings.setValue(otherStopsKey, false);
+    settings.setValue(QStringLiteral("widgets/default/averageSpeed/skipStops"), true);
+    settings.setValue(otherStopsKey, true);
     QQmlApplicationEngine engine;
     QQmlComponent relay(&engine);
     relay.setData(R"(import QtQml
@@ -538,7 +539,7 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QCOMPARE(activationOrder, QStringList({otherProfile, QStringLiteral("default")}));
     QTRY_VERIFY(!editorSpeedDialog->property("visible").toBool());
     QCOMPARE(settings.value(QStringLiteral("widgets/default/averageSpeed/skipStops"), true).toBool(), savedSkipStops);
-    QCOMPARE(settings.value(otherStopsKey).toBool(), false);
+    QCOMPARE(settings.value(otherStopsKey).toBool(), savedSkipStops);
     QCOMPARE(applied.count(), 0);
 
     // Positive control: a fresh editor really can apply a changed value.
@@ -549,7 +550,7 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QVERIFY(QMetaObject::invokeMethod(editorSpeedDialog, "accept"));
     QTRY_COMPARE(applied.count(), 1);
     QCOMPARE(settings.value(QStringLiteral("widgets/default/averageSpeed/skipStops"), true).toBool(), !savedSkipStops);
-    QCOMPARE(settings.value(otherStopsKey).toBool(), false);
+    QCOMPARE(settings.value(otherStopsKey).toBool(), savedSkipStops);
     for (const bool expected : {true, false}) {
         QPointer<QQuickItem> checkbox;
         const auto ready = [&] {
