@@ -19,6 +19,8 @@ QtObject {
     property int pinchFirstId: -1
     property int pinchSecondId: -1
     property bool pinchContactsOwned: false
+    property int rawContactCount: 0
+    property int rawSingleId: -1
     property var cachedPair: null
     function cacheRawPair(a, b, firstStart, secondStart, first, second) {
         cachedPair = [a, b, firstStart, secondStart, first, second]
@@ -66,7 +68,7 @@ QtObject {
     function touchActivityChanged() {
         updatePlaceGestureBlock()
         if (pinchHandoff) {
-            if (!firstTouchHandler.active && !secondTouchHandler.active) {
+            if (rawContactCount !== 1 || (rawSingleId !== pinchFirstId && rawSingleId !== pinchSecondId)) {
                 if (handoffAnchored)
                     mapView.endGesture()
                 pinchHandoff = false
@@ -112,8 +114,7 @@ QtObject {
         if (!pinchHandoff || pinchHandler.active || placeGestureBlocked || !mapView.enabled || !mapView.visible
                 || mapView.drawerOpened || mapView.editPointsOpen
                 || (id !== pinchFirstId && id !== pinchSecondId)
-                || !((firstTouchHandler.active && firstTouchHandler.point.id === id)
-                     || (secondTouchHandler.active && secondTouchHandler.point.id === id)))
+                || rawContactCount !== 1 || rawSingleId !== id)
             return
         if (!handoffAnchored) {
             mapView.beginGesture(position)
@@ -122,6 +123,13 @@ QtObject {
         } else {
             mapView.moveGesture(position)
         }
+    }
+
+    function rawContactsChanged(count, singleId) {
+        rawContactCount = count
+        rawSingleId = singleId
+        if (pinchHandoff && (count !== 1 || (singleId !== pinchFirstId && singleId !== pinchSecondId)))
+            cancelHandoff()
     }
 
     function cancelHandoff() {
@@ -225,7 +233,8 @@ QtObject {
             fallbackB = -1
             mapView.endGesture()
             mapGestureBegun = false
-            if (pinchContactsOwned && !placeGestureBlocked && (firstTouchHandler.active || secondTouchHandler.active)) {
+            if (pinchContactsOwned && !placeGestureBlocked && rawContactCount === 1
+                    && (rawSingleId === pinchFirstId || rawSingleId === pinchSecondId)) {
                 pinchHandoff = true
             }
         }

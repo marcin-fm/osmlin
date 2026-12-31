@@ -220,6 +220,7 @@ MapView {
             map.cancelPendingMapTap()
             map.cancelSecondTouch()
         }
+        function onWindowTouchContactsChanged(count, singleId) { gestures.rawContactsChanged(count, singleId) }
         function onWindowSingleTouchSample(id, position) { gestures.rawHandoffSample(id, position) }
         function onWindowTwoTouchSample(a, b, firstStart, secondStart, first, second) {
             gestures.cacheRawPair(a, b, firstStart, secondStart, first, second)

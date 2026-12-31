@@ -289,6 +289,7 @@ public:
 
 signals:
     void windowTouchCanceled();
+    void windowTouchContactsChanged(int count, int singleId);
     void windowSingleTouchSample(int id, const QPointF &position);
     void windowTwoTouchSample(int firstId, int secondId, const QPointF &firstStart, const QPointF &secondStart, const QPointF &first, const QPointF &second);
     void mapNameChanged();

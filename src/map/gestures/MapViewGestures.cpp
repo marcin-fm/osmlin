@@ -45,6 +45,7 @@ private:
             for (const auto &point : touch->points())
                 if (point.state() != QEventPoint::State::Released)
                     active.append(point);
+            emit m_map->windowTouchContactsChanged(active.size(), active.size() == 1 ? active.first().id() : -1);
             if (active.size() == 2) {
                 const auto a = active[0];
                 const auto b = active[1];
