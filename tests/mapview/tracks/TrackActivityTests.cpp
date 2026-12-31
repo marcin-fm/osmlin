@@ -311,6 +311,8 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(item("editTrackActivity"), activityCenter));
     tap(sceneCenter(item("editTrackActivity")));
     QTRY_VERIFY(item("trackActivity-car") && item("trackActivity-car")->isVisible());
+    QTRY_VERIFY(item("searchTrackActivities")->hasActiveFocus());
+    window->grabWindow();
     car = item("trackActivity-car");
     QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(car, carCenter));
     const QPoint right = car->mapToScene(QPointF(car->width() - 8, car->height() / 2)).toPoint();

@@ -14,7 +14,8 @@ QQC.Dialog {
     property string currentActivity
     property bool batch: false
     property string error
-    readonly property bool compact: QQC.Overlay.overlay.height < Kirigami.Units.gridUnit * 13
+    readonly property bool compact: QQC.Overlay.overlay
+                                    && QQC.Overlay.overlay.height < Kirigami.Units.gridUnit * 13
     readonly property var results: {
         const query = search.text.trim().toLocaleLowerCase()
         return query ? catalog.filter(activity => activity.label.toLocaleLowerCase().includes(query)
@@ -23,11 +24,12 @@ QQC.Dialog {
     signal chosen(string activity)
 
     title: compact ? "" : qsTr("Select activity")
-    Accessible.name: qsTr("Select activity")
     anchors.centerIn: QQC.Overlay.overlay
     width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 26)
-    height: compact ? Math.max(0, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing)
-                    : Math.min(implicitHeight, Math.max(0, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing))
+    height: QQC.Overlay.overlay
+            ? (compact ? Math.max(0, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing)
+                       : Math.min(implicitHeight, Math.max(0, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing)))
+            : implicitHeight
     modal: true
     standardButtons: compact ? QQC.Dialog.NoButton : QQC.Dialog.Cancel
     onAboutToShow: {
@@ -38,6 +40,7 @@ QQC.Dialog {
     onOpened: search.forceActiveFocus()
 
     contentItem: ColumnLayout {
+        Accessible.name: qsTr("Select activity")
         RowLayout {
             Layout.fillWidth: true
             QQC.TextField {
