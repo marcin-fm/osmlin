@@ -50,16 +50,24 @@ struct StorageRecoverySelection {
     quint64 inode = 0;
 };
 
-inline StorageRecoverySelection inspectRecoverySelection(const QString &path)
+template<typename ReadIdentity>
+inline StorageRecoverySelection inspectRecoverySelectionWith(const QString &path, ReadIdentity readIdentity)
 {
     const auto candidate = inspectStorageRecoveryCandidate(path);
     if (!candidate.error.isEmpty())
         return {candidate, 0, 0};
     struct stat identity {};
-    if (::lstat(QFile::encodeName(candidate.path).constData(), &identity) != 0
+    if (readIdentity(QFile::encodeName(candidate.path).constData(), &identity) != 0
         || !S_ISDIR(identity.st_mode))
         return {{{}, {}, QStringLiteral("The selected folder identity cannot be read.")}, 0, 0};
     return {candidate, quint64(identity.st_dev), quint64(identity.st_ino)};
+}
+
+inline StorageRecoverySelection inspectRecoverySelection(const QString &path)
+{
+    return inspectRecoverySelectionWith(path, [](const char *name, struct stat *identity) {
+        return ::lstat(name, identity);
+    });
 }
 
 inline bool recoverySelectionUnchanged(const StorageRecoverySelection &confirmed,

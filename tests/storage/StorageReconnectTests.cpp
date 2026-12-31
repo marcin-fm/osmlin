@@ -21,6 +21,14 @@ void StorageLocationTest::recoverySelectionDetectsReplacement()
     const auto media = root.filePath(QStringLiteral("media"));
     const auto confirmed = inspectRecoverySelection(data);
     QVERIFY(confirmed.candidate.error.isEmpty());
+    bool identityAttempted = false;
+    const auto failedAfterInspection = inspectRecoverySelectionWith(data, [&](const char *, struct stat *) {
+        identityAttempted = true;
+        return -1;
+    });
+    QVERIFY(identityAttempted);
+    QVERIFY(!failedAfterInspection.candidate.error.isEmpty());
+    QVERIFY(!recoverySelectionUnchanged(confirmed, failedAfterInspection));
     const auto missing = inspectRecoverySelection(root.filePath(QStringLiteral("missing")));
     QVERIFY(!missing.candidate.error.isEmpty());
     QVERIFY(!recoverySelectionUnchanged(confirmed, missing));
