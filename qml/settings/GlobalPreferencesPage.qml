@@ -13,9 +13,11 @@ Kirigami.ScrollablePage {
 
     required property ApplicationProfiles profiles
     required property bool storageAvailable
+    property bool historyAvailable: false
     signal closeRequested
     signal languageRequested
     signal storageRequested
+    signal historyRequested
 
     ProfileStartupSheet {
         id: startupSheet
@@ -79,6 +81,18 @@ Kirigami.ScrollablePage {
             text: qsTr("Data storage")
             icon.name: "drive-harddisk"
             onClicked: page.storageRequested()
+        }
+        Kirigami.Heading {
+            level: 2
+            visible: page.historyAvailable
+            text: qsTr("Privacy")
+        }
+        QQC.Button {
+            objectName: "globalSettingsHistory"
+            visible: page.historyAvailable
+            text: qsTr("Search history")
+            icon.name: "document-open-recent"
+            onClicked: page.historyRequested()
         }
     }
 }

@@ -16,7 +16,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [x] Group existing global preferences, including display language, data storage and default startup profile, under OsmAnd settings.
   - [ ] Offer a map battery-saving mode that reduces the frame rate and disables map-symbol fading, using the Linux renderer.
   - [ ] Let users configure and enable an app-wide network proxy from global settings, with validation for the host and port.
-  - [ ] Add a [History settings page](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/HistorySettingsFragment.java) with separate recording controls for search, navigation and map markers, and a confirmed action to clear all three histories.
+- [ ] Add a [History settings page](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/HistorySettingsFragment.java) with separate recording controls for search, navigation and map markers, and a confirmed action to clear all three histories.
+  - [x] Open the existing search-history settings from application-wide settings when its services are available.
   - [ ] Suggest downloading a regional map when browsing an area without active offline coverage, or activating it when already downloaded but inactive; let users turn these suggestions off in global settings.
   - [ ] Fill gaps in [per-profile General settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/GeneralProfileSettingsFragment.java).
     - [ ] Choose a driving region automatically or manually for each profile and use its driving side, road-sign conventions and default units.
