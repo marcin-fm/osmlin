@@ -2,6 +2,7 @@
 #include <OsmAndCore/GpxDocument.h>
 
 #include "MapViewTest.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "fixtures/WaypointGroup.h"
 #include "map/MapView.h"
@@ -288,6 +289,36 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTRY_VERIFY(item("editTrackActivity") && item("editTrackActivity")->isVisible());
     waitForLayers(window);
     if (QTest::currentTestFailed()) return;
+    window->resize(580, 220);
+    QTRY_COMPARE(window->height(), 220);
+    tap(sceneCenter(item("editTrackActivity")));
+    QTRY_VERIFY(item("searchTrackActivities") && item("searchTrackActivities")->isVisible());
+    QTRY_VERIFY(item("compactActivityCancel") && item("compactActivityCancel")->isVisible());
+    QTRY_VERIFY(item("trackActivity-car") && item("trackActivity-car")->isVisible());
+    auto *car = item("trackActivity-car");
+    auto *cancel = item("compactActivityCancel");
+    QPointF carCenter, cancelCenter;
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(car, carCenter));
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(cancel, cancelCenter));
+    QVERIFY(!car->mapRectToScene(car->boundingRect()).intersects(cancel->mapRectToScene(cancel->boundingRect())));
+    // Both ends of the first row select Car, without activating Cancel.
+    const QPoint left = car->mapToScene(QPointF(8, car->height() / 2)).toPoint();
+    tap(left);
+    QTRY_COMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
+    QTRY_VERIFY(!item("searchTrackActivities") || !item("searchTrackActivities")->isVisible());
+    tap(sceneCenter(item("editTrackActivity")));
+    QTRY_VERIFY(item("trackActivity-car") && item("trackActivity-car")->isVisible());
+    car = item("trackActivity-car");
+    const QPoint right = car->mapToScene(QPointF(car->width() - 8, car->height() / 2)).toPoint();
+    tap(right);
+    QTRY_VERIFY(!item("searchTrackActivities") || !item("searchTrackActivities")->isVisible());
+    tap(sceneCenter(item("editTrackActivity")));
+    QTRY_VERIFY(item("compactActivityCancel") && item("compactActivityCancel")->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("compactActivityCancel")));
+    QTRY_VERIFY(!item("searchTrackActivities") || !item("searchTrackActivities")->isVisible());
+    QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
+    window->resize(390, 720);
+    QTRY_COMPARE(window->height(), 720);
     tap(sceneCenter(item("editTrackActivity")));
     QTRY_VERIFY(item("searchTrackActivities") && item("searchTrackActivities")->isVisible());
     QTRY_VERIFY(item("searchTrackActivities")->hasActiveFocus());

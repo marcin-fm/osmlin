@@ -14,6 +14,7 @@ QQC.Dialog {
     property string currentActivity
     property bool batch: false
     property string error
+    readonly property bool compact: QQC.Overlay.overlay.height < Kirigami.Units.gridUnit * 13
     readonly property var results: {
         const query = search.text.trim().toLocaleLowerCase()
         return query ? catalog.filter(activity => activity.label.toLocaleLowerCase().includes(query)
@@ -21,11 +22,14 @@ QQC.Dialog {
     }
     signal chosen(string activity)
 
-    title: qsTr("Select activity")
+    title: compact ? "" : qsTr("Select activity")
+    Accessible.name: qsTr("Select activity")
     anchors.centerIn: QQC.Overlay.overlay
     width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 26)
+    height: compact ? Math.max(0, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing)
+                    : Math.min(implicitHeight, Math.max(0, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing))
     modal: true
-    standardButtons: QQC.Dialog.Cancel
+    standardButtons: compact ? QQC.Dialog.NoButton : QQC.Dialog.Cancel
     onAboutToShow: {
         search.clear()
         error = ""
@@ -34,19 +38,28 @@ QQC.Dialog {
     onOpened: search.forceActiveFocus()
 
     contentItem: ColumnLayout {
-        QQC.TextField {
-            id: search
-            objectName: "searchTrackActivities"
+        RowLayout {
             Layout.fillWidth: true
-            placeholderText: qsTr("Search activities")
-            Accessible.name: placeholderText
-            onTextChanged: activities.positionViewAtBeginning()
-            Keys.onDownPressed: event => {
-                if (activities.count > 0) {
-                    activities.currentIndex = 0
-                    activities.forceActiveFocus()
-                    event.accepted = true
+            QQC.TextField {
+                id: search
+                objectName: "searchTrackActivities"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Search activities")
+                Accessible.name: placeholderText
+                onTextChanged: activities.positionViewAtBeginning()
+                Keys.onDownPressed: event => {
+                    if (activities.count > 0) {
+                        activities.currentIndex = 0
+                        activities.forceActiveFocus()
+                        event.accepted = true
+                    }
                 }
+            }
+            QQC.Button {
+                objectName: "compactActivityCancel"
+                visible: dialog.compact
+                text: qsTr("Cancel")
+                onClicked: dialog.reject()
             }
         }
         QQC.Label {
@@ -59,21 +72,24 @@ QQC.Dialog {
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
-        QQC.ItemDelegate {
-            objectName: "clearTrackActivity"
-            Layout.fillWidth: true
-            visible: !search.text.trim()
-            text: qsTr("None")
-            highlighted: !dialog.batch && !dialog.currentActivity
-            onClicked: dialog.chosen("")
-        }
         ListView {
             id: activities
             objectName: "trackActivityResults"
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
             Layout.preferredHeight: Math.min(contentHeight, Kirigami.Units.gridUnit * 17, dialog.parent.height / 2)
             clip: true
             model: dialog.results
+            header: QQC.ItemDelegate {
+                objectName: "clearTrackActivity"
+                width: activities.width
+                visible: !search.text.trim()
+                height: visible ? implicitHeight : 0
+                text: qsTr("None")
+                highlighted: !dialog.batch && !dialog.currentActivity
+                onClicked: dialog.chosen("")
+            }
             activeFocusOnTab: true
             Keys.onUpPressed: event => {
                 if (currentIndex <= 0) {
