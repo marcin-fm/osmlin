@@ -34,17 +34,7 @@ void write(const QString &path, const QByteArray &bytes)
     QCOMPARE(file.write(bytes), bytes.size());
 }
 
-QMap<QString, QByteArray> snapshot(const QString &root)
-{
-    QMap<QString, QByteArray> files;
-    QDirIterator entries(root, QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot,
-                         QDirIterator::Subdirectories);
-    while (entries.hasNext()) {
-        const auto path = entries.next();
-        files.insert(path, entries.fileInfo().isDir() ? QByteArray("dir") : "file:" + read(path));
-    }
-    return files;
-}
+#include "SelectorSnapshot.h"
 
 struct Fixture
 {
@@ -540,6 +530,7 @@ private slots:
     }
 
     void currentFilesWorker();
+    void partialEnumeration();
     void currentFilesConsent();
     void currentFilesChanges();
     void currentFilesInterruptions();

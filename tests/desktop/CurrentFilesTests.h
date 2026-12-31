@@ -102,7 +102,7 @@ void SetupSelectorTest::currentFilesConsent()
 void SetupSelectorTest::currentFilesChanges()
 {
     for (const QString &scenario : QStringList{"logical", "active", "retired", "present", "missing-parent",
-             "parent-swap", "target-link", "owner", "prior", "retained", "unknown", "changed-data",
+             "parent-swap", "target-link", "dangling", "owner", "prior", "retained", "unknown", "changed-data",
              "changed-sibling", "pending", "before-target", "linked-target", "linked-inode", "linked-bytes",
              "linked-extra", "linked-owner"}) {
         CurrentFixture f;
@@ -130,6 +130,10 @@ void SetupSelectorTest::currentFilesChanges()
             if (scenario == "parent-swap") QVERIFY(QDir().mkdir(f.parent));
         } else if (scenario == "target-link") {
             QVERIFY(QFile::link(f.file, f.target));
+        } else if (scenario == "dangling") {
+            QVERIFY(QFile::link(f.parent + "/missing", f.target));
+            QVERIFY(QFileInfo(f.target).isSymLink());
+            QVERIFY(!QFileInfo::exists(f.target));
         } else if (scenario == "owner") {
             turnover();
         } else if (scenario == "prior") {
@@ -238,4 +242,82 @@ void SetupSelectorTest::currentFilesInterruptions()
         watch.quiet();
         qInfo("cold current-files %s published=%d", qPrintable(boundary), published);
     }
+}
+
+void SetupSelectorTest::partialEnumeration()
+{
+    // Detect transient activity even if an independent final snapshot is equal.
+    {
+        CurrentFixture f;
+        f.start();
+        Watch control;
+        control.arm(f);
+        for (const auto &folder : {f.data, f.data + "/avnotes", f.explicitMedia, f.parent}) {
+            const auto path = folder + "/.probe";
+            write(path, "control");
+            QVERIFY(QFile::remove(path));
+            char events[8192];
+            QVERIFY(::read(control.fd, events, sizeof(events)) > 0);
+            control.quiet();
+        }
+    }
+    for (const auto &phase : QStringList{"issue", "confirm", "before", "linked"}) {
+        for (const auto &fault : QStringList{"zero", "partial", "end", "empty", "nested", "denied", "io"}) {
+            CurrentFixture f;
+            f.start();
+            if (fault == "empty") QVERIFY(QFile::remove(f.parent + "/other"));
+            else write(f.parent + "/.second", "initial");
+            DesktopActivation owner(f.dir);
+            QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+            FirstSetup setup(owner, f.dir);
+            SyntheticMove move(setup);
+            Watch watch;
+            watch.arm(f);
+            auto expected = snapshot(f.root.path());
+            bool armed = phase == "issue";
+            int hits = 0, lookups = 0;
+            const bool lookup = fault == "denied" || fault == "io";
+            move.lookupError = [&] {
+                if (!armed || !lookup || ++lookups != 2) return 0;
+                ++hits;
+                return fault == "denied" ? EACCES : EIO;
+            };
+            move.partial = [&](const QString &folder, int count) {
+                const auto where = fault == "nested" ? f.data + "/avnotes" : f.parent;
+                const int stop = fault == "end" ? 2 : fault == "partial" || fault == "nested" ? 1 : 0;
+                if (!armed || lookup || folder != where || count != stop) return false;
+                ++hits;
+                return true;
+            };
+            const auto offer = move.inspectCurrent();
+            QCOMPARE(offer.nonce.isNull(), phase == "issue");
+            if (phase == "confirm") armed = true;
+            QVERIFY(!move.useCurrent(offer, true, [&](Point step) {
+                if ((phase == "before" && step == Point::BeforeRestore)
+                    || (phase == "linked" && step == Point::RestoreLinked)) armed = true;
+                return true;
+            }));
+            QCOMPARE(hits, 1);
+            armed = false;
+            QVERIFY(!move.useCurrent(offer, true));
+            if (phase == "linked") expected[f.scratch] = "file:" + f.original;
+            QCOMPARE(snapshot(f.root.path()), expected);
+            owner.release();
+            f.cold("refuse");
+            watch.quiet();
+            qInfo() << phase << fault << "refused";
+        }
+    }
+    CurrentFixture empty;
+    empty.start();
+    QVERIFY(QFile::remove(empty.parent + "/other"));
+    DesktopActivation owner(empty.dir);
+    QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+    FirstSetup setup(owner, empty.dir);
+    SyntheticMove move(setup);
+    const auto offer = move.inspectCurrent();
+    QVERIFY(!offer.nonce.isNull());
+    QVERIFY(move.useCurrent(offer, true));
+    owner.release();
+    empty.cold("derived");
 }

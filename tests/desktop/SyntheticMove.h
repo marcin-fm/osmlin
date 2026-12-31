@@ -4,6 +4,7 @@
 #include "storage/StorageCopy.h"
 
 #include <QDirIterator>
+#include <dirent.h>
 #include <QTemporaryDir>
 
 // Test-only experiment. Closed synthetic payloads, cooperating owners and
@@ -172,6 +173,9 @@ public:
         }
     };
 
+    using Fault = std::function<bool(const QString &, int)>;
+    Fault partial;
+    std::function<int()> lookupError;
     Offer inspectCurrent()
     {
         offered = {};
@@ -288,12 +292,19 @@ private:
             return {};
         const auto close = qScopeGuard([fd] { ::close(fd); });
         struct stat st {};
-        if (::fstat(fd, &st) || quint64(st.st_dev) != destination.deviceId || quint64(st.st_ino) != destination.inode
-            || ::fstatat(fd, generation.toLatin1().constData(), &st, AT_SYMLINK_NOFOLLOW) != -1 || errno != ENOENT)
-            return {};
+        const auto absent = [&] {
+            if (::fstat(fd, &st) || quint64(st.st_dev) != destination.deviceId || quint64(st.st_ino) != destination.inode
+                || FirstSetup::location(inspectRecoverySelection(parent)) != intent.value("parent"))
+                return false;
+            const int error = lookupError ? lookupError() : 0;
+            const int rc = error ? (errno = error, -1)
+                : ::fstatat(fd, generation.toLatin1().constData(), &st, AT_SYMLINK_NOFOLLOW);
+            return rc == -1 && errno == ENOENT;
+        };
+        if (!absent()) return {};
         QByteArray result;
         for (const auto &folder : {data, media, parent}) {
-            const auto digest = manifest(folder);
+            const auto digest = checkedManifest(folder);
             if (digest.isEmpty())
                 return {};
             result += digest.toLatin1();
@@ -306,7 +317,65 @@ private:
                 return {};
             result += ":" + QByteArray::number(qulonglong(st.st_dev)) + ":" + QByteArray::number(qulonglong(st.st_ino));
         }
-        return s.owned() && s.readRecord() == bytes ? result : QByteArray{};
+        return absent() && validPrior(prior, intent.value("sha256").toString(), extra)
+            && s.owned() && s.readRecord() == bytes ? result : QByteArray{};
+    }
+
+    // Current-files consent requires a complete enumeration, including clean EOF.
+    QString checkedManifest(const QString &path) const
+    {
+        Json entries;
+        const auto same = [](const struct stat &a, const struct stat &b) {
+            return a.st_dev == b.st_dev && a.st_ino == b.st_ino && a.st_mode == b.st_mode
+                && a.st_size == b.st_size && a.st_ctim.tv_sec == b.st_ctim.tv_sec
+                && a.st_ctim.tv_nsec == b.st_ctim.tv_nsec;
+        };
+        const auto walk = [&](auto &self, int parent, const QByteArray &name, const QString &prefix, int depth) -> bool {
+            if (depth > 64) return false;
+            struct stat before {}, opened {}, after {};
+            if (::fstatat(parent, name.constData(), &before, AT_SYMLINK_NOFOLLOW) || !S_ISDIR(before.st_mode)) return false;
+            const int fd = ::openat(parent, name.constData(), O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC);
+            if (fd < 0) return false;
+            DIR *dir = ::fdopendir(fd);
+            if (!dir) { ::close(fd); return false; }
+            const auto cleanup = qScopeGuard([dir] { ::closedir(dir); });
+            if (::fstat(fd, &opened) || !same(before, opened)) return false;
+            int count = 0;
+            for (;;) {
+                const bool fail = partial && partial(depth ? path + "/" + prefix.chopped(1) : path, count);
+                errno = fail ? EIO : 0;
+                const auto *entry = fail ? nullptr : ::readdir(dir);
+                if (!entry) {
+                    if (errno) return false;
+                    break;
+                }
+                const QByteArray raw(entry->d_name);
+                if (raw == "." || raw == "..") continue;
+                ++count;
+                const QString key = prefix + QString::fromUtf8(raw);
+                if (raw.isEmpty() || !raw.isValidUtf8() || entries.contains(key) || entries.size() >= 512) return false;
+                struct stat item {}, current {};
+                if (::fstatat(fd, raw.constData(), &item, AT_SYMLINK_NOFOLLOW)) return false;
+                if (S_ISDIR(item.st_mode)) {
+                    entries.insert(key, "dir");
+                    if (!self(self, fd, raw, key + "/", depth + 1)) return false;
+                } else {
+                    if (!S_ISREG(item.st_mode) || item.st_size < 0 || item.st_size > 16 * 1024 * 1024) return false;
+                    const int file = ::openat(fd, raw.constData(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+                    if (file < 0) return false;
+                    const auto closeFile = qScopeGuard([file] { ::close(file); });
+                    if (::fstat(file, &current) || !same(item, current)) return false;
+                    QFile input;
+                    if (!input.open(file, QIODevice::ReadOnly)) return false;
+                    const auto bytes = input.read(item.st_size + 1);
+                    if (bytes.size() != item.st_size || input.error() != QFile::NoError) return false;
+                    entries.insert(key, hash(bytes));
+                }
+                if (::fstatat(fd, raw.constData(), &current, AT_SYMLINK_NOFOLLOW) || !same(item, current)) return false;
+            }
+            return !::fstatat(parent, name.constData(), &after, AT_SYMLINK_NOFOLLOW) && same(before, after);
+        };
+        return walk(walk, AT_FDCWD, QFile::encodeName(path), {}, 0) ? hash(encode(entries)) : QString{};
     }
 
     // Closed, bounded synthetic fixture only; include empty directories.
