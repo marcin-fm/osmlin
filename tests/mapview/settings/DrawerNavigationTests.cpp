@@ -306,7 +306,13 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QVERIFY(search->setProperty("text", QStringLiteral("no such widget")));
     QTRY_VERIFY(!item("addPanelWidget-plain_time") || !item("addPanelWidget-plain_time")->isVisible());
     auto *clear = item("widgetCatalogClear");
-    QVERIFY(clear && CheckedTouch::tapControl(window, touch, clear));
+    QVERIFY(clear);
+    QTRY_VERIFY(clear->isVisible() && clear->isEnabled());
+    QSignalSpy clearPressed(clear, SIGNAL(pressed()));
+    QSignalSpy clearClicked(clear, SIGNAL(clicked()));
+    QVERIFY(CheckedTouch::tapControl(window, touch, clear));
+    QTRY_COMPARE(clearPressed.count(), 1);
+    QTRY_COMPARE(clearClicked.count(), 1);
     QTRY_COMPARE(search->property("text").toString(), QString());
     QTRY_VERIFY(item("addPanelWidget-plain_time") && item("addPanelWidget-plain_time")->isVisible());
     const auto beforeCancel = profiles.widgets();
