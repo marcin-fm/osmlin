@@ -170,6 +170,10 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
                                                         QStringLiteral("localRasterSource")));
             auto *dialog = window->findChild<QObject *>(QStringLiteral("rasterSourceDialog"));
             QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+            auto *background = dialog->property("background").value<QQuickItem *>();
+            QVERIFY(background);
+            const auto bounds = background->mapRectToScene(background->boundingRect());
+            QVERIFY(bounds.left() > 0 && bounds.right() < window->width());
             auto *scope = item("rasterSelectionScope");
             QVERIFY(scope && scope->isVisible());
             QCOMPARE(scope->property("text").toString(), QStringLiteral("Selection applies to all profiles."));

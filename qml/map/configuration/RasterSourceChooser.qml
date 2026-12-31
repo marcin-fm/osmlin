@@ -123,6 +123,7 @@ QtObject {
         modal: true
         parent: chooser.popupParent
         anchors.centerIn: QQC.Overlay.overlay
+        margins: Kirigami.Units.largeSpacing
         width: chooser.dialogWidth
         standardButtons: QQC.Dialog.Cancel
         contentItem: QQC.ScrollView {
@@ -207,6 +208,7 @@ QtObject {
         modal: true
         parent: chooser.popupParent
         anchors.centerIn: QQC.Overlay.overlay
+        margins: Kirigami.Units.largeSpacing
         width: Math.min(chooser.pageWidth - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 26)
         height: Math.min(chooser.pageHeight - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 30)
         padding: Kirigami.Units.largeSpacing
