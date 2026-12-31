@@ -128,6 +128,18 @@ void checkPluginDetails(QQuickWindow *window, BundledPlugins &plugins, QQuickIte
     QTRY_VERIFY(details && details->isVisible());
     auto *detailsToggle = sceneItem(details, QStringLiteral("pluginDetailsToggle"));
     QVERIFY(detailsToggle && detailsToggle->isVisible());
+    window->resize(580, 272);
+    QTest::qWait(300);
+    detailsToggle->forceActiveFocus(Qt::TabFocusReason);
+    QTest::qWait(300);
+    const auto toggleBounds = detailsToggle->mapRectToScene(detailsToggle->boundingRect());
+    for (auto *parent = detailsToggle->parentItem(); parent; parent = parent->parentItem()) {
+        if (parent->clip())
+            QVERIFY2(parent->mapRectToScene(parent->boundingRect()).adjusted(-1, -1, 1, 1)
+                         .contains(toggleBounds), "Keyboard-focused plugin switch is clipped");
+    }
+    window->resize(390, 540);
+    QTest::qWait(300);
     auto *description = sceneItem(details, QStringLiteral("pluginDetailsDescription"));
     QVERIFY(description && !description->property("text").toString().isEmpty());
     const bool wasEnabled = plugins.activeIds().contains(selectedId);
