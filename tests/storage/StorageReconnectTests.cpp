@@ -1,12 +1,42 @@
 #include "storage/StorageLocation.h"
 #include "StorageLocationTest.h"
 #include "StorageTestFiles.h"
+#include "settings/LegacyStorageInspection.h"
 
 #include <QDir>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QtTest>
+
+void StorageLocationTest::legacyStorageInspectionIsReadOnly()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto path = root.filePath(QStringLiteral("legacy.conf"));
+    QVERIFY(legacyStorageProblem(path).isEmpty());
+    QVERIFY(!QFileInfo::exists(path));
+    {
+        QSettings old(path, QSettings::IniFormat);
+        old.setValue(QStringLiteral("storage/data"), QStringLiteral("/missing"));
+        old.sync();
+    }
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto original = file.readAll();
+    file.close();
+    QVERIFY(!legacyStorageProblem(path).isEmpty());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), original);
+    file.close();
+    {
+        QSettings old(path, QSettings::IniFormat);
+        old.setValue(QStringLiteral("storage/dataDevice"), QByteArray("device"));
+        old.setValue(QStringLiteral("storage/pendingMedia"), false);
+        old.sync();
+    }
+    QVERIFY(legacyStorageProblem(path).contains(QStringLiteral("migration")));
+}
 
 void StorageLocationTest::explicitSettingsFilesAreIndependent()
 {
