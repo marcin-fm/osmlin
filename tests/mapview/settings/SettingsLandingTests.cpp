@@ -180,6 +180,31 @@ void PreferencesTest::opensSettingsLanding()
                                       Q_ARG(QString, QStringLiteral("Angle")),
                                       Q_ARG(int, int(UnitFormatter::Mils))));
     QCOMPARE(profiles.angleUnitForProfile(QStringLiteral("car")), int(UnitFormatter::Mils));
+    QTRY_COMPARE(angleRow->property("currentUnit").toInt(), int(UnitFormatter::Mils));
+    QCOMPARE(angleRow->property("text").toString(), QStringLiteral("Mils"));
+    QVERIFY(QMetaObject::invokeMethod(angleSheet, "close"));
+    QTRY_VERIFY(!angleSheet->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(angleRow, "clicked"));
+    QTRY_VERIFY(angleSheet->property("opened").toBool());
+    QCOMPARE(angleSheet->property("selectedUnit").toInt(), int(UnitFormatter::Mils));
+    QVERIFY(QMetaObject::invokeMethod(angleSheet, "unitApplied",
+                                      Q_ARG(QString, QStringLiteral("Angle")),
+                                      Q_ARG(int, angleSheet->property("selectedUnit").toInt())));
+    QCOMPARE(profiles.angleUnitForProfile(QStringLiteral("car")), int(UnitFormatter::Mils));
+    QVERIFY(QMetaObject::invokeMethod(angleSheet, "close"));
+    QTRY_VERIFY(!angleSheet->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(angleRow, "clicked"));
+    QTRY_VERIFY(angleSheet->property("opened").toBool());
+    angleSheet->setProperty("selectedUnit", int(UnitFormatter::CompassDegrees));
+    QVERIFY(QMetaObject::invokeMethod(angleSheet, "close"));
+    QTRY_VERIFY(!angleSheet->property("visible").toBool());
+    QCOMPARE(profiles.angleUnitForProfile(QStringLiteral("car")), int(UnitFormatter::Mils));
+    settings.sync();
+    {
+        QSettings reopenedSettings(settings.fileName(), QSettings::IniFormat);
+        ApplicationProfiles reopened(reopenedSettings);
+        QCOMPARE(reopened.angleUnitForProfile(QStringLiteral("car")), int(UnitFormatter::Mils));
+    }
     QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
     QCOMPARE(profiles.angleUnit(), activeAngle);
     QCOMPARE(activeChanges.count(), 0);

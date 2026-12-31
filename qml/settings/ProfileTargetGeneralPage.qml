@@ -14,8 +14,7 @@ Kirigami.ScrollablePage {
     readonly property var target: profiles.profiles.find(profile => profile.id === profileId)
     property int angleRevision: 0
     readonly property int angle: {
-        angleRevision
-        return profiles.angleUnitForProfile(profileId)
+        return angleRevision >= 0 ? profiles.angleUnitForProfile(profileId) : -1
     }
     signal closeRequested
     title: qsTr("General")
