@@ -187,9 +187,13 @@ MapView::MapView(QQuickItem *parent)
     connect(&m_orientationState.compass, &QCompass::readingChanged, this, [this] {
         if (!m_orientationState.compass.reading())
             return;
-        const auto angle = m_orientationState.compass.reading()->azimuth();
+        const auto reading = m_orientationState.compass.reading()->azimuth();
+        const auto angle = std::isfinite(reading) && reading >= 0 && reading < 360
+            ? reading : std::numeric_limits<double>::quiet_NaN();
         if (std::isfinite(angle))
             m_compassFreshnessTimer.start(120000);
+        else
+            m_compassFreshnessTimer.stop();
         updateCompassHeading(angle);
         if (m_orientation != CompassDirection || !automaticRotationAllowed())
             return;

@@ -18,6 +18,7 @@ private slots:
     void showsRadiusForMovement();
     void showsViewAngleForMovement();
     void updatesViewAngleCompass();
+    void rendersViewAngleCompass();
     void resetsCachedDirection();
     void locationRadiusProfile();
     void filtersSpeedsForAutoZoom();
