@@ -21,10 +21,10 @@ Kirigami.ScrollablePage {
     required property bool navigationActive
     property bool returnsToArticle: false
     property int overviewRevision: 0
-    readonly property var overview: {
-        overviewRevision
-        return tracks.overview(trackRow)
+    function currentOverview(row, revision) {
+        return tracks.overview(row)
     }
+    readonly property var overview: currentOverview(trackRow, overviewRevision)
     readonly property int distanceUnit: profiles?.distanceUnit ?? UnitFormatter.KilometersMeters
     readonly property var waypointGroups: {
         overviewRevision
