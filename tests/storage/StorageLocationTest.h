@@ -40,4 +40,5 @@ private slots:
     void legacyStorageInspectionIsReadOnly();
     void recoveryCandidateInspectionIsReadOnly();
     void recoverySelectionDetectsReplacement();
+    void recoveryReviewInvalidatesConsent();
 };

@@ -3,12 +3,46 @@
 #include "StorageTestFiles.h"
 #include "settings/LegacyStorageInspection.h"
 #include "settings/StorageRecoveryCandidate.h"
+#include "settings/StorageRecoveryReview.h"
 
 #include <QDir>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QtTest>
+
+void StorageLocationTest::recoveryReviewInvalidatesConsent()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QDir directory(root.path());
+    QVERIFY(directory.mkdir(QStringLiteral("data")));
+    QVERIFY(directory.mkdir(QStringLiteral("media")));
+    const auto data = inspectRecoverySelection(root.filePath(QStringLiteral("data")));
+    const auto media = inspectRecoverySelection(root.filePath(QStringLiteral("media")));
+    QVERIFY(data.candidate.error.isEmpty());
+    QVERIFY(media.candidate.error.isEmpty());
+    StorageRecoveryReview review;
+    using Location = StorageRecoveryReview::Location;
+    review.select(Location::Data, data);
+    review.select(Location::Media, media);
+    QVERIFY(review.confirm(Location::Data, data));
+    QVERIFY(review.confirm(Location::Media, media));
+    QVERIFY(review.review(data, media));
+    review.select(Location::Media, media);
+    QVERIFY(!review.reviewed());
+    QVERIFY(review.confirm(Location::Media, media));
+    QVERIFY(!review.review(data, media));
+    QVERIFY(review.confirm(Location::Data, data));
+    QVERIFY(review.confirm(Location::Media, media));
+    QVERIFY(!review.review(data, data));
+    QVERIFY(review.confirm(Location::Data, data));
+    QVERIFY(review.confirm(Location::Media, media));
+    QVERIFY(review.review(data, media));
+    review.cancel();
+    QVERIFY(!review.reviewed());
+    QVERIFY(!review.confirm(Location::Data, data));
+}
 
 void StorageLocationTest::recoverySelectionDetectsReplacement()
 {
