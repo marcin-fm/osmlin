@@ -214,7 +214,6 @@ Kirigami.ScrollablePage {
                 }
             }
             QQC.Label {
-                objectName: "configureMapProfileScope"
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 text: qsTr("Tap the map to measure from your location, or tap with two fingers to measure between them.")
@@ -266,6 +265,7 @@ Kirigami.ScrollablePage {
         header: ColumnLayout {
             width: configurationList.width
             QQC.Label {
+                objectName: "configureMapProfileScope"
                 Layout.fillWidth: true
                 Layout.leftMargin: configurationList.scrollBarGutter
                 Layout.rightMargin: configurationList.scrollBarGutter

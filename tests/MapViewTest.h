@@ -355,6 +355,7 @@ private slots:
     void switchesMapModeWithTouch();
     void describesDesktopMapModesWithTouch();
     void showsCoordinateGridWithTouch();
+    void togglesCoordinateGridFromMapPage();
     void scrollsCoordinateGridInLandscape();
     void measuresDistanceByTap();
     void radiusRulerTouchAndState();
