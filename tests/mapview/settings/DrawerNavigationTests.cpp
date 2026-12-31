@@ -241,7 +241,10 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     auto *moveDown = item("panelMoveDown-trueBearing");
     QVERIFY(moveDown);
     QVERIFY(moveDown->isEnabled());
+    const auto beforeOrder = settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList();
     QVERIFY(CheckedTouch::tapControl(window, touch, moveDown));
+    QTRY_VERIFY(settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList() != beforeOrder);
+    const auto changedOrder = settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList();
     QTRY_COMPARE(settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList()
                      .count(QStringLiteral("future_widget")), 1);
     QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
@@ -266,6 +269,7 @@ void MapViewTest::opensConfigureScreenFromDrawer()
                 && layers->property("currentItem").value<QQuickItem *>() == item("widgetsPage"));
     QCOMPARE(settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList()
                  .count(QStringLiteral("future_widget")), 1);
+    QCOMPARE(settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList(), changedOrder);
     QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
     QTRY_VERIFY(!layers->property("busy").toBool()
                 && layers->property("currentItem").value<QQuickItem *>() == hub);
