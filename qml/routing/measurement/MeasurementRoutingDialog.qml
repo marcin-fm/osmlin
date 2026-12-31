@@ -82,6 +82,7 @@ QQC.Dialog {
     }
     footer: QQC.DialogButtonBox {
         QQC.Button {
+            objectName: "cancelMeasurementRouting"
             text: qsTr("Cancel")
             QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
         }

@@ -74,6 +74,7 @@ QQC.Dialog {
     }
     footer: QQC.DialogButtonBox {
         QQC.Button {
+            objectName: "cancelTrackOrganization"
             text: qsTranslate("TracksPage", "Cancel")
             QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
         }

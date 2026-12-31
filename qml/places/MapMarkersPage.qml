@@ -322,6 +322,7 @@ Kirigami.ScrollablePage {
         }
         footer: QQC.DialogButtonBox {
             QQC.Button {
+                objectName: "cancelMarkerTrack"
                 text: qsTr("Cancel")
                 QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
             }

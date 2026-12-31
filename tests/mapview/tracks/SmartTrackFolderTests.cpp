@@ -450,6 +450,8 @@ void SmartTrackFolderTest::organizesSmartFolderWithTouch()
     auto *dialog = window->findChild<QObject *>(QStringLiteral("organizeTrackFolderDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
+    window->resize(600, 244);
+    QTRY_COMPARE(window->height(), 244);
     QTRY_VERIFY(item("trackOrganizationType"));
     QVERIFY(item("trackOrganizationType")->setProperty("currentIndex", 5));
     QTRY_VERIFY(item("trackOrganizationStep")->isVisible());
@@ -461,10 +463,20 @@ void SmartTrackFolderTest::organizesSmartFolderWithTouch()
     QVERIFY(accessibleError);
     QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
     QCOMPARE(accessibleError->text(QAccessible::Name), folders->error());
+    auto *saveOrganization = item("saveTrackOrganization");
+    auto *cancelOrganization = item("cancelTrackOrganization");
+    QVERIFY(saveOrganization && cancelOrganization);
+    QPointF saveCenter, cancelCenter;
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(saveOrganization, saveCenter));
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(cancelOrganization, cancelCenter));
+    QVERIFY(!saveOrganization->mapRectToScene(saveOrganization->boundingRect()).intersects(
+        cancelOrganization->mapRectToScene(cancelOrganization->boundingRect())));
     item("trackOrganizationType")->setProperty("currentIndex", 2);
     QVERIFY(tap("saveTrackOrganization"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QCOMPARE(folders->organization("Outdoors").value("type").toString(), QStringLiteral("YEAR_OF_CREATION"));
+    window->resize(1200, 900);
+    QTRY_COMPARE(window->height(), 900);
     QTRY_VERIFY(item("organizedTrackGroup-2024-01-01"));
     QTRY_VERIFY(item("organizedTrackGroup-2023-01-01"));
     auto *sort = window->findChild<QObject *>(QStringLiteral("sortTracksAction"));

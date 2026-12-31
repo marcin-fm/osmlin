@@ -237,6 +237,8 @@ void MapMarkerTest::savesMarkerTrackWithTouch()
     auto *dialog = window->findChild<QObject *>(QStringLiteral("saveMarkersAsTrackDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
+    window->resize(580, 258);
+    QTRY_COMPARE(window->height(), 258);
     auto *name = sceneItem(window->contentItem(), QStringLiteral("markerTrackName"));
     QVERIFY(name);
     auto *touch = QTest::createTouchDevice();
@@ -250,6 +252,14 @@ void MapMarkerTest::savesMarkerTrackWithTouch()
     QCOMPARE(accessibleError->text(QAccessible::Name), tracks.error());
     QCOMPARE(tracks.rowCount(), 0);
     QVERIFY(name->setProperty("text", QStringLiteral("Day hike")));
+    QTRY_VERIFY(!error->isVisible());
+    auto *save = sceneItem(window->contentItem(), QStringLiteral("saveMarkerTrack"));
+    auto *cancel = sceneItem(window->contentItem(), QStringLiteral("cancelMarkerTrack"));
+    QVERIFY(save && cancel);
+    QPointF saveCenter, cancelCenter;
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(save, saveCenter));
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(cancel, cancelCenter));
+    QVERIFY(!save->mapRectToScene(save->boundingRect()).intersects(cancel->mapRectToScene(cancel->boundingRect())));
     saveScreenshot(window, QStringLiteral("phone-save-markers-as-track.png"));
     QVERIFY(CheckedTouch::tapControl(window, touch, sceneItem(window->contentItem(), QStringLiteral("saveMarkerTrack"))));
     QTRY_COMPARE(tracks.rowCount(), 1);
