@@ -102,6 +102,12 @@ MapView {
         secondTapEligible = false
     }
 
+    function cancelInterruptedGesture() {
+        gestures.cancelHandoff()
+        map.cancelPendingMapTap()
+        map.cancelSecondTouch()
+    }
+
     function cancelPendingMapTap() {
         ++pendingTapGeneration
         singleTapTimer.stop()
@@ -225,12 +231,20 @@ MapView {
         function onWindowTwoTouchSample(a, b, firstStart, secondStart, first, second) {
             gestures.cacheRawPair(a, b, firstStart, secondStart, first, second)
         }
-        function onEnabledChanged() { if (!map.enabled) gestures.cancelHandoff() }
-        function onVisibleChanged() { if (!map.visible) gestures.cancelHandoff() }
-        function onWindowChanged() { gestures.cancelHandoff() }
+        function onEnabledChanged() { if (!map.enabled) map.cancelInterruptedGesture() }
+        function onVisibleChanged() { if (!map.visible) map.cancelInterruptedGesture() }
+        function onWindowChanged() { map.cancelInterruptedGesture() }
         function onDrawerOpenedChanged() { if (map.drawerOpened) gestures.cancelHandoff() }
         function onEditPointsOpenChanged() { if (map.editPointsOpen) gestures.cancelHandoff() }
         function onGesturesBlockedChanged() { if (map.gesturesBlocked) gestures.cancelHandoff() }
+    }
+
+    Connections {
+        target: map.window
+        function onActiveChanged() {
+            if (!map.window.active)
+                map.cancelInterruptedGesture()
+        }
     }
 
     DragHandler {
