@@ -33,6 +33,64 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::revealsRecordingKeyboardFocus()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("recording.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("recording.sqlite")),
+                           &settings, &profiles);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 320}, {QStringLiteral("height"), 530},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("recorder"), QVariant::fromValue(&recorder)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("recordAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QQuickItem *options = nullptr;
+    QTRY_VERIFY((options = sceneItem(window->contentItem(), QStringLiteral("recordingOptions")))
+                && options->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(options, "clicked"));
+    QQuickItem *speed = nullptr;
+    QTRY_VERIFY((speed = sceneItem(window->contentItem(), QStringLiteral("recordingMinimumSpeed")))
+                && speed->isVisible());
+    auto *label = sceneItem(window->contentItem(), QStringLiteral("recordingSpeedLabel"));
+    auto *scroll = sceneItem(window->contentItem(), QStringLiteral("recordingSettingsScroll"));
+    QVERIFY(label && scroll);
+    window->resize(580, 272);
+    auto *apply = sceneItem(window->contentItem(), QStringLiteral("applyRecordingOptions"));
+    QVERIFY(apply);
+    apply->forceActiveFocus(Qt::TabFocusReason);
+    const auto visible = [scroll](QQuickItem *item) {
+        return scroll->mapRectToScene(scroll->boundingRect()).adjusted(-1, -1, 1, 1)
+            .contains(item->mapRectToScene(item->boundingRect()));
+    };
+    auto traverse = [&](Qt::Key key, Qt::KeyboardModifiers modifiers) {
+        for (int i = 0; i < 12 && !speed->hasActiveFocus(); ++i) {
+            QTest::keyClick(window, key, modifiers);
+            QTest::qWait(120);
+        }
+        return speed->hasActiveFocus();
+    };
+    QVERIFY(traverse(Qt::Key_Tab, Qt::NoModifier));
+    QTest::qWait(300);
+    QVERIFY2(visible(speed) && visible(label), "Forward-focused speed and label are clipped");
+    QTest::keyClick(window, Qt::Key_Tab);
+    QTest::qWait(120);
+    QVERIFY(traverse(Qt::Key_Backtab, Qt::ShiftModifier));
+    QTest::qWait(300);
+    QVERIFY2(visible(speed) && visible(label), "Reverse-focused speed and label are clipped");
+    QCOMPARE(recorder.state(), TrackRecorder::Idle);
+    QCOMPARE(recorder.minimumSpeed(), 0);
+}
+
 void MapViewTest::opensRecordingFromDrawerWithTouch()
 {
     const QTemporaryDir directory;

@@ -1063,6 +1063,8 @@ if(BUILD_TESTING)
         "${PROJECT_SOURCE_DIR}/tests/desktop/flatpak_renderer_test.py")
     add_test(NAME help-catalog COMMAND "${OSMLIN_NODE_EXECUTABLE}"
         "${PROJECT_SOURCE_DIR}/tests/help/HelpCatalogTest.js")
+    add_test(NAME focus-visibility COMMAND "${OSMLIN_NODE_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/qml/FocusVisibilityTest.js")
     add_test(NAME live-update-cli COMMAND Python3::Interpreter
         "${PROJECT_SOURCE_DIR}/tests/offline-maps/live_update_cli_fixture.py" $<TARGET_FILE:osmlin>)
     add_test(NAME startup-backup-recovery COMMAND Python3::Interpreter

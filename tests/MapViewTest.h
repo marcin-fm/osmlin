@@ -334,6 +334,7 @@ private slots:
     void clearsLiveRouteChartSelection();
     void snapToRoadProjection();
     void recordsTrackWithTouch();
+    void revealsRecordingKeyboardFocus();
     void opensRecordingFromDrawerWithTouch();
     void sendsLiveMonitoringSamples();
     void admitsFirstLiveMonitoringSampleAfterInterval();

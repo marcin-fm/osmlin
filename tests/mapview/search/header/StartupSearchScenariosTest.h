@@ -54,6 +54,7 @@ private slots:
     void historySortLocationAvailability();
     void activatesHistoryAcrossSynchronousReset();
     void cancelsAndDeletesMixedHistorySelection();
+    void revealsHistorySelectionKeyboardFocus();
     void browsesOfflineAddressesWithTouch();
     void searchesFullOfflineAddressWithTouch();
     void recordsTypedRouteAddressWithTouch();

@@ -379,6 +379,7 @@ QQC.Dialog {
         }
         contentItem: Flickable {
             id: settingsScroll
+            objectName: "recordingSettingsScroll"
             contentWidth: width
             contentHeight: settingsRows.implicitHeight
             implicitHeight: contentHeight
@@ -419,9 +420,10 @@ QQC.Dialog {
                 formatValue: value => value === 0 ? qsTr("Off") : UnitFormatter.distance(value,
                     dialog.profiles?.distanceUnit ?? UnitFormatter.KilometersMeters)
             }
-            QQC.Label { id: speedLabel; text: qsTr("Minimum speed") }
+            QQC.Label { id: speedLabel; objectName: "recordingSpeedLabel"; text: qsTr("Minimum speed") }
             RecordingChoice {
                 id: speed
+                objectName: "recordingMinimumSpeed"
                 label: speedLabel
                 Accessible.name: qsTr("Minimum speed")
                 values: [0, -1, 1, 2, 3, 4, 5, 6, 7]
