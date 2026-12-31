@@ -46,35 +46,22 @@ Kirigami.ScrollablePage {
             level: 2
             text: qsTr("Startup")
         }
-        ContrastSwitchDelegate {
-            objectName: "globalSettingsRememberProfile"
-            Layout.fillWidth: true
-            visible: page.profiles !== null
-            text: qsTr("Use last profile")
-            checked: page.profiles?.rememberLast ?? false
-            onToggled: page.profiles.rememberLast = checked
-        }
         QQC.Label {
             text: qsTr("Default profile")
         }
         QQC.Button {
             objectName: "globalSettingsStartupEditor"
+            Layout.fillWidth: true
             text: page.profiles.rememberLast ? qsTr("Last used")
                 : (page.profiles.profiles.find(profile => profile.id === page.profiles.startup)?.label ?? "")
             Accessible.name: qsTr("Default profile, all profiles: %1").arg(text)
+            contentItem: QQC.Label {
+                text: parent.text
+                wrapMode: Text.Wrap
+                color: parent.palette.buttonText
+                verticalAlignment: Text.AlignVCenter
+            }
             onClicked: startupSheet.open()
-        }
-        QQC.ComboBox {
-            objectName: "globalSettingsStartupProfile"
-            Accessible.name: qsTr("Default profile")
-            implicitWidth: Kirigami.Units.gridUnit * 10
-            visible: page.profiles !== null
-            enabled: !(page.profiles?.rememberLast ?? false)
-            model: page.profiles?.profiles.filter(profile => profile.available) ?? []
-            textRole: "label"
-            valueRole: "id"
-            currentValue: page.profiles?.startup ?? ""
-            onActivated: page.profiles.startup = currentValue
         }
         Kirigami.Heading {
             level: 2

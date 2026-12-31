@@ -208,11 +208,9 @@ void PreferencesTest::changesUnitsOnDesktop()
     QVERIFY(page);
     auto *scroll = qobject_cast<QQuickItem *>(page->property("flickable").value<QObject *>());
     QVERIFY(scroll);
-    auto *remember = item("rememberApplicationProfile");
-    auto *startup = item("startupApplicationProfile");
-    QVERIFY(remember && startup);
-    QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(remember))));
-    QCOMPARE(startup->isEnabled(), !profiles.rememberLast());
+    auto *startup = item("profileStartupMobile");
+    QVERIFY(startup && startup->isVisible());
+    QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(startup))));
     saveScreenshot(window, QStringLiteral("desktop-profile-settings-initial.png"));
     auto *combo = item("profileDistanceUnit");
     QVERIFY(combo);

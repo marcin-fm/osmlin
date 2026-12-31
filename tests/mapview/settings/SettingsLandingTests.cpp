@@ -161,9 +161,7 @@ void PreferencesTest::opensSettingsLanding()
     QVERIFY(profileLayersReady(window));
     saveScreenshot(window, compact ? QStringLiteral("settings-global-phone.png")
                                    : QStringLiteral("settings-global-desktop.png"));
-    auto *remember = item("globalSettingsRememberProfile");
-    auto *startup = item("globalSettingsStartupProfile");
-    QVERIFY(remember && startup && item("globalSettingsStorage")
+    QVERIFY(item("globalSettingsStorage")
             && item("globalSettingsLanguage"));
     QVERIFY(item("globalSettingsScope"));
     QVERIFY(item("globalSettingsHistory"));
@@ -175,16 +173,6 @@ void PreferencesTest::opensSettingsLanding()
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!startupSheet->property("opened").toBool());
     QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
-    profiles.setStartup(QStringLiteral("bicycle"));
-    QTRY_COMPARE(startup->property("currentValue").toString(), QStringLiteral("bicycle"));
-    const bool remembered = profiles.rememberLast();
-    QTRY_COMPARE(startup->isEnabled(), !remembered);
-    QVERIFY(activate(remember));
-    QTRY_COMPARE(profiles.rememberLast(), !remembered);
-    QTRY_COMPARE(startup->isEnabled(), remembered);
-    QVERIFY(activate(remember));
-    QTRY_COMPARE(profiles.rememberLast(), remembered);
-    QTRY_COMPARE(startup->isEnabled(), !remembered);
     QVERIFY(activate(item("globalSettingsLanguage")));
     auto *language = window->findChild<QObject *>(QStringLiteral("displayLanguageDialog"));
     QVERIFY(language);
