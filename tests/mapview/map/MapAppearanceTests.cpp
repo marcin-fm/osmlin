@@ -311,9 +311,8 @@ void chooseNightPalette(QQuickWindow *window, MapView *map, ApplicationProfiles 
 void configureContourAndDetails(QQuickWindow *window, MapView *map, QPointingDevice *touch)
 {
     const auto tap = MapComboTouch::makeTap(window, touch);
-    for (const auto &name : {QStringLiteral("contourZoom"), QStringLiteral("contourZoom13")}) {
-        QVERIFY(tap(name));
-    }
+    QVERIFY(MapComboTouch::select(window, touch, QStringLiteral("contourZoom"),
+                                  QStringLiteral("contourZoom13"), 13));
     QTRY_COMPARE(map->contourZoom(), 13);
     map->setContourZoom(17);
     QCOMPARE(map->contourZoom(), 13);
@@ -822,6 +821,7 @@ void MapViewTest::mapAppearanceShortLandscape()
             << "visible through clips" << CheckedTouch::centerVisibleThroughClips(option, center);
     QVERIFY(CheckedTouch::tapControl(window, touch, option));
     QTRY_COMPARE(last->property("currentValue").toInt(), 125);
+    QTRY_VERIFY(!popup->property("visible").toBool());
     QVERIFY(CheckedTouch::tapControl(window, touch, apply));
     QTRY_COMPARE(map->mapTextScale(), 125);
     window->resize(360, 580);

@@ -173,4 +173,3 @@ void MapViewTest::configureMapProfileTabsAndSections()
     QTRY_COMPARE(map->mapSource(), MapView::LocalRaster);
     QCOMPARE(map->localRasterSource(MapView::BaseRaster), path);
 }
-
