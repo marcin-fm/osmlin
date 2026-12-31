@@ -20,10 +20,7 @@ QQC.Dialog {
     Connections {
         target: appearance.profiles
         function onActiveChanged() {
-            appearance.selectionGeneration++
-            if (appearance.activeStylePicker)
-                appearance.activeStylePicker.close()
-            removeStyle.reject()
+            appearance.cancelStyleRequests()
             if (appearance.opened)
                 appearance.reject()
         }
@@ -48,13 +45,18 @@ QQC.Dialog {
         styleError = ""
         preview()
     }
-    onClosed: {
+    function cancelStyleRequests() {
         selectionGeneration++
-        if (activeStylePicker)
-            activeStylePicker.close()
+        const picker = activeStylePicker
+        if (picker) {
+            activeStylePicker = null
+            picker.close()
+            picker.destroy()
+        }
         removeStyle.reject()
-        appearance.mapView.endMapAppearancePreview()
     }
+    onAboutToHide: cancelStyleRequests()
+    onClosed: appearance.mapView.endMapAppearancePreview()
     footer: QQC.DialogButtonBox {
         standardButtons: QQC.DialogButtonBox.Cancel
         onRejected: appearance.reject()
@@ -120,6 +122,8 @@ QQC.Dialog {
                 text: qsTranslate("ConfigureMapPage", "Import style…")
                 icon.name: "document-open"
                 onClicked: {
+                    if (!appearance.opened || appearance.activeStylePicker)
+                        return
                     const picker = stylePickerComponent.createObject(appearance, { generation: appearance.selectionGeneration })
                     appearance.activeStylePicker = picker
                     picker.open()
@@ -174,6 +178,9 @@ QQC.Dialog {
         title: qsTranslate("ConfigureMapPage", "Choose an OsmAnd rendering style")
         nameFilters: [qsTranslate("ConfigureMapPage", "OsmAnd rendering styles (*.render.xml)")]
         onAccepted: {
+            if (appearance.activeStylePicker !== stylePicker)
+                return
+            appearance.activeStylePicker = null
             if (generation === appearance.selectionGeneration && appearance.opened) {
                 const id = appearance.mapView.importMapStyle(selectedFile)
                 appearance.styleError = appearance.mapView.mapStyleError
@@ -182,13 +189,12 @@ QQC.Dialog {
                     appearance.preview()
                 }
             }
-            if (appearance.activeStylePicker === stylePicker)
-                appearance.activeStylePicker = null
             stylePicker.destroy()
         }
         onRejected: {
-            if (appearance.activeStylePicker === stylePicker)
-                appearance.activeStylePicker = null
+            if (appearance.activeStylePicker !== stylePicker)
+                return
+            appearance.activeStylePicker = null
             stylePicker.destroy()
         }
       }
