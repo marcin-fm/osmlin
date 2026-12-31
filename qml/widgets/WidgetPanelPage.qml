@@ -35,11 +35,30 @@ Kirigami.ScrollablePage {
         icon.name: "go-previous"
         onTriggered: page.closeRequested()
     }
-    header: QQC.Label {
+    header: QQC.Button {
         objectName: "widgetPanelProfile"
         text: qsTr("Profile: %1").arg(page.activeProfile?.label ?? "")
-        elide: Text.ElideRight
         Accessible.name: text
+        onClicked: profileNameDialog.open()
+        contentItem: QQC.Label {
+            text: parent.text
+            elide: Text.ElideMiddle
+        }
+    }
+
+    QQC.Dialog {
+        id: profileNameDialog
+        objectName: "widgetProfileNameDialog"
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+        title: qsTr("Profile")
+        modal: true
+        standardButtons: QQC.Dialog.Close
+        contentItem: QQC.Label {
+            text: page.activeProfile?.label ?? ""
+            wrapMode: Text.Wrap
+        }
     }
 
     QQC.Dialog {
@@ -59,11 +78,16 @@ Kirigami.ScrollablePage {
         }
         standardButtons: QQC.Dialog.Close
         contentItem: ColumnLayout {
-            QQC.Label {
+            QQC.Button {
                 objectName: "widgetCatalogProfile"
                 Layout.fillWidth: true
                 text: qsTr("Profile: %1").arg(page.activeProfile?.label ?? "")
-                wrapMode: Text.Wrap
+                Accessible.name: text
+                onClicked: profileNameDialog.open()
+                contentItem: QQC.Label {
+                    text: parent.text
+                    elide: Text.ElideMiddle
+                }
             }
             RowLayout {
                 Layout.fillWidth: true
