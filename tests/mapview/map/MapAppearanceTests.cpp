@@ -534,8 +534,17 @@ void MapViewTest::showsCoordinateGridWithTouch()
         window->grabWindow();
         QTRY_VERIFY(item("coordinateGrid") && item("coordinateGrid")->isVisible()
                     && QRect(QPoint(), window->size()).contains(sceneCenter(item("coordinateGrid"))));
+        QSignalSpy gridChanges(map, &MapView::coordinateGridChanged);
+        QVERIFY(tap("coordinateGridVisibility"));
+        QTRY_VERIFY(map->coordinateGridEnabled());
+        QCOMPARE(gridChanges.count(), 1);
+        QVERIFY(!window->findChild<QObject *>(QStringLiteral("coordinateGridDialog"))->property("visible").toBool());
+        QVERIFY(tap("coordinateGridVisibility"));
+        QTRY_VERIFY(!map->coordinateGridEnabled());
+        QCOMPARE(gridChanges.count(), 2);
         QVERIFY(tap("coordinateGrid"));
         QTRY_VERIFY(item("showCoordinateGrid"));
+        QCOMPARE(gridChanges.count(), 2);
         QVERIFY(tap("showCoordinateGrid"));
         QTRY_VERIFY(item("showCoordinateGrid")->property("checked").toBool());
         auto *gridDialog = window->findChild<QObject *>(QStringLiteral("coordinateGridDialog"));

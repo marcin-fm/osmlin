@@ -330,10 +330,27 @@ Kirigami.ScrollablePage {
 
             Component {
                 id: coordinateGridEntry
-                QQC.ItemDelegate {
-                    objectName: "coordinateGrid"
-                    text: qsTr("Coordinates grid")
-                    onClicked: coordinateGrid.open()
+                RowLayout {
+                    spacing: 0
+                    ContrastSwitchDelegate {
+                        objectName: "coordinateGridVisibility"
+                        Layout.fillWidth: true
+                        text: qsTr("Coordinates grid")
+                        checked: page.mapView.coordinateGridEnabled
+                        onToggled: {
+                            if (!page.mapView.setCoordinateGrid(checked, page.mapView.coordinateGridFormat,
+                                    page.mapView.coordinateGridMinimum, page.mapView.coordinateGridMaximum,
+                                    page.mapView.coordinateGridCentered, page.mapView.coordinateGridDayColor,
+                                    page.mapView.coordinateGridNightColor))
+                                checked = Qt.binding(() => page.mapView.coordinateGridEnabled)
+                        }
+                    }
+                    QQC.ToolButton {
+                        objectName: "coordinateGrid"
+                        text: qsTr("Settings")
+                        Accessible.name: qsTr("Coordinates grid settings")
+                        onClicked: coordinateGrid.open()
+                    }
                 }
             }
 
