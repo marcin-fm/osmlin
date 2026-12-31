@@ -39,4 +39,5 @@ private slots:
     void explicitSettingsFilesAreIndependent();
     void legacyStorageInspectionIsReadOnly();
     void recoveryCandidateInspectionIsReadOnly();
+    void recoverySelectionDetectsReplacement();
 };

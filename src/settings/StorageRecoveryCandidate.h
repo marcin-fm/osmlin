@@ -1,9 +1,11 @@
 #pragma once
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QStorageInfo>
 #include <QString>
+#include <sys/stat.h>
 
 struct StorageRecoveryCandidate {
     QString path;
@@ -38,4 +40,39 @@ inline StorageRecoveryCandidate inspectStorageRecoveryCandidate(const QString &p
     if (canonical == QDir::cleanPath(mount.rootPath()))
         return {{}, {}, QStringLiteral("Select a folder within the device, not its mount point.")};
     return {canonical, mount.device(), {}};
+}
+
+// This snapshot binds a confirmation to the selected directory itself, not
+// merely to the filesystem device shown in the confirmation dialog.
+struct StorageRecoverySelection {
+    StorageRecoveryCandidate candidate;
+    quint64 deviceId = 0;
+    quint64 inode = 0;
+};
+
+inline StorageRecoverySelection inspectRecoverySelection(const QString &path)
+{
+    const auto candidate = inspectStorageRecoveryCandidate(path);
+    if (!candidate.error.isEmpty())
+        return {candidate, 0, 0};
+    struct stat identity {};
+    if (::lstat(QFile::encodeName(candidate.path).constData(), &identity) != 0
+        || !S_ISDIR(identity.st_mode))
+        return {{}, 0, 0};
+    return {candidate, quint64(identity.st_dev), quint64(identity.st_ino)};
+}
+
+inline bool recoverySelectionUnchanged(const StorageRecoverySelection &confirmed,
+                                       const StorageRecoverySelection &current)
+{
+    return !confirmed.candidate.path.isEmpty() && confirmed.inode != 0
+        && confirmed.candidate.error.isEmpty() && current.candidate.error.isEmpty()
+        && confirmed.candidate.path == current.candidate.path
+        && confirmed.candidate.device == current.candidate.device
+        && confirmed.deviceId == current.deviceId && confirmed.inode == current.inode;
+}
+
+inline bool recoveryPathsOverlap(const QString &first, const QString &second)
+{
+    return first == second || first.startsWith(second + u'/') || second.startsWith(first + u'/');
 }

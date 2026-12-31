@@ -10,6 +10,26 @@
 #include <QThread>
 #include <QtTest>
 
+void StorageLocationTest::recoverySelectionDetectsReplacement()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QDir directory(root.path());
+    QVERIFY(directory.mkdir(QStringLiteral("data")));
+    QVERIFY(directory.mkdir(QStringLiteral("media")));
+    const auto data = root.filePath(QStringLiteral("data"));
+    const auto media = root.filePath(QStringLiteral("media"));
+    const auto confirmed = inspectRecoverySelection(data);
+    QVERIFY(confirmed.candidate.error.isEmpty());
+    QVERIFY(recoverySelectionUnchanged(confirmed, inspectRecoverySelection(data)));
+    QVERIFY(!recoverySelectionUnchanged(confirmed, inspectRecoverySelection(media)));
+    QVERIFY(recoveryPathsOverlap(data, data + QStringLiteral("/nested")));
+    QVERIFY(!recoveryPathsOverlap(data, media));
+    QVERIFY(directory.rename(QStringLiteral("data"), QStringLiteral("previous")));
+    QVERIFY(directory.mkdir(QStringLiteral("data")));
+    QVERIFY(!recoverySelectionUnchanged(confirmed, inspectRecoverySelection(data)));
+}
+
 void StorageLocationTest::recoveryCandidateInspectionIsReadOnly()
 {
     QTemporaryDir root;
