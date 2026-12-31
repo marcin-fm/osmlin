@@ -58,7 +58,7 @@ inline StorageRecoverySelection inspectRecoverySelection(const QString &path)
     struct stat identity {};
     if (::lstat(QFile::encodeName(candidate.path).constData(), &identity) != 0
         || !S_ISDIR(identity.st_mode))
-        return {{}, 0, 0};
+        return {{{}, {}, QStringLiteral("The selected folder identity cannot be read.")}, 0, 0};
     return {candidate, quint64(identity.st_dev), quint64(identity.st_ino)};
 }
 
@@ -74,5 +74,14 @@ inline bool recoverySelectionUnchanged(const StorageRecoverySelection &confirmed
 
 inline bool recoveryPathsOverlap(const QString &first, const QString &second)
 {
-    return first == second || first.startsWith(second + u'/') || second.startsWith(first + u'/');
+    const auto invalid = [](const QString &path) {
+        return path.isEmpty() || !QDir::isAbsolutePath(path) || path == QStringLiteral("/")
+            || QDir::cleanPath(path) != path;
+    };
+    if (invalid(first) || invalid(second))
+        return true;
+    const auto contains = [](const QString &parent, const QString &child) {
+        return child == parent || child.startsWith(parent + u'/');
+    };
+    return contains(first, second) || contains(second, first);
 }

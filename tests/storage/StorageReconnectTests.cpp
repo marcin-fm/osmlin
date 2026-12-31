@@ -21,9 +21,16 @@ void StorageLocationTest::recoverySelectionDetectsReplacement()
     const auto media = root.filePath(QStringLiteral("media"));
     const auto confirmed = inspectRecoverySelection(data);
     QVERIFY(confirmed.candidate.error.isEmpty());
+    const auto missing = inspectRecoverySelection(root.filePath(QStringLiteral("missing")));
+    QVERIFY(!missing.candidate.error.isEmpty());
+    QVERIFY(!recoverySelectionUnchanged(confirmed, missing));
     QVERIFY(recoverySelectionUnchanged(confirmed, inspectRecoverySelection(data)));
     QVERIFY(!recoverySelectionUnchanged(confirmed, inspectRecoverySelection(media)));
     QVERIFY(recoveryPathsOverlap(data, data + QStringLiteral("/nested")));
+    QVERIFY(recoveryPathsOverlap(QStringLiteral("/"), data));
+    QVERIFY(recoveryPathsOverlap(QString(), data));
+    QVERIFY(recoveryPathsOverlap(QStringLiteral("relative"), data));
+    QVERIFY(recoveryPathsOverlap(data + QStringLiteral("/../media"), media));
     QVERIFY(!recoveryPathsOverlap(data, media));
     QVERIFY(directory.rename(QStringLiteral("data"), QStringLiteral("previous")));
     QVERIFY(directory.mkdir(QStringLiteral("data")));
