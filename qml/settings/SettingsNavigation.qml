@@ -39,6 +39,15 @@ Item {
 
     readonly property alias settingsAction: settingsActionObject
     readonly property alias profilesAction: profilesActionObject
+    readonly property alias screenAction: screenActionObject
+
+    Kirigami.Action {
+        id: screenActionObject
+        objectName: "configureScreenAction"
+        text: qsTr("Configure screen")
+        icon.name: "configure"
+        onTriggered: navigation.pageStack.push(configureScreenPage)
+    }
 
     Kirigami.Action {
         id: settingsActionObject
@@ -175,6 +184,17 @@ Item {
             onCloseRequested: navigation.popPage()
             onChooseSimulationTrackRequested:
                 navigation.gpxSimulationPicker.openSettingsPicker()
+        }
+    }
+
+    Component {
+        id: configureScreenPage
+        ConfigureScreenPage {
+            profiles: navigation.profiles
+            mapView: navigation.mapView
+            onCloseRequested: navigation.popPage()
+            onWidgetsRequested: navigation.pageStack.push(widgetsPage)
+            onQuickActionsRequested: navigation.pageStack.push(quickActionsPage)
         }
     }
 
