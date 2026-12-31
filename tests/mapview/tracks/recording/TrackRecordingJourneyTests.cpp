@@ -9,6 +9,7 @@
 #include "tracks/recording/TrackRecorder.h"
 #include "settings/ApplicationProfiles.h"
 #include "plugins/BundledPlugins.h"
+#include "fixtures/MapDownloadFixtures.h"
 
 #include <QAccessible>
 #include <QDir>
@@ -32,6 +33,82 @@
 #include <limits>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto archive = directory.filePath(QStringLiteral("synthetic.osf"));
+    const QByteArray items = R"({"version":3,"items":[{"type":"PROFILE","appMode":{"stringKey":"car","routingProfile":"CAR"},"file":"/profile_car.json"}]})";
+    const QByteArray prefs = R"({"save_track_interval":"12000","save_global_track_interval":"30000"})";
+    QVERIFY(MapDownloadFixtures::writeFile(archive, MapDownloadFixtures::archiveBytes({
+        {"synthetic.osf/items.json", items}, {"synthetic.osf/profile_car.json", prefs}
+    })));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QVERIFY(profiles.importProfiles(QUrl::fromLocalFile(archive)).isEmpty());
+    profiles.setActive(QStringLiteral("car_1"));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("draft.sqlite")), &settings, &profiles);
+    QCOMPARE(recorder.interval(), 30);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                 {QStringLiteral("recorder"), QVariant::fromValue(&recorder)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("recordAction"));
+    QVERIFY(action);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("recordingOptions")));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QString &name) {
+        auto *item = sceneItem(window->contentItem(), name);
+        QVERIFY2(item && item->isVisible() && item->isEnabled(), qPrintable(name));
+        const auto position = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    tap(QStringLiteral("recordingOptions"));
+    auto *choice = sceneItem(window->contentItem(), QStringLiteral("recordingInterval"));
+    QTRY_VERIFY(choice && choice->isVisible());
+    QCOMPARE(choice->property("currentValue").toInt(), 30);
+    // The location source is synthetic and was injected before constructing the recorder.
+    recorder.start();
+    QCOMPARE(recorder.state(), TrackRecorder::Recording);
+    const QPointF point(0.0, 0.0);
+    source->report(point, 0);
+    source->report(point, 29);
+    source->report(point, 30);
+    QCOMPARE(recorder.pointCount(), 1);
+    source->report(point, 31);
+    QCOMPARE(recorder.pointCount(), 2);
+    tap(QStringLiteral("recordingInterval"));
+    QTRY_VERIFY(choice->property("popup").value<QObject *>()->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(choice->property("currentValue").toInt(), 60);
+    tap(QStringLiteral("applyRecordingOptions"));
+    QTRY_COMPARE(recorder.interval(), 60);
+    source->report(point, 90);
+    source->report(point, 91);
+    QCOMPARE(recorder.pointCount(), 2);
+    source->report(point, 92);
+    QCOMPARE(recorder.pointCount(), 3);
+    const auto positions = recorder.recordedPositions();
+    QCOMPARE(positions.size(), 3);
+    QCOMPARE(source->epoch.msecsTo(positions[0].timestamp()), qint64(0));
+    QCOMPARE(source->epoch.msecsTo(positions[1].timestamp()), qint64(31000));
+    QCOMPARE(source->epoch.msecsTo(positions[2].timestamp()), qint64(92000));
+    recorder.discard();
+}
 
 void MapViewTest::revealsRecordingKeyboardFocus()
 {
