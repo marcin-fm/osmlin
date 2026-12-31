@@ -286,9 +286,14 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QVERIFY(!item("addPanelWidget-trip_recording_max_speed"));
     auto *search = item("widgetCatalogSearch");
     QVERIFY(search);
+    search->forceActiveFocus();
+    QTRY_VERIFY(search->hasActiveFocus());
     QVERIFY(search->setProperty("text", QStringLiteral("current TIME")));
     QTRY_VERIFY(item("addPanelWidget-plain_time") && item("addPanelWidget-plain_time")->isVisible());
     QTRY_VERIFY(!item("addPanelWidget-battery") || !item("addPanelWidget-battery")->isVisible());
+    QVERIFY(search->setProperty("text", QStringLiteral("battery")));
+    QTRY_VERIFY(item("addPanelWidget-battery") && item("addPanelWidget-battery")->isVisible());
+    QTRY_VERIFY(!item("addPanelWidget-plain_time") || !item("addPanelWidget-plain_time")->isVisible());
     QVERIFY(search->setProperty("text", QStringLiteral("bearing")));
     QTRY_VERIFY(item("widgetCatalogGroup-bearing") && item("widgetCatalogGroup-bearing")->isVisible());
     QVERIFY(CheckedTouch::tapControl(window, touch, item("widgetCatalogGroup-bearing")));
