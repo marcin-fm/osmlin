@@ -27,6 +27,9 @@ void StorageLocationTest::recoveryCandidateInspectionIsReadOnly()
     QVERIFY(QFile::link(root.path(), link));
     QVERIFY(!inspectStorageRecoveryCandidate(link).error.isEmpty());
     QVERIFY(!inspectStorageRecoveryCandidate(link + QStringLiteral("/../")).error.isEmpty());
+    QVERIFY(!inspectStorageRecoveryCandidate(link + QStringLiteral("/../candidate")).error.isEmpty());
+    QVERIFY(QDir(root.path()).mkdir(QStringLiteral("candidate")));
+    QVERIFY(!inspectStorageRecoveryCandidate(link + QStringLiteral("/candidate")).error.isEmpty());
 }
 
 void StorageLocationTest::legacyStorageInspectionIsReadOnly()
