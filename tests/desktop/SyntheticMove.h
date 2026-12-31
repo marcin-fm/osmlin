@@ -3,6 +3,7 @@
 #include "settings/SetupSelector.h"
 #include "storage/StorageCopy.h"
 
+#include <QDirIterator>
 #include <QTemporaryDir>
 
 // Test-only experiment. Closed synthetic payloads, cooperating owners and
@@ -57,17 +58,18 @@ public:
             return recoverySelectionUnchanged(moved, inspectRecoverySelection(target))
                 && moved.deviceId == destination.deviceId;
         };
-        if (!stillHere() || !StorageCopy::copy(source, target).success
-            || !syncTree(target) || !syncDirectory(parent) || !checkpoint(Step::Copied)
-            || !unchanged() || !stillHere())
+        const auto payload = manifest(source);
+        if (payload.isEmpty() || !stillHere() || !StorageCopy::copy(source, target).success
+            || !syncTree(target) || !syncDirectory(parent) || !unchanged() || !stillHere())
             return false;
 
         const auto nextData = inspectRecoverySelection(moveMedia ? data : target);
         const auto nextMedia = inspectRecoverySelection(moveMedia ? target : derived ? target + "/avnotes" : media);
         const auto valid = [&] {
-            return stillHere() && s.valid(nextData, nextMedia, derived ? target : QString{});
+            return stillHere() && s.valid(nextData, nextMedia, derived ? target : QString{})
+                && manifest(target) == payload && manifest(source) == payload;
         };
-        if (!valid())
+        if (!valid() || !checkpoint(Step::Copied) || !unchanged() || !valid())
             return false;
         const auto file = root.filePath(proposed);
         // Qt encodes this fixture in a private scratch directory. Publish
@@ -96,9 +98,17 @@ public:
         const auto bytes = input.readAll();
         const bool complete = input.error() == QFile::NoError && bytes.size() == input.size();
         input.close();
+        auto ready = intent;
+        ready.insert("data", FirstSetup::location(nextData));
+        ready.insert("media", FirstSetup::location(nextMedia));
+        ready.insert("payload", payload);
+        ready.insert("proposal", hash(bytes));
+        const auto prepared = encode(ready);
         if (!complete || !scratch.remove() || !unchanged() || !valid()
-            || !publish(proposed, bytes) || !checkpoint(Step::Prepared)
-            || !unchanged(proposed) || !valid() || Selector::snapshot(file) != hash(bytes)
+            || !publish(proposed, bytes) || !unchanged(proposed) || !valid()
+            || Selector::snapshot(file) != hash(bytes) || !replace(pending, prepared)
+            || !checkpoint(Step::Prepared) || s.readRecord() != prepared || !destinationValid()
+            || !validPrior(prior, digest, proposed) || !valid() || Selector::snapshot(file) != hash(bytes)
             || !FirstSetup::matchesFile(file, prior.value("id").toString(), nextData, nextMedia, derived, generation))
             return false;
         auto next = retain(prior, prior.value("file").toString(), digest);
@@ -107,7 +117,7 @@ public:
         next.insert("mode", derived ? "derived" : "separate");
         next.insert("data", FirstSetup::location(nextData));
         next.insert("media", FirstSetup::location(nextMedia));
-        return replace(pending, encode(next)) && checkpoint(Step::Switched)
+        return replace(prepared, encode(next)) && checkpoint(Step::Switched)
             && Selector::selected(s) == file;
     }
 
@@ -126,7 +136,7 @@ public:
         const auto digest = intent.value("sha256").toString();
         if (!s.owned() || s.readRecord() != confirmedPending || intent.value("state") != "pending"
             || !Selector::uuid(generation) || !intent.value("moveMedia").isBool()
-            || encode(intent) != confirmedPending || intent.size() != 6
+            || encode(intent) != confirmedPending || intent.size() != 10
             || !validPrior(prior, digest, proposed)
             || FirstSetup::location(inspectRecoverySelection(parent.value("path").toString())) != parent)
             return false;
@@ -134,7 +144,11 @@ public:
         const auto media = inspectRecoverySelection(moveMedia ? target : derived ? target + "/avnotes" : path(prior, "media"));
         const auto file = root.filePath(proposed);
         const auto snapshot = Selector::snapshot(file);
+        const auto payload = manifest(target);
         if (snapshot.isEmpty() || !s.valid(data, media, derived ? target : QString{})
+            || intent.value("proposal") != snapshot || intent.value("data") != FirstSetup::location(data)
+            || intent.value("media") != FirstSetup::location(media) || payload.isEmpty()
+            || intent.value("payload") != payload || payload != manifest(path(prior, moveMedia ? "media" : "data"))
             || !FirstSetup::matchesFile(file, prior.value("id").toString(), data, media, derived, generation))
             return false;
         return replace(confirmedPending, encode(retain(prior, proposed, snapshot)))
@@ -142,6 +156,33 @@ public:
     }
 
 private:
+    // Closed, bounded synthetic fixture only; include empty directories.
+    static QString manifest(const QString &path)
+    {
+        Json entries;
+        const QDir root(path);
+        QDirIterator it(path, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
+                        QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const auto file = it.next();
+            const auto item = it.fileInfo();
+            if (item.isSymLink() || !item.isReadable() || entries.size() >= 512)
+                return {};
+            const auto key = root.relativeFilePath(file);
+            if (item.isDir()) {
+                entries.insert(key, "dir");
+                continue;
+            }
+            QFile input(file);
+            if (!item.isFile() || !input.open(QFile::ReadOnly) || input.size() > 16 * 1024 * 1024)
+                return {};
+            const auto contents = input.readAll();
+            if (input.error() != QFile::NoError || contents.size() != item.size())
+                return {};
+            entries.insert(key, hash(contents));
+        }
+        return hash(encode(entries));
+    }
     const FirstSetup &s;
     const QDir root;
     static QString path(const Json &object, const char *key) { return object.value(key).toObject().value("path").toString(); }

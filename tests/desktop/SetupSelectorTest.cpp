@@ -151,15 +151,17 @@ private slots:
             settings.setFallbacksEnabled(false);
             StorageLocation storage(settings, root + "/wrong");
             const auto moved = qEnvironmentVariable("OSMLIN_SELECTOR_MOVED");
-            const auto data = action == "moveData" ? moved : root + "/new data";
+            const auto data = action == "moveData" || action == "retry" ? moved : root + "/new data";
             QCOMPARE(storage.dataPath(), data);
-            const bool derived = action == "derived" || action == "moveData";
+            const bool derived = action == "derived" || action == "moveData" || action == "retry";
             QCOMPARE(storage.mediaPath(), derived ? data + "/avnotes" :
                      action == "moveMedia" ? moved : root + "/selected media");
             QVERIFY(storage.available());
             QCOMPARE(settings.contains("storage/media"), !derived);
             QCOMPARE(settings.contains("storage/mediaDevice"), !derived);
-            if (!moved.isEmpty()) {
+            if (action == "retry") {
+                QCOMPARE(read(storage.mediaPath() + "/old.jpg"), QByteArray("old media"));
+            } else if (!moved.isEmpty()) {
                 QCOMPARE(read(storage.dataPath() + "/map.obf"), QByteArray("synthetic map"));
                 QVERIFY(QDir(storage.mediaPath()).isEmpty());
             }
@@ -445,6 +447,50 @@ private slots:
         }
     }
 
+    void changedPayload()
+    {
+        using Step = SyntheticMove::Step;
+        for (auto at : {Step::Copied, Step::Prepared}) {
+            for (const auto kind : {QByteArray("replace"), QByteArray("delete"), QByteArray("change")}) {
+                Fixture f;
+                f.prepare(true);
+                const auto parent = f.root.filePath("destination");
+                QVERIFY(QDir().mkdir(parent));
+                DesktopActivation owner(f.dir);
+                QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+                FirstSetup setup(owner, f.dir);
+                SyntheticMove move(setup);
+                QMap<QString, QByteArray> before;
+                QVERIFY(!move.move(inspectRecoverySelection(parent), false, [&](Step step) {
+                    if (step != at)
+                        return true;
+                    const auto intent = QJsonDocument::fromJson(read(f.record)).object();
+                    const auto folder = parent + "/" + intent.value("generation").toString() + "/avnotes";
+                    const auto photo = folder + "/old.jpg";
+                    if (kind == "replace") {
+                        if (!QDir().rename(folder, folder + "-offline") || !QDir().mkdir(folder))
+                            return false;
+                        write(photo, "old media");
+                        if (!QDir().rename(folder + "-offline", f.root.filePath("offline")))
+                            return false;
+                    } else if (kind == "delete") {
+                        if (!QFile::remove(photo))
+                            return false;
+                    } else {
+                        write(photo, "new media");
+                    }
+                    before = snapshot(f.root.path());
+                    return true;
+                }));
+                QVERIFY(!before.isEmpty());
+                QVERIFY(!move.keepCurrent(read(f.record)));
+                QCOMPARE(snapshot(f.root.path()), before);
+                owner.release();
+                f.cold("refuse");
+            }
+        }
+    }
+
     void interruptMove()
     {
         const auto root = qEnvironmentVariable("OSMLIN_MOVE_FIXTURE");
@@ -550,6 +596,9 @@ private slots:
         QCOMPARE(read(f.file), bytes);
         QCOMPARE(read(parent + "/" + gen + "/avnotes/old.jpg"), QByteArray("old media"));
         QCOMPARE(read(f.data + "/avnotes/old.jpg"), QByteArray("old media"));
+        const auto generation = QJsonDocument::fromJson(read(f.record)).object().value("generation").toString();
+        owner.release();
+        f.cold("retry", next, parent + "/" + generation);
     }
 };
 
