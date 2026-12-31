@@ -300,6 +300,12 @@ Kirigami.ScrollablePage {
             onClicked: startupSheet.open()
         }
         QQC.Button {
+            objectName: "profileStartupDesktop"
+            visible: !page.configureOnly && !page.compactLayout
+            text: qsTr("Choose startup profile")
+            onClicked: startupSheet.open()
+        }
+        QQC.Button {
             objectName: "configureMapWidgets"
             text: qsTr("Configure map widgets")
             icon.name: "configure"
