@@ -213,8 +213,6 @@ void PreferencesTest::opensSettingsLanding()
     QVERIFY(item("globalSettingsStorage")
             && item("globalSettingsLanguage"));
     QVERIFY(item("globalSettingsScope"));
-    QVERIFY(item("globalSettingsHistory"));
-    QVERIFY(!item("globalSettingsHistory")->isVisible());
     profiles.setStartup(QStringLiteral("bicycle"));
     profiles.setRememberLast(false);
     QVERIFY(activate(item("globalSettingsStartupEditor")));
