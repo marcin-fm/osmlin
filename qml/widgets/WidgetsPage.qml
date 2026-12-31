@@ -230,18 +230,7 @@ Kirigami.ScrollablePage {
             }
         }
         Repeater {
-            model: [{ key: "maneuvers", title: qsTr("Maneuvers") },
-                    { key: "trip", title: qsTr("Trip information") },
-                    { key: "location", title: qsTr("Location") },
-                    { key: "coordinates", title: qsTr("Coordinates") },
-                    { key: "markers", title: qsTr("Map markers") },
-                    { key: "solar", title: qsTr("Sunrise and sunset") },
-                    { key: "device", title: qsTr("Device information") },
-            { key: "recording", title: qsTr("Trip recording") },
-            { key: "obd", title: qsTr("Vehicle metrics") },
-            { key: "sensors", title: qsTr("External sensors") },
-            { key: "development", title: qsTr("Development") }
-                ]
+            model: WidgetPanels.categories()
             delegate: ColumnLayout {
                 id: section
                 required property var modelData

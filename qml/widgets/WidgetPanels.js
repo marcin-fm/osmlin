@@ -7,6 +7,22 @@ function panels() {
     ]
 }
 
+function categories() {
+    return [
+        {key: "maneuvers", title: qsTranslate("WidgetsPage", "Maneuvers")},
+        {key: "trip", title: qsTranslate("WidgetsPage", "Trip information")},
+        {key: "location", title: qsTranslate("WidgetsPage", "Location")},
+        {key: "coordinates", title: qsTranslate("WidgetsPage", "Coordinates")},
+        {key: "markers", title: qsTranslate("WidgetsPage", "Map markers")},
+        {key: "solar", title: qsTranslate("WidgetsPage", "Sunrise and sunset")},
+        {key: "device", title: qsTranslate("WidgetsPage", "Device information")},
+        {key: "recording", title: qsTranslate("WidgetsPage", "Trip recording")},
+        {key: "obd", title: qsTranslate("WidgetsPage", "Vehicle metrics")},
+        {key: "sensors", title: qsTranslate("WidgetsPage", "External sensors")},
+        {key: "development", title: qsTranslate("WidgetsPage", "Development")}
+    ]
+}
+
 function available(panel, recording, vehicle, sensors, development) {
     if (panel === "recording") return recording
     if (panel === "obd") return vehicle
