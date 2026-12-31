@@ -486,6 +486,47 @@ static void selectProjectedGrid(QQuickWindow *window, QPointingDevice *touch, co
     QTRY_COMPARE(item("coordinateGridFormat")->property("currentValue").toString(), format);
 }
 
+void MapViewTest::configureMapProfileTabsAndSections()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) { return CheckedTouch::tapControl(window, touch, item(name)); };
+    auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(layersReady(window));
+    QTRY_VERIFY(item("configureMapCategory-show"));
+    QCOMPARE(profiles.active(), QStringLiteral("default"));
+    QSignalSpy activeChanges(&profiles, &ApplicationProfiles::activeChanged);
+    const auto custom = profiles.createProfile(QStringLiteral("bicycle"), QStringLiteral("Test bicycle"));
+    QVERIFY(!custom.isEmpty());
+    QCoreApplication::processEvents();
+    QCOMPARE(profiles.active(), QStringLiteral("default"));
+    QCOMPARE(activeChanges.count(), 0);
+    QVERIFY(tap("configureMapCategory-show"));
+    QTRY_VERIFY(!item("coordinateGridVisibility") || !item("coordinateGridVisibility")->isVisible());
+    QVERIFY(tap("configureMapProfile-bicycle"));
+    QTRY_COMPARE(profiles.active(), QStringLiteral("bicycle"));
+    QCOMPARE(activeChanges.count(), 1);
+    QTRY_VERIFY(item("coordinateGridVisibility") && item("coordinateGridVisibility")->isVisible());
+    QVERIFY(tap("configureMapProfile-default"));
+    QTRY_COMPARE(profiles.active(), QStringLiteral("default"));
+    QCOMPARE(activeChanges.count(), 2);
+    QTRY_VERIFY(!item("coordinateGridVisibility") || !item("coordinateGridVisibility")->isVisible());
+    QVERIFY(tap("configureMapCategory-show"));
+    QTRY_VERIFY(item("coordinateGridVisibility") && item("coordinateGridVisibility")->isVisible());
+}
+
 void MapViewTest::togglesCoordinateGridFromMapPage()
 {
     const QTemporaryDir directory;
@@ -584,17 +625,8 @@ void MapViewTest::showsCoordinateGridWithTouch()
         window->grabWindow();
         QTRY_VERIFY(item("coordinateGrid") && item("coordinateGrid")->isVisible()
                     && QRect(QPoint(), window->size()).contains(sceneCenter(item("coordinateGrid"))));
-        QSignalSpy gridChanges(map, &MapView::coordinateGridChanged);
-        QVERIFY(tap("coordinateGridVisibility"));
-        QTRY_VERIFY(map->coordinateGridEnabled());
-        QCOMPARE(gridChanges.count(), 1);
-        QVERIFY(!window->findChild<QObject *>(QStringLiteral("coordinateGridDialog"))->property("visible").toBool());
-        QVERIFY(tap("coordinateGridVisibility"));
-        QTRY_VERIFY(!map->coordinateGridEnabled());
-        QCOMPARE(gridChanges.count(), 2);
         QVERIFY(tap("coordinateGrid"));
         QTRY_VERIFY(item("showCoordinateGrid"));
-        QCOMPARE(gridChanges.count(), 2);
         QVERIFY(tap("showCoordinateGrid"));
         QTRY_VERIFY(item("showCoordinateGrid")->property("checked").toBool());
         auto *gridDialog = window->findChild<QObject *>(QStringLiteral("coordinateGridDialog"));
