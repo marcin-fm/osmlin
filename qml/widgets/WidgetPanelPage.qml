@@ -74,7 +74,10 @@ Kirigami.ScrollablePage {
                 model: page.panels
                 QQC.TabButton {
                     required property var modelData
-                    text: modelData.title
+                    icon.name: modelData.id === "left" ? "go-previous"
+                             : modelData.id === "right" ? "go-next"
+                             : modelData.id === "top" ? "go-up" : "go-down"
+                    Accessible.name: modelData.title
                     objectName: "panelEditorTab-" + modelData.id
                     onClicked: page.selectedPanel = modelData.id
                 }
