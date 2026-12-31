@@ -36,4 +36,5 @@ private slots:
     void rejectedSameNameKeepsSelectedAfterReopen();
     void escapedLocalUrlRoundTrip_data();
     void escapedLocalUrlRoundTrip();
+    void explicitSettingsFilesAreIndependent();
 };

@@ -8,6 +8,31 @@
 #include <QThread>
 #include <QtTest>
 
+void StorageLocationTest::explicitSettingsFilesAreIndependent()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto oldFile = root.filePath(QStringLiteral("old.conf"));
+    const auto newFile = root.filePath(QStringLiteral("settings-v1.ini"));
+    {
+        QSettings old(oldFile, QSettings::IniFormat);
+        old.setValue(QStringLiteral("sentinel"), QStringLiteral("legacy"));
+        old.sync();
+        QCOMPARE(old.status(), QSettings::NoError);
+        QSettings current(newFile, QSettings::IniFormat);
+        QVERIFY(!current.contains(QStringLiteral("sentinel")));
+        current.setValue(QStringLiteral("fresh"), QStringLiteral("saved"));
+        current.sync();
+        QCOMPARE(current.status(), QSettings::NoError);
+    }
+    QSettings old(oldFile, QSettings::IniFormat);
+    QSettings reopened(newFile, QSettings::IniFormat);
+    QCOMPARE(old.value(QStringLiteral("sentinel")).toString(), QStringLiteral("legacy"));
+    QVERIFY(!old.contains(QStringLiteral("fresh")));
+    QCOMPARE(reopened.value(QStringLiteral("fresh")).toString(), QStringLiteral("saved"));
+    QVERIFY(!reopened.contains(QStringLiteral("sentinel")));
+}
+
 void StorageLocationTest::migrationWorker()
 {
     const QString root = qEnvironmentVariable("OSMLIN_STORAGE_WORKER_ROOT");
