@@ -339,89 +339,107 @@ void MapSession::bindRendering(const ApplicationProfiles *profiles)
 
 void MapSession::bindTerrain(const ApplicationProfiles *profiles)
 {
-    const AppearanceKey appearanceKey{profiles};
     QList<QUrl> terrainFiles;
     for (const auto &path : m_settings.value(QStringLiteral("map/terrainFiles")).toStringList())
         if (QFileInfo(path).isReadable())
             terrainFiles.append(QUrl::fromLocalFile(path));
     m_map.setTerrainFiles(terrainFiles);
     m_map.setTerrainMode(MapView::TerrainMode(m_settings.value(QStringLiteral("map/terrainMode"), MapView::NoTerrain).toInt()));
-    const auto terrainOpacityKey = [this, appearanceKey] {
-        return appearanceKey() + QStringLiteral("terrainOpacity/%1").arg(int(m_map.terrainMode()));
-    };
-    // Preserve the single pre-profile setting for the active mode on upgrade.
-    const auto restoreTerrainOpacity = [this, terrainOpacityKey] {
-        const QScopedValueRollback restoring(m_restoringTerrainOpacity, true);
-        if (m_map.terrainMode() != MapView::NoTerrain
-            && !m_settings.value(QStringLiteral("map/terrainOpacityMigrated"), false).toBool()
-            && m_settings.contains(QStringLiteral("map/terrainOpacity"))) {
-            if (!m_settings.contains(terrainOpacityKey()))
-                m_settings.setValue(terrainOpacityKey(), m_settings.value(QStringLiteral("map/terrainOpacity")));
-            m_settings.setValue(QStringLiteral("map/terrainOpacityMigrated"), true);
-        }
-        const int defaultOpacity = m_map.terrainMode() == MapView::Slope || m_map.terrainMode() == MapView::Altitude ? 80 : 100;
-        bool valid = false;
-        const int opacity = m_settings.value(terrainOpacityKey(), defaultOpacity).toInt(&valid);
-        m_map.setTerrainOpacity(valid && opacity >= 0 && opacity <= 100 ? opacity : defaultOpacity);
-    };
-    restoreTerrainOpacity();
-    connect(&m_map, &MapView::terrainModeChanged, this, restoreTerrainOpacity);
+    m_profiles = profiles;
+    m_map.m_session = this;
     if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreTerrainOpacity);
-    const auto terrainZoomKey = [this, appearanceKey] {
-        return appearanceKey() + QStringLiteral("terrainZoom/%1").arg(int(m_map.terrainMode()));
+        connect(profiles, &ApplicationProfiles::activeChanged, this, &MapSession::restoreTerrain);
+    restoreTerrain();
+}
+
+bool MapSession::terrainReady() const
+{
+    return !m_restoringTerrain && m_terrainMode == m_map.terrainMode()
+        && (!m_profiles || (m_profiles->activeGeneration() == m_terrainGeneration
+                            && m_profiles->active() == m_terrainOwner));
+}
+
+void MapSession::changeTerrainMode()
+{
+    m_settings.setValue(QStringLiteral("map/terrainMode"), int(m_map.terrainMode()));
+    restoreTerrain();
+}
+
+void MapSession::saveTerrainFiles()
+{
+    QStringList paths;
+    for (const auto &url : m_map.terrainFiles())
+        paths.append(url.toLocalFile());
+    m_settings.setValue(QStringLiteral("map/terrainFiles"), paths);
+}
+
+void MapSession::saveAppearance(const MapTerrainView::Appearance &before)
+{
+    if (!terrainReady() || m_terrainMode == MapView::NoTerrain)
+        return;
+    const auto prefix = AppearanceKey{m_profiles}();
+    const auto after = m_map.appearance();
+    if (before.opacity != after.opacity)
+        m_settings.setValue(prefix + QStringLiteral("terrainOpacity/%1").arg(m_terrainMode), after.opacity);
+    if (before.palette != after.palette)
+        m_settings.setValue(prefix + QStringLiteral("terrainPalette/%1").arg(m_terrainMode), after.palette);
+    if (before.minimum != after.minimum || before.maximum != after.maximum) {
+        // A corrupt pair restores both defaults. Repair any stale companion
+        // endpoint without materializing a missing, implicit default.
+        const auto zoom = prefix + QStringLiteral("terrainZoom/%1/").arg(m_terrainMode);
+        const auto saveEndpoint = [&](const QString &key, int value, int fallback) {
+            if (m_settings.value(key, fallback).toInt() != value)
+                m_settings.setValue(key, value);
+        };
+        saveEndpoint(zoom + QStringLiteral("minimum"), after.minimum, MapView::TerrainMinimumZoom);
+        saveEndpoint(zoom + QStringLiteral("maximum"), after.maximum, MapView::TerrainDefaultMaximumZoom);
+    }
+}
+
+void MapSession::restoreTerrain()
+{
+    if (terrainReady())
+        return; // A nested activeChanged may already have restored the current generation.
+    const QScopedValueRollback restoring(m_restoringTerrain, true);
+    const auto generation = m_profiles ? m_profiles->activeGeneration() : 0;
+    const auto mode = m_map.terrainMode();
+    const auto prefix = AppearanceKey{m_profiles}();
+    const auto revision = m_map.m_terrainRevision + 1;
+    const auto current = [&] {
+        return revision == m_map.m_terrainRevision && mode == m_map.terrainMode()
+            && (!m_profiles || generation == m_profiles->activeGeneration());
     };
-    const auto restoreTerrainZoom = [this, terrainZoomKey] {
-        const QScopedValueRollback restoring(m_restoringTerrainZoom, true);
-        const auto key = terrainZoomKey();
-        bool minimumValid = false;
-        bool maximumValid = false;
-        const int minimum = m_settings.value(key + QStringLiteral("/minimum"), MapView::TerrainMinimumZoom)
-                                .toInt(&minimumValid);
-        const int maximum = m_settings.value(key + QStringLiteral("/maximum"), MapView::TerrainDefaultMaximumZoom)
-                                .toInt(&maximumValid);
-        if (!minimumValid || !maximumValid || minimum < MapView::TerrainMinimumZoom
-            || maximum > MapView::TerrainMaximumZoom || minimum > maximum) {
-            m_map.setTerrainZoomRange(MapView::TerrainMinimumZoom, MapView::TerrainDefaultMaximumZoom);
-            return;
-        }
+    m_map.invalidateTerrainPreview();
+    if (!current())
+        return;
+    const auto opacityKey = prefix + QStringLiteral("terrainOpacity/%1").arg(int(mode));
+    if (mode != MapView::NoTerrain && !m_settings.value(QStringLiteral("map/terrainOpacityMigrated"), false).toBool()
+        && m_settings.contains(QStringLiteral("map/terrainOpacity"))) {
+        if (!m_settings.contains(opacityKey))
+            m_settings.setValue(opacityKey, m_settings.value(QStringLiteral("map/terrainOpacity")));
+        m_settings.setValue(QStringLiteral("map/terrainOpacityMigrated"), true);
+    }
+    const int fallback = mode == MapView::Slope || mode == MapView::Altitude ? 80 : 100;
+    bool valid = false;
+    const int opacity = m_settings.value(opacityKey, fallback).toInt(&valid);
+    m_map.setTerrainOpacity(valid && opacity >= 0 && opacity <= 100 ? opacity : fallback);
+    if (!current())
+        return;
+    const auto zoom = prefix + QStringLiteral("terrainZoom/%1/").arg(int(mode));
+    const int minimum = m_settings.value(zoom + QStringLiteral("minimum"), MapView::TerrainMinimumZoom).toInt();
+    const int maximum = m_settings.value(zoom + QStringLiteral("maximum"), MapView::TerrainDefaultMaximumZoom).toInt();
+    if (minimum < MapView::TerrainMinimumZoom || maximum > MapView::TerrainMaximumZoom || minimum > maximum)
+        m_map.setTerrainZoomRange(MapView::TerrainMinimumZoom, MapView::TerrainDefaultMaximumZoom);
+    else
         m_map.setTerrainZoomRange(minimum, maximum);
-    };
-    restoreTerrainZoom();
-    connect(&m_map, &MapView::terrainModeChanged, this, restoreTerrainZoom);
-    if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreTerrainZoom);
-    connect(&m_map, &MapView::terrainZoomRangeChanged, this, [this, terrainZoomKey] {
-        if (m_restoringTerrainZoom || m_map.terrainMode() == MapView::NoTerrain)
-            return;
-        const auto key = terrainZoomKey();
-        m_settings.setValue(key + QStringLiteral("/minimum"), m_map.terrainMinimumZoom());
-        m_settings.setValue(key + QStringLiteral("/maximum"), m_map.terrainMaximumZoom());
-    });
-    connect(&m_map, &MapView::terrainChanged, this, [this, terrainOpacityKey] {
-        QStringList paths;
-        for (const auto &url : m_map.terrainFiles())
-            paths.append(url.toLocalFile());
-        m_settings.setValue(QStringLiteral("map/terrainFiles"), paths);
-        m_settings.setValue(QStringLiteral("map/terrainMode"), int(m_map.terrainMode()));
-        if (!m_restoringTerrainOpacity && m_map.terrainMode() != MapView::NoTerrain)
-            m_settings.setValue(terrainOpacityKey(), m_map.terrainOpacity());
-    });
-    const auto terrainPaletteKey = [this, appearanceKey] {
-        return appearanceKey() + QStringLiteral("terrainPalette/%1").arg(int(m_map.terrainMode()));
-    };
-    const auto restoreTerrainPalette = [this, terrainPaletteKey] {
-        const QScopedValueRollback restoring(m_restoringTerrainPalette, true);
-        m_map.setTerrainPalette(m_settings.value(terrainPaletteKey()).toString());
-    };
-    restoreTerrainPalette();
-    connect(&m_map, &MapView::terrainModeChanged, this, restoreTerrainPalette);
-    if (profiles)
-        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreTerrainPalette);
-    connect(&m_map, &MapView::terrainPaletteChanged, this, [this, terrainPaletteKey] {
-        if (!m_restoringTerrainPalette && m_map.terrainMode() != MapView::NoTerrain)
-            m_settings.setValue(terrainPaletteKey(), m_map.requestedTerrainPalette());
-    });
+    if (!current())
+        return;
+    m_map.setTerrainPalette(m_settings.value(prefix + QStringLiteral("terrainPalette/%1").arg(int(mode))).toString());
+    if (!current())
+        return;
+    m_terrainOwner = m_profiles ? m_profiles->active() : QStringLiteral("default");
+    m_terrainGeneration = generation;
+    m_terrainMode = mode;
 }
 
 void MapSession::bindPointsOfInterest(const ApplicationProfiles *profiles)
@@ -461,6 +479,10 @@ void MapSession::bindPointsOfInterest(const ApplicationProfiles *profiles)
 
 MapSession::~MapSession()
 {
+    if (m_map.m_session == this) {
+        m_map.m_session = nullptr;
+        m_map.invalidateTerrainPreview();
+    }
     if (m_saveTimer.isActive())
         save();
     else

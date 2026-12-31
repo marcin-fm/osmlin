@@ -17,6 +17,19 @@ QQC.Dialog {
     property bool invalidFiles: false
     title: qsTranslate("ConfigureMapPage", "Terrain overlay")
     onAboutToShow: terrainSettings.mapView.refreshTerrainPalettes()
+    function currentPreview() {
+        return terrainSettings.mapView.terrainPreviewActive(terrainAppearance.token)
+    }
+    onAboutToHide: {
+        terrainPicker.close()
+        terrainAppearance.reject()
+    }
+    Connections {
+        target: terrainSettings.mapView
+        function onTerrainPreviewInvalidated() {
+            terrainAppearance.reject()
+        }
+    }
     modal: true
     standardButtons: QQC.Dialog.Close
     anchors.centerIn: QQC.Overlay.overlay
@@ -93,7 +106,13 @@ QQC.Dialog {
             Layout.fillWidth: true
             enabled: terrainSettings.mapView.terrainMode !== MapView.NoTerrain
             text: qsTranslate("ConfigureMapPage", "Adjust palette, opacity and zoom")
-            onClicked: terrainAppearance.open()
+            onClicked: {
+                if (!terrainAppearance.visible) {
+                    terrainAppearance.token = terrainSettings.mapView.beginTerrainPreview()
+                    if (terrainSettings.currentPreview())
+                        terrainAppearance.open()
+                }
+            }
         }
       }
     }
@@ -117,26 +136,20 @@ QQC.Dialog {
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(terrainSettings.pageWidth - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
         standardButtons: QQC.Dialog.Apply | QQC.Dialog.Cancel
-        property string originalPalette
-        property int originalOpacity
-        property int originalMinimum
-        property int originalMaximum
-        property bool applied: false
-        onAboutToShow: {
-            applied = false
-            originalPalette = terrainSettings.mapView.requestedTerrainPalette
-            originalOpacity = terrainSettings.mapView.terrainOpacity
-            originalMinimum = terrainSettings.mapView.terrainMinimumZoom
-            originalMaximum = terrainSettings.mapView.terrainMaximumZoom
+        property int token: 0
+        function finish(apply) {
+            const request = token
+            token = 0
+            if (request && terrainSettings.mapView)
+                terrainSettings.mapView.finishTerrainPreview(request, apply)
         }
-        onApplied: { applied = true; close() }
-        onClosed: {
-            if (!applied) {
-                terrainSettings.mapView.terrainPalette = originalPalette
-                terrainSettings.mapView.terrainOpacity = originalOpacity
-                terrainSettings.mapView.setTerrainZoomRange(originalMinimum, originalMaximum)
-            }
+        onApplied: { finish(true); close() }
+        onAboutToHide: {
+            finish(false)
+            terrainPalette.popup.close()
+            terrainPaletteEditor.reject()
         }
+        Component.onDestruction: finish(false)
         contentItem: ColumnLayout {
             QQC.Label {
                 Layout.fillWidth: true
@@ -156,13 +169,13 @@ QQC.Dialog {
                 valueRole: "key"
                 model: terrainSettings.mapView.terrainPalettes
                 currentValue: terrainSettings.mapView.terrainPalette
-                onActivated: terrainSettings.mapView.terrainPalette = currentValue
+                onActivated: if (terrainSettings.currentPreview()) terrainSettings.mapView.terrainPalette = currentValue
             }
             QQC.Button {
                 objectName: "editTerrainPalette"
                 text: qsTranslate("ConfigureMapPage", "Edit palette")
                 visible: terrainSettings.mapView.terrainPalette !== ""
-                onClicked: terrainPaletteEditor.open()
+                onClicked: if (terrainSettings.currentPreview()) terrainPaletteEditor.open()
             }
             RowLayout {
                 enabled: terrainSettings.mapView.terrainMode !== MapView.NoTerrain
@@ -175,7 +188,7 @@ QQC.Dialog {
                     to: 100
                     stepSize: 1
                     value: terrainSettings.mapView.terrainOpacity
-                    onMoved: terrainSettings.mapView.terrainOpacity = value
+                    onMoved: if (terrainSettings.currentPreview()) terrainSettings.mapView.terrainOpacity = value
                 }
                 QQC.Label { text: qsTranslate("ConfigureMapPage", "%1%").arg(terrainSettings.mapView.terrainOpacity) }
             }
@@ -188,7 +201,7 @@ QQC.Dialog {
                     from: 4
                     to: terrainSettings.mapView.terrainMaximumZoom
                     value: terrainSettings.mapView.terrainMinimumZoom
-                    onValueModified: terrainSettings.mapView.terrainMinimumZoom = value
+                    onValueModified: if (terrainSettings.currentPreview()) terrainSettings.mapView.terrainMinimumZoom = value
                 }
                 QQC.Label { text: qsTranslate("ConfigureMapPage", "to") }
                 QQC.SpinBox {
@@ -197,7 +210,7 @@ QQC.Dialog {
                     from: terrainSettings.mapView.terrainMinimumZoom
                     to: 19
                     value: terrainSettings.mapView.terrainMaximumZoom
-                    onValueModified: terrainSettings.mapView.terrainMaximumZoom = value
+                    onValueModified: if (terrainSettings.currentPreview()) terrainSettings.mapView.terrainMaximumZoom = value
                 }
             }
         }
@@ -213,11 +226,14 @@ QQC.Dialog {
         width: Math.min(terrainSettings.pageWidth - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
         height: Math.min(terrainSettings.pageHeight - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 27)
         property bool secondary: false
+        property int request: 0
         onAboutToShow: {
+            request = terrainAppearance.token
             secondary = false
             paletteText.text = terrainSettings.mapView.terrainPaletteText(false)
             paletteError.visible = false
         }
+        onAboutToHide: request = 0
         footer: QQC.DialogButtonBox {
             QQC.Button {
                 text: qsTranslate("ConfigureMapPage", "Cancel")
@@ -229,6 +245,8 @@ QQC.Dialog {
                 text: qsTranslate("ConfigureMapPage", "Save")
                 QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ActionRole
                 onClicked: {
+                    if (!terrainSettings.mapView.terrainPreviewActive(terrainPaletteEditor.request))
+                        return
                     if (terrainSettings.mapView.saveTerrainPaletteText(paletteText.text, terrainPaletteEditor.secondary))
                         terrainPaletteEditor.close()
                     else {

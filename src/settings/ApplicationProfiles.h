@@ -57,6 +57,7 @@ public:
     QList<RoutingChoice> availableRoutingChoices() const;
     QVariantList profileIcons() const;
     QString active() const { return m_active; }
+    quint64 activeGeneration() const { return m_activeGeneration; }
     QString routingProfile() const;
     QString routingProfileFor(const QString &id) const;
     QString startup() const { return m_startup; }
@@ -200,6 +201,7 @@ private:
     QStringList m_available;
     QVariantList m_custom;
     QString m_active;
+    quint64 m_activeGeneration = 0;
     QString m_startup;
     bool m_rememberLast;
 };

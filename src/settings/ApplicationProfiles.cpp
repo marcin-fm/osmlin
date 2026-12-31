@@ -378,6 +378,7 @@ void ApplicationProfiles::setActive(const QString &id)
     if (id == m_active || availableOrDefault(id) != id)
         return;
     m_active = id;
+    ++m_activeGeneration;
     m_settings.setValue(QStringLiteral("profiles/lastUsed"), id);
     emit activeChanged();
     emit screenWakeChanged();

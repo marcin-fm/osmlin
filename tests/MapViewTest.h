@@ -357,6 +357,8 @@ private slots:
     void showsCoordinateGridWithTouch();
     void togglesCoordinateGridFromMapPage();
     void configureMapProfileTabsAndSections();
+    void terrainAppearanceProfileSwitch();
+    void terrainPreviewOwnership();
     void scrollsCoordinateGridInLandscape();
     void measuresDistanceByTap();
     void radiusRulerTouchAndState();

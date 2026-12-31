@@ -69,7 +69,10 @@ Kirigami.ScrollablePage {
             poiFiltersDialog.reject()
             poiCategoriesDialog.reject()
             wikipediaLanguages.reject()
-            terrainSettings.reject()
+            // A nested profile switch can finish restoring and reopen the
+            // editor before the outer activeChanged reaches this page.
+            if (!terrainSettings.currentPreview())
+                terrainSettings.reject()
             mapillarySettings.reject()
             panoramaxSettings.reject()
             distanceByTap.reject()
