@@ -1,11 +1,13 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/FramePresentation.h"
 #include "ProfilesTestSupport.h"
 
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QLocale>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -13,6 +15,8 @@
 #include <QTemporaryDir>
 #include <QTranslator>
 #include <QtTest>
+
+#include <algorithm>
 
 using namespace MapViewTestSupport;
 
@@ -160,6 +164,9 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    // Legacy orders can contain unknown IDs and omit placement keys entirely.
+    settings.setValue(QStringLiteral("widgets/default/panelOrder/portrait"),
+                      QStringList{QStringLiteral("trueBearing"), QStringLiteral("future_widget")});
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
     auto *window = loadPhoneProfilesWindow(engine, profiles);
@@ -182,6 +189,129 @@ void MapViewTest::opensConfigureScreenFromDrawer()
                 && layers->property("currentItem").value<QQuickItem *>() == hub);
     QVERIFY(item("configureScreenProfile")->property("text").toString().contains(
         profiles.profiles().first().toMap().value(QStringLiteral("label")).toString()));
+    auto *leftPanel = item("configureScreenPanel-left");
+    QVERIFY(leftPanel);
+    auto *map = hub->property("mapView").value<QQuickItem *>();
+    QVERIFY(map);
+    const auto layout = map->width() > map->height() ? QStringLiteral("landscape") : QStringLiteral("portrait");
+    const auto legacyWidgets = profiles.widgetsForLayout(layout);
+    auto membership = [](const QVariantList &widgets) {
+        QMap<QString, QPair<QString, bool>> result;
+        for (const auto &widget : widgets) {
+            const auto values = widget.toMap();
+            if (values.contains(QStringLiteral("placement")))
+                result.insert(values.value(QStringLiteral("id")).toString(),
+                              {values.value(QStringLiteral("placement")).toString(),
+                               values.value(QStringLiteral("enabled")).toBool()});
+        }
+        return result;
+    };
+    QCOMPARE(membership(profiles.widgetsForLayout(QStringLiteral("portrait"))),
+             membership(profiles.widgetsForLayout(QStringLiteral("landscape"))));
+    const auto legacyBearing = std::find_if(legacyWidgets.cbegin(), legacyWidgets.cend(), [](const QVariant &entry) {
+        return entry.toMap().value(QStringLiteral("id")).toString() == QLatin1String("trueBearing");
+    });
+    QVERIFY(legacyBearing != legacyWidgets.cend());
+    QCOMPARE(legacyBearing->toMap().value(QStringLiteral("placement")).toString(), QStringLiteral("right"));
+    QVERIFY(!settings.contains(QStringLiteral("widgets/default/placement/trueBearing")));
+    auto *rightPanel = item("configureScreenPanel-right");
+    QVERIFY(rightPanel);
+    int rightCount = 0;
+    for (const auto &widget : legacyWidgets) {
+        const auto values = widget.toMap();
+        if (values.value(QStringLiteral("placement")).toString() == QLatin1String("right")
+            && values.value(QStringLiteral("enabled")).toBool())
+            ++rightCount;
+    }
+    QCOMPARE(rightPanel->property("text").toString(), QStringLiteral("Right panel: %1").arg(rightCount));
+    int expectedCount = 0;
+    for (const auto &widget : profiles.widgetsForLayout(layout)) {
+        const auto values = widget.toMap();
+        if (values.value(QStringLiteral("placement")).toString() == QLatin1String("left")
+            && values.value(QStringLiteral("enabled")).toBool())
+            ++expectedCount;
+    }
+    QCOMPARE(leftPanel->property("text").toString(), QStringLiteral("Left panel: %1").arg(expectedCount));
+    QVERIFY(CheckedTouch::tapControl(window, touch, rightPanel));
+    QTRY_VERIFY(item("widgetsPage") && item("widgetsPage")->isVisible());
+    QTRY_VERIFY(!layers->property("busy").toBool()
+                && layers->property("currentItem").value<QQuickItem *>() == item("widgetsPage"));
+    QCOMPARE(item("widgetsPage")->property("initialPanel").toString(), QStringLiteral("right"));
+    QCOMPARE(item("widgetsPage")->property("initialLayout").toString(), layout);
+    QVERIFY(item("editWidgetPanelOrder")->property("checked").toBool());
+    int displayedEnabled = 0;
+    for (const auto &widget : legacyWidgets) {
+        const auto values = widget.toMap();
+        if (values.value(QStringLiteral("placement")).toString() != QLatin1String("right"))
+            continue;
+        const auto name = QStringLiteral("panelWidget-") + values.value(QStringLiteral("id")).toString();
+        auto *row = sceneItem(window->contentItem(), name);
+        QVERIFY(row);
+        QVERIFY(row->isVisible());
+        QCOMPARE(row->property("widgetEnabled").toBool(), values.value(QStringLiteral("enabled")).toBool());
+        if (row->property("widgetEnabled").toBool())
+            ++displayedEnabled;
+    }
+    QCOMPARE(displayedEnabled, rightCount);
+    auto *moveDown = item("panelMoveDown-trueBearing");
+    QVERIFY(moveDown);
+    QVERIFY(moveDown->isEnabled());
+    QStringList rightBefore;
+    for (const auto &widget : profiles.widgetsForLayout(layout)) {
+        const auto values = widget.toMap();
+        if (values.value(QStringLiteral("placement")).toString() == QLatin1String("right"))
+            rightBefore.append(values.value(QStringLiteral("id")).toString());
+    }
+    const auto bearingIndex = rightBefore.indexOf(QStringLiteral("trueBearing"));
+    QVERIFY(bearingIndex >= 0 && bearingIndex + 1 < rightBefore.size());
+    auto expectedRight = rightBefore;
+    expectedRight.swapItemsAt(bearingIndex, bearingIndex + 1);
+    const auto beforeOrder = settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList();
+    QVERIFY(CheckedTouch::tapControl(window, touch, moveDown));
+    QTRY_VERIFY(settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList() != beforeOrder);
+    const auto changedOrder = settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList();
+    QStringList rightAfter;
+    for (const auto &widget : profiles.widgetsForLayout(layout)) {
+        const auto values = widget.toMap();
+        if (values.value(QStringLiteral("placement")).toString() == QLatin1String("right"))
+            rightAfter.append(values.value(QStringLiteral("id")).toString());
+    }
+    QCOMPARE(rightAfter, expectedRight);
+    QTRY_COMPARE(settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList()
+                     .count(QStringLiteral("future_widget")), 1);
+    QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
+    QTRY_VERIFY(!layers->property("busy").toBool()
+                && layers->property("currentItem").value<QQuickItem *>() == hub);
+    for (const auto &panel : {QStringLiteral("left"), QStringLiteral("top"), QStringLiteral("bottom")}) {
+        const auto name = QStringLiteral("configureScreenPanel-") + panel;
+        auto *entry = sceneItem(window->contentItem(), name);
+        QVERIFY(entry);
+        QVERIFY(CheckedTouch::tapControl(window, touch, entry));
+        QTRY_VERIFY(item("widgetsPage") && item("widgetsPage")->isVisible());
+        QTRY_VERIFY(!layers->property("busy").toBool()
+                    && layers->property("currentItem").value<QQuickItem *>() == item("widgetsPage"));
+        QCOMPARE(item("widgetsPage")->property("initialPanel").toString(), panel);
+        QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
+        QTRY_VERIFY(!layers->property("busy").toBool()
+                    && layers->property("currentItem").value<QQuickItem *>() == hub);
+    }
+    QVERIFY(CheckedTouch::tapControl(window, touch, rightPanel));
+    QTRY_VERIFY(item("widgetsPage") && item("widgetsPage")->isVisible());
+    QTRY_VERIFY(!layers->property("busy").toBool()
+                && layers->property("currentItem").value<QQuickItem *>() == item("widgetsPage"));
+    QCOMPARE(settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList()
+                 .count(QStringLiteral("future_widget")), 1);
+    QCOMPARE(settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList(), changedOrder);
+    QStringList reopenedRight;
+    for (const auto &widget : profiles.widgetsForLayout(layout)) {
+        const auto values = widget.toMap();
+        if (values.value(QStringLiteral("placement")).toString() == QLatin1String("right"))
+            reopenedRight.append(values.value(QStringLiteral("id")).toString());
+    }
+    QCOMPARE(reopenedRight, expectedRight);
+    QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
+    QTRY_VERIFY(!layers->property("busy").toBool()
+                && layers->property("currentItem").value<QQuickItem *>() == hub);
     auto *widgets = item("configureScreenWidgets");
     QVERIFY(widgets);
     QSignalSpy widgetsPressed(widgets, SIGNAL(pressed()));
@@ -192,6 +322,27 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QTRY_VERIFY(item("widgetsPage") && item("widgetsPage")->isVisible());
     QTRY_VERIFY(!layers->property("busy").toBool()
                 && layers->property("currentItem").value<QQuickItem *>() == item("widgetsPage"));
+    for (const bool expected : {true, false}) {
+        QPointer<QQuickItem> checkbox;
+        const auto ready = [&] {
+            checkbox = item("showWidget-trueBearing");
+            if (!checkbox)
+                return false;
+            revealControl(checkbox);
+            if (!waitForFramePresentation(window) || !checkbox || checkbox != item("showWidget-trueBearing"))
+                return false;
+            const auto bounds = checkbox->mapRectToScene(checkbox->boundingRect());
+            QPointF center;
+            return waitForFramePresentation(window) && checkbox && checkbox == item("showWidget-trueBearing")
+                && checkbox->mapRectToScene(checkbox->boundingRect()) == bounds
+                && CheckedTouch::centerVisibleThroughClips(checkbox, center);
+        };
+        QVERIFY(QTest::qWaitFor(ready));
+        QCOMPARE(checkbox->property("checked").toBool(), !expected);
+        QVERIFY(CheckedTouch::tapControl(window, touch, checkbox));
+        QTRY_VERIFY(item("showWidget-trueBearing")
+                    && item("showWidget-trueBearing")->property("checked").toBool() == expected);
+    }
     QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
     QTRY_VERIFY(hub->isVisible());
     QTRY_VERIFY(!layers->property("busy").toBool()
