@@ -8,6 +8,7 @@
 #include "map/MapView.h"
 #include "location/MapLocation.h"
 #include "map/LocationRadius.h"
+#include "map/RouteConePolicy.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "settings/ApplicationProfiles.h"
 #include "search/CoordinateFormats.h"
@@ -57,6 +58,28 @@ void LocationTest::showsRadiusForMovement()
 
 void LocationTest::showsViewAngleForMovement()
 {
+    // Linked compass-up: start planning, fail/retry, guide, pause, resume,
+    // and cancel. The route calculation state can remain Ready while guiding.
+    const auto visible = [](bool compassUp, bool linked, RoutePlanner::State state, bool guiding) {
+        return LocationRadius::viewAngleVisible(
+            LocationRadius::Both, false, false, true,
+            RouteConePolicy::suppressCompassUp(compassUp, linked, state, guiding), 90);
+    };
+    QVERIFY(!visible(true, true, RoutePlanner::Idle, false));
+    for (const auto state : {RoutePlanner::PickStart, RoutePlanner::PickDestination,
+                             RoutePlanner::Calculating, RoutePlanner::Ready, RoutePlanner::Failed})
+        QVERIFY(visible(true, true, state, false));
+    QVERIFY(!visible(true, true, RoutePlanner::Ready, true)); // start
+    QVERIFY(visible(true, true, RoutePlanner::Ready, false)); // pause
+    QVERIFY(!visible(true, true, RoutePlanner::Ready, true)); // resume
+    QVERIFY(!visible(true, true, RoutePlanner::Idle, false)); // cancel
+    for (const auto state : {RoutePlanner::Idle, RoutePlanner::PickStart,
+                             RoutePlanner::Ready, RoutePlanner::Failed}) {
+        QVERIFY(visible(false, true, state, false)); // north-up
+        QVERIFY(visible(false, true, state, true));
+        QVERIFY(visible(true, false, state, false)); // unlinked
+        QVERIFY(visible(true, false, state, true));
+    }
     QCOMPARE(LocationRadius::trueHeading(355, 10), 5.0);
     QCOMPARE(LocationRadius::trueHeading(5, -10), 355.0);
     QCOMPARE(LocationRadius::trueHeading(350, 10), 0.0);
@@ -144,6 +167,8 @@ void LocationTest::locationRadiusProfile()
         profiles.setActive(QStringLiteral("default"));
         QCOMPARE(map.locationRadiusVisibility(), 1);
         QCOMPARE(map.viewAngleVisibility(), 3);
+        map.setViewAngleVisibility(8);
+        QCOMPARE(map.viewAngleVisibility(), 3);
         map.setLocationRadiusVisibility(8);
         QCOMPARE(map.locationRadiusVisibility(), 1);
         settings.sync();
@@ -173,6 +198,11 @@ void LocationTest::locationRadiusProfile()
         settings.setValue(QStringLiteral("map/appearance/bicycle/locationRadiusVisibility"), QStringLiteral("bad"));
         profiles.setActive(QStringLiteral("bicycle"));
         QCOMPARE(map.locationRadiusVisibility(), 3);
+        settings.setValue(QStringLiteral("map/appearance/bicycle/viewAngleVisibility"), QStringLiteral("bad"));
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(map.viewAngleVisibility(), 3);
+        profiles.setActive(QStringLiteral("bicycle"));
+        QCOMPARE(map.viewAngleVisibility(), 1);
     }
 }
 

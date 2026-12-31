@@ -146,6 +146,45 @@ void ProfileArchiveGuiTest::skipsExistingProfileAndRestoresMissingPreferences()
     QCOMPARE(skipSettings.value(QStringLiteral("recording/options/winter_bike")).toMap().value("accuracy").toInt(), 9);
 }
 
+void ProfileArchiveGuiTest::roundTripsViewAngleVisibility()
+{
+    const QList<QByteArray> values{"OFF", "RESTING", "NAVIGATION", "RESTING_NAVIGATION", ""};
+    for (int i = 0; i < values.size(); ++i) {
+        const QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto input = directory.filePath(QStringLiteral("input.osf"));
+        const QByteArray prefs = values[i].isEmpty()
+            ? QByteArray("{}")
+            : QByteArray("{\"view_angle_visibility\":\"") + values[i] + "\"}";
+        const QByteArray items = QByteArray("{\"version\":3,\"items\":[{\"type\":\"PROFILE\","
+                                             "\"appMode\":{\"stringKey\":\"car\",\"routingProfile\":\"CAR\"},"
+                                             "\"file\":\"/profile_car.json\"}]}");
+        QVERIFY(MapDownloadFixtures::writeFile(input, MapDownloadFixtures::archiveBytes({
+            {"input.osf/items.json", items}, {"input.osf/profile_car.json", prefs}
+        })));
+        QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        ApplicationProfiles profiles(settings);
+        MapView map;
+        const MapSession session(map, settings, &profiles);
+        QVERIFY(profiles.importProfiles(QUrl::fromLocalFile(input)).isEmpty());
+        profiles.setActive(QStringLiteral("car_1"));
+        const int expected = values[i].isEmpty() ? 1 : i;
+        QCOMPARE(map.viewAngleVisibility(), expected);
+        const auto output = directory.filePath(QStringLiteral("output.osf"));
+        QVERIFY(profiles.exportProfile(QUrl::fromLocalFile(output)).isEmpty());
+        const auto archive = ProfileArchive::read(output);
+        QVERIFY(archive && archive->size() == 1);
+        const auto exported = archive->first().preferences.value("view_angle_visibility");
+        if (values[i].isEmpty())
+            QVERIFY(exported.isUndefined() || exported.toString() == QStringLiteral("RESTING"));
+        else
+            QCOMPARE(exported.toString(), QString::fromLatin1(values[i]));
+        QVERIFY(profiles.importProfiles(QUrl::fromLocalFile(output)).isEmpty());
+        profiles.setActive(QStringLiteral("car_1_1"));
+        QCOMPARE(map.viewAngleVisibility(), expected);
+    }
+}
+
 void ProfileArchiveGuiTest::importsAndroidProfiles()
 {
     const QTemporaryDir directory;

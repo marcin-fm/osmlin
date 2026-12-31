@@ -17,6 +17,7 @@ private slots:
     void expiresLocationFix();
     void showsRadiusForMovement();
     void showsViewAngleForMovement();
+    void routeConeVisibilityTransitions();
     void updatesViewAngleCompass();
     void rendersViewAngleCompass();
     void resetsCachedDirection();

@@ -9,6 +9,7 @@ class ProfileArchiveGuiTest : public QObject
 private slots:
     void skipsExistingProfileAndRestoresMissingPreferences();
     void importsAndroidProfiles();
+    void roundTripsViewAngleVisibility();
     void preservesUnknownImportedProfileIconOnColorEdit();
     void preservesConflictingProfileCopiesAfterReopen();
     void restoresRetainedUnitsWithoutOverridingLocalChoices();

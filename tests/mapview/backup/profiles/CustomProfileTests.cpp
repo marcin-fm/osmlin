@@ -201,6 +201,13 @@ void ProfileArchiveGuiTest::editsApplicationProfilesWithTouch()
     QTRY_VERIFY(iconChoice && iconChoice->isVisible());
     auto *radiusChoice = sceneItem(window->contentItem(), QStringLiteral("profileLocationRadiusVisibility"));
     QTRY_VERIFY(radiusChoice && radiusChoice->isVisible());
+    auto *angleChoice = sceneItem(window->contentItem(), QStringLiteral("profileViewAngleVisibility"));
+    QTRY_VERIFY(angleChoice && angleChoice->isVisible());
+    QCOMPARE(appearance->property("viewAngleVisibility").toInt(), 1);
+    QVERIFY(tap(angleChoice));
+    QTest::keyClick(window, Qt::Key_Home);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(appearance->property("viewAngleVisibility").toInt(), 0);
     QCOMPARE(appearance->property("locationRadiusVisibility").toInt(), 3);
     QVERIFY(tap(radiusChoice));
     QTest::keyClick(window, Qt::Key_Home);
@@ -232,6 +239,7 @@ void ProfileArchiveGuiTest::editsApplicationProfilesWithTouch()
     QVERIFY(tap(editAppearance));
     QTRY_VERIFY(appearance->property("opened").toBool());
     QCOMPARE(appearance->property("locationRadiusVisibility").toInt(), 3);
+    QCOMPARE(appearance->property("viewAngleVisibility").toInt(), 1);
     QTRY_COMPARE(iconChoice->property("currentValue").toString(), QStringLiteral("ic_action_bicycle_dark"));
     QCOMPARE(appearance->property("tint").value<QColor>(), initialTint);
     QVERIFY(tap(radiusChoice));
@@ -239,6 +247,10 @@ void ProfileArchiveGuiTest::editsApplicationProfilesWithTouch()
     QTest::keyClick(window, Qt::Key_Down);
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(appearance->property("locationRadiusVisibility").toInt(), 1);
+    QVERIFY(tap(angleChoice));
+    QTest::keyClick(window, Qt::Key_End);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(appearance->property("viewAngleVisibility").toInt(), 3);
     selectGlobe();
     QVERIFY(!QTest::currentTestFailed());
     QTRY_COMPARE(appearance->property("iconId").toString(), QStringLiteral("ic_world_globe_dark"));
@@ -255,6 +267,7 @@ void ProfileArchiveGuiTest::editsApplicationProfilesWithTouch()
     QVERIFY(tap(editAppearance));
     QTRY_VERIFY(appearance->property("opened").toBool());
     QCOMPARE(appearance->property("locationRadiusVisibility").toInt(), 1);
+    QCOMPARE(appearance->property("viewAngleVisibility").toInt(), 3);
     QCOMPARE(appearance->property("tint").value<QColor>(), changedTint);
     QTRY_COMPARE(iconChoice->property("currentValue").toString(), QStringLiteral("ic_world_globe_dark"));
     QVERIFY(tap(cancelAppearance));
