@@ -34,7 +34,7 @@ Kirigami.ScrollablePage {
             wrapMode: Text.Wrap
         }
         QQC.ItemDelegate {
-            objectName: "profileTargetGeneral"
+            objectName: "profileTargetGeneralEntry"
             Layout.fillWidth: true
             enabled: !!page.target && !page.invalidated
             text: qsTr("General")

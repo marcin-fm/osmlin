@@ -39,8 +39,9 @@ Kirigami.ScrollablePage {
     }
     property bool targetChangedWhileEditing: false
     header: QQC.Label {
-        text: page.target ? qsTr("Editing profile: %1").arg(page.target.label)
-                          : qsTr("This profile is no longer available.")
+        text: page.target && !page.targetChangedWhileEditing
+              ? qsTr("Editing profile: %1").arg(page.target.label)
+              : qsTr("Profiles changed. Go back and open the profile again.")
         wrapMode: Text.Wrap
         padding: Kirigami.Units.largeSpacing
         Accessible.role: Accessible.Heading
@@ -86,7 +87,8 @@ Kirigami.ScrollablePage {
         selectionColor: page.target?.color ?? Kirigami.Theme.highlightColor
         scopeName: page.target?.label ?? ""
         onUnitApplied: (kind, unit) => {
-            if (!page.profiles.setAngleUnitForProfile(page.profileId, unit))
+            if (page.targetChangedWhileEditing || !page.target
+                    || !page.profiles.setAngleUnitForProfile(page.profileId, unit))
                 page.targetChangedWhileEditing = true
         }
     }
