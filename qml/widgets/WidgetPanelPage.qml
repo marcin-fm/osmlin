@@ -64,6 +64,7 @@ Kirigami.ScrollablePage {
 
     QQC.Dialog {
         id: addDialog
+        property string selectedCategory: ""
         objectName: "addPanelWidgetDialog"
         parent: QQC.Overlay.overlay
         margins: Kirigami.Units.largeSpacing
@@ -74,6 +75,7 @@ Kirigami.ScrollablePage {
         title: qsTr("Add widget — %1").arg(page.title)
         modal: true
         onAboutToShow: {
+            selectedCategory = ""
             catalogSearch.clear()
             catalogList.positionViewAtBeginning()
         }
@@ -92,6 +94,16 @@ Kirigami.ScrollablePage {
             }
             RowLayout {
                 Layout.fillWidth: true
+                QQC.ToolButton {
+                    objectName: "widgetCatalogGroupBack"
+                    visible: addDialog.selectedCategory.length > 0
+                    icon.name: "go-previous"
+                    Accessible.name: qsTr("All widget groups")
+                    onClicked: {
+                        addDialog.selectedCategory = ""
+                        catalogList.positionViewAtBeginning()
+                    }
+                }
                 QQC.TextField {
                     id: catalogSearch
                     objectName: "widgetCatalogSearch"
@@ -129,14 +141,19 @@ Kirigami.ScrollablePage {
                         && (!catalogSearch.text.trim().length
                             || widget.label.toLocaleLowerCase().includes(catalogSearch.text.trim().toLocaleLowerCase())
                             || category.title.toLocaleLowerCase().includes(catalogSearch.text.trim().toLocaleLowerCase())))
-                })).filter(category => category.matches.length)
+                })).filter(category => category.matches.length
+                    && (!addDialog.selectedCategory.length || category.key === addDialog.selectedCategory))
                 delegate: Column {
                     required property var modelData
                     width: ListView.view.width
-                    Kirigami.Heading {
+                    QQC.ItemDelegate {
+                        objectName: "widgetCatalogGroup-" + parent.modelData.key
                         width: parent.width
-                        level: 3
                         text: parent.modelData.title
+                        onClicked: {
+                            addDialog.selectedCategory = parent.modelData.key
+                            catalogList.positionViewAtBeginning()
+                        }
                     }
                     Repeater {
                         model: parent.modelData.matches
