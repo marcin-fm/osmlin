@@ -1,0 +1,194 @@
+#pragma once
+
+#include "settings/SetupSelector.h"
+#include "storage/StorageCopy.h"
+
+#include <QTemporaryDir>
+
+// Test-only experiment. Closed synthetic payloads, cooperating owners and
+// generated settings only. No adoption, general preference relocation or UI.
+class SyntheticMove
+{
+    using Selector = SetupSelector;
+    using Selection = StorageRecoverySelection;
+    using Json = QJsonObject;
+public:
+    enum class Step { Pending, Copied, Prepared, Switched };
+    using Checkpoint = std::function<bool(Step)>;
+    explicit SyntheticMove(const FirstSetup &setup) : s(setup), root(setup.m_root) {}
+
+    bool move(const Selection &destination, bool moveMedia, const Checkpoint &checkpoint)
+    {
+        const auto active = Selector::selected(s);
+        if (active.isEmpty())
+            return false;
+        const auto original = s.readRecord();
+        const auto prior = QJsonDocument::fromJson(original).object();
+        const auto digest = Selector::snapshot(active);
+        const auto generation = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto parent = destination.candidate.path;
+        const auto target = parent + "/" + generation;
+        const auto data = path(prior, "data"), media = path(prior, "media");
+        const auto source = moveMedia ? media : data;
+        const bool derived = !moveMedia && prior.value("mode") == "derived";
+        const auto proposed = Selector::basename(generation);
+        const auto destinationValid = [&] {
+            return recoverySelectionUnchanged(destination, inspectRecoverySelection(parent))
+                && !recoveryPathsOverlap(parent, s.m_root) && !recoveryPathsOverlap(parent, data)
+                && !recoveryPathsOverlap(parent, media);
+        };
+        if (digest.isEmpty() || prior.value("retained").toArray().size() >= Selector::retainedLimit
+            || !destinationValid() || QFileInfo(target).exists() || QFileInfo(target).isSymLink()
+            || !validPrior(prior, digest) || s.readRecord() != original)
+            return false;
+
+        const Json intent{{"state", "pending"}, {"previous", prior}, {"sha256", digest},
+            {"generation", generation}, {"parent", FirstSetup::location(destination)},
+            {"moveMedia", moveMedia}};
+        const auto pending = encode(intent);
+        const auto unchanged = [&](const QString &extra = {}) {
+            return s.readRecord() == pending && destinationValid() && validPrior(prior, digest, extra);
+        };
+        if (!replace(original, pending) || !checkpoint(Step::Pending) || !unchanged()
+            || !QDir(parent).mkdir(generation))
+            return false;
+        const auto moved = inspectRecoverySelection(target);
+        const auto stillHere = [&] {
+            return recoverySelectionUnchanged(moved, inspectRecoverySelection(target))
+                && moved.deviceId == destination.deviceId;
+        };
+        if (!stillHere() || !StorageCopy::copy(source, target).success
+            || !syncTree(target) || !syncDirectory(parent) || !checkpoint(Step::Copied)
+            || !unchanged() || !stillHere())
+            return false;
+
+        const auto nextData = inspectRecoverySelection(moveMedia ? data : target);
+        const auto nextMedia = inspectRecoverySelection(moveMedia ? target : derived ? target + "/avnotes" : media);
+        const auto valid = [&] {
+            return stillHere() && s.valid(nextData, nextMedia, derived ? target : QString{});
+        };
+        if (!valid())
+            return false;
+        const auto file = root.filePath(proposed);
+        // Qt encodes this fixture in a private scratch directory. Publish
+        // only a complete bounded file under the final, never-reused name.
+        QTemporaryDir scratch;
+        if (!scratch.isValid())
+            return false;
+        const auto stage = scratch.filePath("stage.ini");
+        {
+            QSettings in(active, QSettings::IniFormat), out(stage, QSettings::IniFormat);
+            for (const auto &key : in.allKeys())
+                out.setValue(key, in.value(key));
+            out.setValue("setup/generation", generation);
+            out.setValue(moveMedia ? "storage/media" : "storage/data", target);
+            out.setValue(moveMedia ? "storage/mediaDevice" : "storage/dataDevice", moved.candidate.device);
+            out.sync();
+            if (in.status() != QSettings::NoError || out.status() != QSettings::NoError)
+                return false;
+        }
+        QFile input(stage);
+        if (!input.open(QFile::ReadOnly) || input.size() <= 0 || input.size() > 16 * 1024 * 1024)
+            return false;
+        const auto bytes = input.readAll();
+        const bool complete = input.error() == QFile::NoError && bytes.size() == input.size();
+        input.close();
+        if (!complete || !scratch.remove() || !unchanged() || !valid()
+            || !publish(proposed, bytes) || !checkpoint(Step::Prepared)
+            || !unchanged(proposed) || !valid() || Selector::snapshot(file) != hash(bytes)
+            || !FirstSetup::matchesFile(file, prior.value("id").toString(), nextData, nextMedia, derived, generation))
+            return false;
+        auto next = retain(prior, prior.value("file").toString(), digest);
+        next.insert("generation", generation);
+        next.insert("file", proposed);
+        next.insert("mode", derived ? "derived" : "separate");
+        next.insert("data", FirstSetup::location(nextData));
+        next.insert("media", FirstSetup::location(nextMedia));
+        return replace(pending, encode(next)) && checkpoint(Step::Switched)
+            && Selector::selected(s) == file;
+    }
+
+    // Explicit recovery only for a complete proposed generation. No
+    // resumption of a partial copy and no deletion of either tree.
+    bool keepCurrent(const QByteArray &confirmedPending)
+    {
+        const auto intent = QJsonDocument::fromJson(confirmedPending).object();
+        const auto prior = intent.value("previous").toObject();
+        const auto generation = intent.value("generation").toString();
+        const auto proposed = Selector::basename(generation);
+        const auto parent = intent.value("parent").toObject();
+        const auto target = parent.value("path").toString() + "/" + generation;
+        const bool moveMedia = intent.value("moveMedia").toBool();
+        const bool derived = !moveMedia && prior.value("mode") == "derived";
+        const auto digest = intent.value("sha256").toString();
+        if (!s.owned() || s.readRecord() != confirmedPending || intent.value("state") != "pending"
+            || !Selector::uuid(generation) || !intent.value("moveMedia").isBool()
+            || encode(intent) != confirmedPending || intent.size() != 6
+            || !validPrior(prior, digest, proposed)
+            || FirstSetup::location(inspectRecoverySelection(parent.value("path").toString())) != parent)
+            return false;
+        const auto data = inspectRecoverySelection(moveMedia ? path(prior, "data") : target);
+        const auto media = inspectRecoverySelection(moveMedia ? target : derived ? target + "/avnotes" : path(prior, "media"));
+        const auto file = root.filePath(proposed);
+        const auto snapshot = Selector::snapshot(file);
+        if (snapshot.isEmpty() || !s.valid(data, media, derived ? target : QString{})
+            || !FirstSetup::matchesFile(file, prior.value("id").toString(), data, media, derived, generation))
+            return false;
+        return replace(confirmedPending, encode(retain(prior, proposed, snapshot)))
+            && Selector::selected(s) == root.filePath(prior.value("file").toString());
+    }
+
+private:
+    const FirstSetup &s;
+    const QDir root;
+    static QString path(const Json &object, const char *key) { return object.value(key).toObject().value("path").toString(); }
+    static QByteArray encode(const Json &object) { return QJsonDocument(object).toJson(QJsonDocument::Compact); }
+    static QString hash(const QByteArray &bytes)
+    {
+        return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+    }
+    static Json retain(Json record, const QString &name, const QString &digest)
+    {
+        auto list = record.value("retained").toArray();
+        list.append(Json{{"file", name}, {"sha256", digest}});
+        record.insert("retained", list);
+        return record;
+    }
+    bool validPrior(const Json &prior, const QString &digest, const QString &extra = {}) const
+    {
+        const auto file = prior.value("file").toString();
+        return !digest.isEmpty() && prior.value("retained").toArray().size() < Selector::retainedLimit
+            && Selector::validate(s, encode(prior), extra) && Selector::snapshot(root.filePath(file)) == digest;
+    }
+    static bool syncDirectory(const QString &path)
+    {
+        const int fd = ::open(QFile::encodeName(path).constData(), O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC);
+        if (fd < 0)
+            return false;
+        const auto close = qScopeGuard([fd] { ::close(fd); });
+        return ::fsync(fd) == 0;
+    }
+    static bool syncTree(const QString &path)
+    {
+        const QDir dir(path);
+        for (const auto &item : dir.entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot)) {
+            if (item.isSymLink() || (item.isDir() ? !syncTree(item.filePath()) :
+                !item.isFile() || !FirstSetup::syncFile(AT_FDCWD, QFile::encodeName(item.filePath()).constData())))
+                return false;
+        }
+        return syncDirectory(path);
+    }
+    bool replace(const QByteArray &old, const QByteArray &next) const
+    {
+        return s.owned() && s.readRecord() == old && publish({}, next);
+    }
+    bool publish(const QString &name, const QByteArray &bytes) const
+    {
+        const int dir = ::open(QFile::encodeName(s.m_root).constData(), O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC);
+        if (dir < 0)
+            return false;
+        const auto close = qScopeGuard([dir] { ::close(dir); });
+        return s.owned() && FirstSetup::publish(dir, bytes, name.isEmpty(), name.toLatin1())
+            && ::fsync(dir) == 0 && s.owned();
+    }
+};

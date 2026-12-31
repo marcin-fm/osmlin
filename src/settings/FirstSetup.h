@@ -188,6 +188,7 @@ public:
 
 private:
     friend class SetupSelector;
+    friend class SyntheticMove;
     static constexpr auto config = "settings-v1.ini";
     static constexpr auto state = "setup-v1.json";
     const DesktopActivation &m_owner;
@@ -288,7 +289,7 @@ private:
     // Keep the inode open through publication. Unsupported filesystems fail
     // closed. A crash before rename leaves a pending record and a reviewable
     // staged completion; never remove a file merely because of its name.
-    static bool publish(int dir, const QByteArray &bytes, bool replacePending)
+    static bool publish(int dir, const QByteArray &bytes, bool replacePending, const QByteArray &newName = {})
     {
         const int fd = ::openat(dir, ".", O_TMPFILE | O_RDWR | O_CLOEXEC, 0600);
         if (fd < 0)
@@ -297,7 +298,7 @@ private:
         if (::write(fd, bytes.constData(), bytes.size()) != bytes.size() || ::fsync(fd))
             return false;
         const auto source = QByteArray("/proc/self/fd/") + QByteArray::number(fd);
-        const auto name = replacePending ? "setup-v1.next" : state;
+        const auto name = replacePending ? "setup-v1.next" : newName.isEmpty() ? state : newName.constData();
         if (::linkat(AT_FDCWD, source.constData(), dir, name, AT_SYMLINK_FOLLOW))
             return false;
         return !replacePending || ::renameat(dir, name, dir, state) == 0;

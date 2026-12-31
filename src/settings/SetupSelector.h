@@ -21,6 +21,25 @@ public:
         if (!setup.owned())
             return {};
         const auto bytes = setup.readRecord();
+        if (!validate(setup, bytes, {}))
+            return {};
+        const auto active = QJsonDocument::fromJson(bytes).object().value("file").toString();
+        const int dir = ::open(QFile::encodeName(setup.m_root).constData(),
+                               O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC);
+        if (dir < 0)
+            return {};
+        const auto close = qScopeGuard([dir] { ::close(dir); });
+        if (!FirstSetup::syncFile(dir, active.toLatin1().constData())
+            || !FirstSetup::syncFile(dir, "setup-v1.json") || !sync(dir))
+            return {};
+        return setup.readRecord() == bytes && validate(setup, bytes, {})
+            ? QDir(setup.m_root).filePath(active) : QString{};
+    }
+
+private:
+    friend class SyntheticMove;
+    static bool validate(const FirstSetup &setup, const QByteArray &bytes, const QString &extra)
+    {
         const auto object = QJsonDocument::fromJson(bytes).object();
         const auto id = object.value("id").toString();
         const auto generation = object.value("generation").toString();
@@ -32,6 +51,11 @@ public:
 
         const auto root = QDir(setup.m_root);
         QSet<QByteArray> names{"storage.lock", "setup-v1.json", active.toLatin1()};
+        if (!extra.isEmpty()) {
+            if (names.contains(extra.toLatin1()))
+                return false;
+            names.insert(extra.toLatin1());
+        }
         for (const auto &entry : retained) {
             const auto prior = entry.toObject();
             const auto name = prior.value("file").toString();
@@ -60,20 +84,9 @@ public:
             || !setup.valid(data, media, expected)
             || !FirstSetup::matchesFile(file, id, data, media, derived, generation))
             return {};
-        const int dir = ::open(QFile::encodeName(setup.m_root).constData(),
-                               O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC);
-        if (dir < 0)
-            return {};
-        const auto close = qScopeGuard([dir] { ::close(dir); });
-        if (!FirstSetup::syncFile(dir, active.toLatin1().constData())
-            || !FirstSetup::syncFile(dir, "setup-v1.json") || !sync(dir))
-            return {};
-        return setup.valid(data, media, expected) && setup.readRecord() == bytes
-            && FirstSetup::matchesFile(file, id, data, media, derived, generation)
-            && exactInventory(setup, names) ? file : QString{};
+        return setup.owned();
     }
 
-private:
     static bool uuid(const QString &value)
     {
         const QUuid id(value);
