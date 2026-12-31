@@ -182,6 +182,29 @@ void MapViewTest::opensConfigureScreenFromDrawer()
                 && layers->property("currentItem").value<QQuickItem *>() == hub);
     QVERIFY(item("configureScreenProfile")->property("text").toString().contains(
         profiles.profiles().first().toMap().value(QStringLiteral("label")).toString()));
+    auto *leftPanel = item("configureScreenPanel-left");
+    QVERIFY(leftPanel);
+    auto *map = hub->property("mapView").value<QQuickItem *>();
+    QVERIFY(map);
+    const auto layout = map->width() > map->height() ? QStringLiteral("landscape") : QStringLiteral("portrait");
+    int expectedCount = 0;
+    for (const auto &widget : profiles.widgetsForLayout(layout)) {
+        const auto values = widget.toMap();
+        if (values.value(QStringLiteral("placement")).toString() == QLatin1String("left")
+            && values.value(QStringLiteral("enabled")).toBool())
+            ++expectedCount;
+    }
+    QCOMPARE(leftPanel->property("text").toString(), QStringLiteral("Left panel: %1").arg(expectedCount));
+    QVERIFY(CheckedTouch::tapControl(window, touch, leftPanel));
+    QTRY_VERIFY(item("widgetsPage") && item("widgetsPage")->isVisible());
+    QTRY_VERIFY(!layers->property("busy").toBool()
+                && layers->property("currentItem").value<QQuickItem *>() == item("widgetsPage"));
+    QCOMPARE(item("widgetsPage")->property("initialPanel").toString(), QStringLiteral("left"));
+    QCOMPARE(item("widgetsPage")->property("initialLayout").toString(), layout);
+    QVERIFY(item("editWidgetPanelOrder")->property("checked").toBool());
+    QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
+    QTRY_VERIFY(!layers->property("busy").toBool()
+                && layers->property("currentItem").value<QQuickItem *>() == hub);
     auto *widgets = item("configureScreenWidgets");
     QVERIFY(widgets);
     QSignalSpy widgetsPressed(widgets, SIGNAL(pressed()));
