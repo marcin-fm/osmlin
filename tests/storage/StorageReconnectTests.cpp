@@ -23,6 +23,10 @@ void StorageLocationTest::recoveryCandidateInspectionIsReadOnly()
     QVERIFY(!inspectStorageRecoveryCandidate(root.filePath(QStringLiteral("missing"))).error.isEmpty());
     QVERIFY(!inspectStorageRecoveryCandidate(QStringLiteral("/")).error.isEmpty());
     QCOMPARE(QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), before);
+    const auto link = root.filePath(QStringLiteral("link"));
+    QVERIFY(QFile::link(root.path(), link));
+    QVERIFY(!inspectStorageRecoveryCandidate(link).error.isEmpty());
+    QVERIFY(!inspectStorageRecoveryCandidate(link + QStringLiteral("/../")).error.isEmpty());
 }
 
 void StorageLocationTest::legacyStorageInspectionIsReadOnly()

@@ -17,6 +17,8 @@ inline StorageRecoveryCandidate inspectStorageRecoveryCandidate(const QString &p
 {
     if (!QDir::isAbsolutePath(path))
         return {{}, {}, QStringLiteral("Select an absolute folder path.")};
+    if (path.split(u'/', Qt::SkipEmptyParts).contains(QStringLiteral("..")))
+        return {{}, {}, QStringLiteral("The selected path contains a parent traversal.")};
     const QFileInfo info(path);
     if (!info.exists() || !info.isDir() || !info.isReadable() || !info.isWritable())
         return {{}, {}, QStringLiteral("The selected folder is unavailable or not writable.")};
