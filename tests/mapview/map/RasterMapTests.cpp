@@ -2,6 +2,7 @@
 
 #include "RasterTest.h"
 #include "RasterTestSupport.h"
+#include "desktop/PhonePalette.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/FramePresentation.h"
 #include "mapview/TestSupport.h"
@@ -20,6 +21,8 @@
 #include <QFile>
 #include <QImage>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
+#include <QQmlContext>
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSettings>
@@ -674,7 +677,49 @@ static void serveSurveyCatalog(QTcpServer &server, QList<QByteArray> &requests,
         "referer=\"https://tiles.example/\" user_agent=\"osmlin-test\"/></tile_sources>"));
 }
 
-void RasterTest::rendersOnlineRasterWithTouch()
+static void checkMobileBreeze(QQmlEngine &engine, QQuickItem *refresh)
+{
+    const auto preview = qgetenv("OSMLIN_BREEZE_PREVIEW");
+    QVERIFY(preview == "dark" || preview == "light");
+    const bool dark = preview == "dark";
+    QCOMPARE(QQuickStyle::name(), QStringLiteral("org.kde.breeze"));
+    QCOMPARE(EffectiveColorScheme::owned(), dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+    const auto path = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+        dark ? QStringLiteral("color-schemes/BreezeDark.colors") : QStringLiteral("color-schemes/BreezeLight.colors"));
+    QVERIFY(!path.isEmpty());
+    const auto palette = KColorScheme::createApplicationPalette(KSharedConfig::openConfig(path));
+    QCOMPARE(QGuiApplication::palette(), palette);
+    QVERIFY(refresh);
+    auto *background = refresh->property("background").value<QQuickItem *>();
+    QVERIFY(background && qmlContext(background));
+    const auto source = qmlContext(background)->baseUrl().path();
+    qInfo() << "Raster refresh button" << source << "scheme" << preview;
+    QVERIFY(source.endsWith(QStringLiteral("/org/kde/breeze/Button.qml")));
+
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import org.kde.kirigami as K
+        Item {
+            K.Theme.inherit: false
+            K.Theme.colorSet: K.Theme.Window
+            readonly property bool mobile: K.Settings.isMobile
+            readonly property string background: K.Theme.backgroundColor.toString()
+            readonly property string foreground: K.Theme.textColor.toString()
+            readonly property string highlight: K.Theme.highlightColor.toString()
+        })", QUrl(QStringLiteral("qrc:/RasterTheme.qml")));
+    std::unique_ptr<QObject> probe(component.beginCreate(engine.rootContext()));
+    QVERIFY2(probe, qPrintable(component.errorString()));
+    qobject_cast<QQuickItem *>(probe.get())->setParentItem(refresh->window()->contentItem());
+    component.completeCreate();
+    QCoreApplication::processEvents();
+    QVERIFY(probe->property("mobile").toBool());
+    QCOMPARE(probe->property("background").toString(), palette.color(QPalette::Active, QPalette::Window).name());
+    QCOMPARE(probe->property("foreground").toString(), palette.color(QPalette::Active, QPalette::WindowText).name());
+    QCOMPARE(probe->property("highlight").toString(), palette.color(QPalette::Active, QPalette::Highlight).name());
+}
+
+static void renderOnlineRaster(bool mobileBreeze)
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -723,6 +768,11 @@ void RasterTest::rendersOnlineRasterWithTouch()
         auto *dialog = window->findChild<QObject *>(QStringLiteral("onlineSourcesDialog"));
         QVERIFY(dialog);
         const auto refresh = QStringLiteral("refreshOnlineRaster");
+        if (mobileBreeze) {
+            checkMobileBreeze(engine, sceneItem(window->contentItem(), refresh));
+            if (QTest::currentTestFailed())
+                return;
+        }
         const auto checkChooser = [&](const QSize &size, const QString &row) {
             window->resize(size);
             QTRY_COMPARE(window->size(), size);
@@ -732,12 +782,16 @@ void RasterTest::rendersOnlineRasterWithTouch()
             QTRY_VERIFY(RasterTestSupport::actionReachable(dialog, sceneItem(window->contentItem(), row)));
         };
         checkChooser(QSize(580, 258), QStringLiteral("onlineRasterError"));
+        if (QTest::currentTestFailed())
+            return;
         saveScreenshot(window, QStringLiteral("landscape-online-raster-error.png"));
         QVERIFY(QFile::rename(hidden, xml));
         tap(refresh);
         QTRY_VERIFY(visible(sourceRow));
         QVERIFY(catalog.error().isEmpty());
         checkChooser(QSize(360, 640), sourceRow);
+        if (QTest::currentTestFailed())
+            return;
         saveScreenshot(window, QStringLiteral("phone-online-raster-catalog.png"));
         tap(sourceRow);
         QTRY_COMPARE(map->mapSource(), MapView::OnlineRaster);
@@ -762,6 +816,8 @@ void RasterTest::rendersOnlineRasterWithTouch()
         QTRY_VERIFY(dialog->property("opened").toBool());
         QTRY_VERIFY(visible(sourceRow));
         checkChooser(QSize(580, 258), sourceRow);
+        if (QTest::currentTestFailed())
+            return;
         saveScreenshot(window, QStringLiteral("landscape-online-raster-catalog.png"));
         tap(sourceRow);
         QTRY_VERIFY(!dialog->property("visible").toBool());
@@ -780,4 +836,14 @@ void RasterTest::rendersOnlineRasterWithTouch()
     QVERIFY(restored.rasterUnderlay());
     QVERIFY(restored.setOnlineRasterSource(MapView::BaseRaster, nullptr, {}));
     QCOMPARE(restored.mapSource(), MapView::OfflineVector);
+}
+
+void RasterTest::rendersOnlineRasterWithTouch()
+{
+    renderOnlineRaster(false);
+}
+
+void RasterTest::rendersOnlineRasterWithMobileBreeze()
+{
+    renderOnlineRaster(true);
 }
