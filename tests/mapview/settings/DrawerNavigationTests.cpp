@@ -324,6 +324,25 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QVERIFY(QMetaObject::invokeMethod(addDialog, "close"));
     QTRY_VERIFY(!addDialog->property("opened").toBool());
     QCOMPARE(profiles.widgets(), beforeCancel);
+    QVERIFY(CheckedTouch::tapControl(window, touch, add));
+    QTRY_VERIFY(addDialog->property("opened").toBool());
+    QVERIFY(search->setProperty("text", QStringLiteral("average speed")));
+    QTRY_VERIFY(item("addPanelWidget-average_speed") && item("addPanelWidget-average_speed")->isVisible());
+    auto *averageChoice = item("addPanelWidget-average_speed");
+    QVERIFY(CheckedTouch::tapControl(window, touch, averageChoice));
+    auto *speedDialog = window->findChild<QObject *>(QStringLiteral("averageSpeedSettingsDialog"));
+    QVERIFY(speedDialog);
+    QTRY_VERIFY(speedDialog->property("opened").toBool());
+    auto *takeStops = item("averageSpeedTakeStops");
+    QVERIFY(takeStops && CheckedTouch::tapControl(window, touch, takeStops));
+    const auto defaultBeforeSwitch = profiles.widgets();
+    profiles.setActive(profileA);
+    const auto otherBefore = profiles.widgets();
+    QTRY_VERIFY(!speedDialog->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(speedDialog, "accept"));
+    QCOMPARE(profiles.widgets(), otherBefore);
+    profiles.setActive(QStringLiteral("default"));
+    QCOMPARE(profiles.widgets(), defaultBeforeSwitch);
     auto ids = [&profiles](const QString &orientation) {
         QStringList result;
         for (const auto &widget : profiles.widgetsForLayout(orientation))
