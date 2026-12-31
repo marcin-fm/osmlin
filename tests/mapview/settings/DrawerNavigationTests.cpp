@@ -249,6 +249,18 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     auto *addDialog = window->findChild<QObject *>(QStringLiteral("addPanelWidgetDialog"));
     QVERIFY(addDialog);
     QTRY_VERIFY(addDialog->property("opened").toBool());
+    const auto originalSize = window->size();
+    for (const int width : {390, 320}) {
+        window->resize(width, originalSize.height());
+        QTRY_VERIFY(qAbs(addDialog->property("x").toReal()
+                         - (width - addDialog->property("width").toReal()) / 2) < 1);
+        const qreal left = addDialog->property("x").toReal();
+        const qreal right = width - left - addDialog->property("width").toReal();
+        QVERIFY(left >= 0);
+        QVERIFY(right >= 0);
+        QVERIFY(qAbs(left - right) < 1);
+    }
+    window->resize(originalSize);
     QVERIFY(!item("addPanelWidget-trip_recording_max_speed"));
     QVERIFY(QMetaObject::invokeMethod(addDialog, "close"));
     QTRY_VERIFY(!addDialog->property("opened").toBool());

@@ -39,9 +39,11 @@ Kirigami.ScrollablePage {
         id: addDialog
         objectName: "addPanelWidgetDialog"
         parent: QQC.Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
-        height: Math.min(parent.height - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 30)
+        margins: Kirigami.Units.largeSpacing
+        x: (parent.width - width) / 2
+        y: (parent.height - height) / 2
+        width: Math.max(0, Math.min(parent.width - 2 * margins, Kirigami.Units.gridUnit * 24))
+        height: Math.max(0, Math.min(parent.height - 2 * margins, Kirigami.Units.gridUnit * 30))
         title: qsTr("Add widget")
         modal: true
         standardButtons: QQC.Dialog.Close
