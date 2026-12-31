@@ -273,9 +273,9 @@ Kirigami.ScrollablePage {
         objectName: "saveMarkersAsTrackDialog"
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        height: Math.min(implicitHeight, Math.max(0, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing))
         modal: true
         title: qsTr("Save as new track")
-        standardButtons: QQC.Dialog.Cancel
         onAboutToShow: {
             exportName.text = qsTr("Markers_%1").arg(Qt.formatDate(new Date(), "yyyy-MM-dd"))
             exportError.visible = false
@@ -291,7 +291,11 @@ Kirigami.ScrollablePage {
             page.openSavedTrack(row)
         }
 
-        contentItem: ColumnLayout {
+        contentItem: QQC.ScrollView {
+          clip: true
+          contentWidth: availableWidth
+          ColumnLayout {
+            width: parent.width
             QQC.Label {
                 Layout.fillWidth: true
                 text: qsTr("Save the active markers as GPX waypoints.")
@@ -302,6 +306,7 @@ Kirigami.ScrollablePage {
                 objectName: "markerTrackName"
                 Layout.fillWidth: true
                 Accessible.name: qsTr("Track name")
+                onTextChanged: exportError.visible = false
                 onAccepted: if (saveButton.enabled) exportDialog.save()
             }
             Kirigami.InlineMessage {
@@ -313,11 +318,18 @@ Kirigami.ScrollablePage {
                 Accessible.role: Accessible.AlertMessage
                 Accessible.name: text
             }
+          }
+        }
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+            }
             QQC.Button {
                 id: saveButton
                 objectName: "saveMarkerTrack"
-                Layout.alignment: Qt.AlignRight
                 text: qsTr("Save")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ActionRole
                 enabled: exportName.text.trim().length > 0 && page.markers.hasActive
                 onClicked: exportDialog.save()
             }
