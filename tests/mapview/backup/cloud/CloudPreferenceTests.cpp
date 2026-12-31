@@ -118,5 +118,24 @@ void MapViewTest::reportsCloudPreferenceWriteFailuresWithTouch()
     QVERIFY(controls.tap("cloudCategoryNAVIGATION_HISTORY"));
     QTRY_VERIFY(!backup.syncCategoryEnabled(QStringLiteral("NAVIGATION_HISTORY")));
     QTRY_VERIFY(!controls.item("cloudCategoryNAVIGATION_HISTORY")->property("checked").toBool());
+    QTRY_COMPARE(backup.pendingOptOuts().size(), 2);
+    QVERIFY(!controls.item("cloudAutoSync")->isEnabled());
+    QVERIFY(!controls.item("cloudCategoryNAVIGATION_HISTORY")->isEnabled());
+    QVERIFY(controls.tap("cloudRetrySetting"));
+    QCOMPARE(backup.pendingOptOuts().size(), 2);
+    QVERIFY(!backup.autoSync());
+    QVERIFY(QDir().rmdir(path));
+    QVERIFY(QFile::rename(originalPath, path));
+    QVERIFY(controls.tap("cloudRetrySettingNAVIGATION_HISTORY"));
+    QTRY_COMPARE(backup.pendingOptOuts().size(), 1);
+    QVERIFY(!backup.syncCategoryEnabled(QStringLiteral("NAVIGATION_HISTORY")));
+    QVERIFY(!controls.item("cloudAutoSync")->isEnabled());
+    QVERIFY(controls.tap("cloudRetrySetting"));
+    QTRY_VERIFY(backup.pendingOptOuts().isEmpty());
+    QVERIFY(!backup.autoSync());
+    QVERIFY(controls.tap("cloudAutoSync"));
+    QTRY_VERIFY(backup.autoSync());
+    QVERIFY(controls.tap("cloudAutoSync"));
+    QTRY_VERIFY(!backup.autoSync());
     QCOMPARE(server.requests.size(), 2);
 }

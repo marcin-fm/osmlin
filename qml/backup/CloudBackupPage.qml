@@ -14,6 +14,39 @@ Kirigami.ScrollablePage {
     readonly property bool signedIn: backup.state === CloudBackup.SignedIn
     readonly property bool awaitingCode: backup.state === CloudBackup.CodeRequired
 
+    component SaveOptOut: ColumnLayout {
+        id: retry
+        required property string category
+        required property string label
+        readonly property string token: page.backup.pendingOptOuts[category] || ""
+        property bool retryFailed: false
+        onTokenChanged: retryFailed = false
+        visible: token.length > 0
+        Layout.fillWidth: true
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: true
+            type: Kirigami.MessageType.Warning
+            text: (retry.retryFailed ? qsTr("Saving failed again. ") : "")
+                + qsTr("%1 is off for now. The previous setting may return when osmlin restarts.").arg(retry.label)
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+        }
+        QQC.Button {
+            objectName: "cloudRetrySetting" + retry.category
+            property string pressedToken
+            text: qsTr("Retry saving setting")
+            Accessible.name: qsTr("Retry saving setting: %1").arg(retry.label)
+            onPressed: pressedToken = retry.token
+            onClicked: {
+                if (pressedToken && pressedToken === retry.token) {
+                    page.backup.retryOptOut(retry.category, pressedToken)
+                    retry.retryFailed = retry.token.length > 0
+                }
+            }
+        }
+    }
+
     property bool codeHelpVisible: false
     onAwaitingCodeChanged: {
         if (!awaitingCode)
@@ -378,12 +411,20 @@ Kirigami.ScrollablePage {
             }
             QQC.Switch {
                 objectName: "cloudAutoSync"
+                property string pressedAction
+                enabled: !page.backup.pendingOptOuts[""]
                 text: qsTr("Automatically back up selected categories")
                 checked: page.backup.autoSync
+                onPressed: pressedAction = page.backup.preferenceAction
                 onClicked: {
-                    page.backup.autoSync = checked
+                    if (pressedAction && pressedAction === page.backup.preferenceAction)
+                        page.backup.autoSync = checked
                     checked = Qt.binding(() => page.backup.autoSync)
                 }
+            }
+            SaveOptOut {
+                category: ""
+                label: qsTr("Automatic cloud backup")
             }
             Kirigami.InlineMessage {
                 objectName: "cloudPreferenceError"
@@ -417,14 +458,26 @@ Kirigami.ScrollablePage {
                     {type: "SEARCH_HISTORY", label: qsTr("Search history")},
                     {type: "NAVIGATION_HISTORY", label: qsTr("Navigation history")}
                 ]
-                delegate: QQC.CheckBox {
+                delegate: ColumnLayout {
+                    id: categoryRow
                     required property var modelData
-                    objectName: "cloudCategory" + modelData.type
-                    text: modelData.label
-                    checked: page.signedIn && page.backup.syncCategoryEnabled(modelData.type)
-                    onClicked: {
-                        page.backup.setSyncCategoryEnabled(modelData.type, checked)
-                        checked = Qt.binding(() => page.signedIn && page.backup.syncCategoryEnabled(modelData.type))
+                    Layout.fillWidth: true
+                    QQC.CheckBox {
+                        property string pressedAction
+                        objectName: "cloudCategory" + categoryRow.modelData.type
+                        text: categoryRow.modelData.label
+                        enabled: !page.backup.pendingOptOuts[categoryRow.modelData.type]
+                        checked: page.signedIn && page.backup.syncCategoryEnabled(categoryRow.modelData.type)
+                        onPressed: pressedAction = page.backup.preferenceAction
+                        onClicked: {
+                            if (pressedAction && pressedAction === page.backup.preferenceAction)
+                                page.backup.setSyncCategoryEnabled(categoryRow.modelData.type, checked)
+                            checked = Qt.binding(() => page.signedIn && page.backup.syncCategoryEnabled(categoryRow.modelData.type))
+                        }
+                    }
+                    SaveOptOut {
+                        category: categoryRow.modelData.type
+                        label: categoryRow.modelData.label
                     }
                 }
             }

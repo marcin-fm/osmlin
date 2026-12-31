@@ -62,11 +62,12 @@ bool CloudSyncPreferences::retryOff(const QString &type, const QString &token)
     writer.setFallbacksEnabled(false);
     writer.setValue(setting, false);
     writer.sync();
-    if (writer.status() != QSettings::NoError || token != pendingToken(type)
-        || setting != settingFor(type))
+    if (token != pendingToken(type) || setting != settingFor(type))
+        return false;
+    m_actionToken = QUuid::createUuid().toString();
+    if (writer.status() != QSettings::NoError)
         return false;
     m_pending.remove(setting);
-    m_actionToken = QUuid::createUuid().toString();
     m_error.clear();
     return true;
 }
