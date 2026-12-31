@@ -380,6 +380,8 @@ private slots:
     void appliesExternalMapStyleWithTouch();
     void rendersOfflineContourLines();
     void rendersTerrainOverlayWithTouch();
+    void refreshesTerrainPaletteFromAmbientStorage();
+    void restoresTerrainStorageAfterEarlyReturn();
     void readsGeoTiffElevation();
     void terrainZoomRangeModel();
     void terrainModeReentrantRestoration();

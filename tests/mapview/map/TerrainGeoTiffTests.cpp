@@ -14,6 +14,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QImage>
 #include <QPointF>
 #include <QQmlApplicationEngine>
@@ -157,6 +158,140 @@ void copyLevelTerrain(const QString &path, const QString &secondPath)
     QCOMPARE(second->GetRasterBand(1)->RasterIO(GF_Write, 0, 0, terrainWidth, terrainWidth, height.data(),
         terrainWidth, terrainWidth, GDT_Float32, 0, 0, nullptr), CE_None);
 }
+}
+
+namespace {
+const QString terrainStorageKey = QStringLiteral("storage/data");
+
+template<typename Exercise>
+void withRestoredTerrainStorage(QSettings &settings, Exercise exercise)
+{
+    settings.setFallbacksEnabled(false);
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+    const bool present = settings.contains(terrainStorageKey);
+    const auto previous = settings.value(terrainStorageKey);
+    QSettings::Status restored = QSettings::AccessError;
+    {
+        const auto restore = qScopeGuard([&] {
+            if (present)
+                settings.setValue(terrainStorageKey, previous);
+            else
+                settings.remove(terrainStorageKey);
+            settings.sync();
+            restored = settings.status();
+        });
+        exercise();
+    }
+
+    QSettings reader(settings.fileName(), settings.format());
+    reader.setFallbacksEnabled(false);
+    reader.sync();
+    const auto actual = reader.value(terrainStorageKey);
+    const bool matches = reader.contains(terrainStorageKey) == present
+        && actual.metaType() == previous.metaType() && actual == previous;
+    qInfo() << "terrain storage prior present" << present << "restore" << restored
+            << "read" << reader.status() << "matches" << matches;
+    if (QTest::currentTestFailed())
+        return;
+    QCOMPARE(restored, QSettings::NoError);
+    QCOMPARE(reader.status(), QSettings::NoError);
+    QVERIFY(matches);
+}
+}
+
+void MapViewTest::restoresTerrainStorageAfterEarlyReturn()
+{
+    QTemporaryDir root(QDir::tempPath() + "/terrain-lookup-XXXXXX");
+    QVERIFY(root.isValid());
+    for (const bool present : {false, true}) {
+        QSettings fixture(root.filePath(present ? "present.ini" : "absent.ini"), QSettings::IniFormat);
+        fixture.setFallbacksEnabled(false);
+        if (present)
+            fixture.setValue(terrainStorageKey, root.filePath("original"));
+        fixture.sync();
+        QCOMPARE(fixture.status(), QSettings::NoError);
+        QCOMPARE(fixture.contains(terrainStorageKey), present);
+        withRestoredTerrainStorage(fixture, [&] {
+            fixture.setValue(terrainStorageKey, root.filePath("temporary"));
+            fixture.sync();
+            QCOMPARE(fixture.status(), QSettings::NoError);
+            if (fixture.value(terrainStorageKey).toString() == root.filePath("temporary"))
+                return;
+            QFAIL("The temporary storage value was not set");
+        });
+        if (QTest::currentTestFailed())
+            return;
+    }
+}
+
+void MapViewTest::refreshesTerrainPaletteFromAmbientStorage()
+{
+    QTemporaryDir root(QDir::tempPath() + "/terrain-lookup-XXXXXX");
+    QVERIFY(root.isValid());
+    const auto amber = root.filePath("amber");
+    const auto blue = root.filePath("blue");
+    const auto text = [](const QString &path) {
+        return path.endsWith("amber") ? QByteArray("0 255 191 0\n1000 255 255 255\n")
+                                      : QByteArray("0 0 0 255\n1000 255 255 255\n");
+    };
+    for (const auto &path : {amber, blue}) {
+        const auto directory = path + "/color-palette";
+        QVERIFY(QDir().mkpath(directory));
+        for (const auto &name : QStringList{QFileInfo(path).fileName(), "common"}) {
+            QFile file(directory + "/height_" + name + ".txt");
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+            QCOMPARE(file.write(text(path)), text(path).size());
+            QVERIFY(file.flush());
+        }
+    }
+
+    // The test launcher isolates user settings. Never restore an inherited value as a user override.
+    const auto &key = terrainStorageKey;
+    QSettings ambient;
+    withRestoredTerrainStorage(ambient, [&] {
+        QSettings sessionFile(root.filePath("map.ini"), QSettings::IniFormat);
+        const auto sessionData = root.filePath("session");
+        sessionFile.setValue(key, sessionData);
+        sessionFile.setValue("map/terrainMode", int(MapView::Altitude));
+        MapView map;
+        const auto catalog = [&] {
+            QStringList keys;
+            for (const auto &row : map.terrainPalettes())
+                keys.append(row.toMap().value("key").toString());
+            keys.sort();
+            return keys;
+        };
+        const QStringList amberKeys{"", "amber", "common"};
+        ambient.setValue(key, amber);
+        ambient.sync();
+        QCOMPARE(ambient.status(), QSettings::NoError);
+        {
+            MapSession session(map, sessionFile);
+            QCOMPARE(catalog(), amberKeys);
+            map.setTerrainPalette("common");
+            QCOMPARE(map.terrainPalette(), QStringLiteral("common"));
+            QCOMPARE(map.terrainPaletteText(), QString::fromUtf8(text(amber)));
+
+            ambient.setValue(key, blue);
+            ambient.sync();
+            QCOMPARE(ambient.status(), QSettings::NoError);
+            map.refreshTerrainPalettes();
+            QCOMPARE(catalog(), (QStringList{"", "blue", "common"}));
+            QCOMPARE(map.terrainPalette(), QStringLiteral("common"));
+            QCOMPARE(map.terrainPaletteText(), QString::fromUtf8(text(blue)));
+        }
+        sessionFile.sync();
+        QCOMPARE(sessionFile.status(), QSettings::NoError);
+        QCOMPARE(sessionFile.value(key).toString(), sessionData);
+        ambient.setValue(key, amber);
+        ambient.sync();
+        QCOMPARE(ambient.status(), QSettings::NoError);
+        map.refreshTerrainPalettes();
+        QCOMPARE(catalog(), amberKeys);
+        QCOMPARE(map.terrainPalette(), QStringLiteral("common"));
+        QCOMPARE(map.terrainPaletteText(), QString::fromUtf8(text(amber)));
+    });
 }
 
 void MapViewTest::rendersTerrainOverlayWithTouch()
