@@ -14,6 +14,9 @@ QQC.Dialog {
     property string currentActivity
     property bool batch: false
     property string error
+    property bool acceptingInput: false
+    readonly property bool compact: QQC.Overlay.overlay
+                                    && QQC.Overlay.overlay.height < Kirigami.Units.gridUnit * 13
     readonly property var results: {
         const query = search.text.trim().toLocaleLowerCase()
         return query ? catalog.filter(activity => activity.label.toLocaleLowerCase().includes(query)
@@ -21,32 +24,51 @@ QQC.Dialog {
     }
     signal chosen(string activity)
 
-    title: qsTr("Select activity")
+    title: compact ? "" : qsTr("Select activity")
     anchors.centerIn: QQC.Overlay.overlay
     width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 26)
+    height: QQC.Overlay.overlay
+            ? (compact ? Math.max(0, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing)
+                       : Math.min(implicitHeight, Math.max(0, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing)))
+            : implicitHeight
     modal: true
-    standardButtons: QQC.Dialog.Cancel
+    standardButtons: compact ? QQC.Dialog.NoButton : QQC.Dialog.Cancel
     onAboutToShow: {
+        acceptingInput = true
         search.clear()
         error = ""
         activities.positionViewAtBeginning()
     }
+    onAboutToHide: acceptingInput = false
     onOpened: search.forceActiveFocus()
 
     contentItem: ColumnLayout {
-        QQC.TextField {
-            id: search
-            objectName: "searchTrackActivities"
+        enabled: dialog.acceptingInput
+        Accessible.name: qsTr("Select activity")
+        RowLayout {
             Layout.fillWidth: true
-            placeholderText: qsTr("Search activities")
-            Accessible.name: placeholderText
-            onTextChanged: activities.positionViewAtBeginning()
-            Keys.onDownPressed: event => {
-                if (activities.count > 0) {
-                    activities.currentIndex = 0
-                    activities.forceActiveFocus()
-                    event.accepted = true
+            QQC.TextField {
+                id: search
+                objectName: "searchTrackActivities"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Search activities")
+                Accessible.name: placeholderText
+                // The header changes height with the query. Reset after the
+                // ListView has incorporated that change into its origin.
+                onTextChanged: Qt.callLater(activities.positionViewAtBeginning)
+                Keys.onDownPressed: event => {
+                    if (activities.count > 0) {
+                        activities.currentIndex = 0
+                        activities.forceActiveFocus()
+                        event.accepted = true
+                    }
                 }
+            }
+            QQC.Button {
+                objectName: "compactActivityCancel"
+                visible: dialog.compact
+                text: qsTr("Cancel")
+                onClicked: dialog.reject()
             }
         }
         QQC.Label {
@@ -59,47 +81,77 @@ QQC.Dialog {
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
-        QQC.ItemDelegate {
-            objectName: "clearTrackActivity"
+        Item {
             Layout.fillWidth: true
-            visible: !search.text.trim()
-            text: qsTr("None")
-            highlighted: !dialog.batch && !dialog.currentActivity
-            onClicked: dialog.chosen("")
-        }
-        ListView {
-            id: activities
-            objectName: "trackActivityResults"
-            Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(contentHeight, Kirigami.Units.gridUnit * 17, dialog.parent.height / 2)
-            clip: true
-            model: dialog.results
-            activeFocusOnTab: true
-            Keys.onUpPressed: event => {
-                if (currentIndex <= 0) {
-                    search.forceActiveFocus()
-                    event.accepted = true
-                } else
-                    event.accepted = false
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            // Share the dialog's right padding between the row and its thumb.
+            Layout.rightMargin: -2 * activityScrollBar.width
+            Layout.preferredHeight: Math.min(activities.contentHeight, Kirigami.Units.gridUnit * 17, dialog.parent.height / 2)
+            ListView {
+                id: activities
+                objectName: "trackActivityResults"
+                anchors.fill: parent
+                anchors.rightMargin: activityScrollBar.width
+                clip: true
+                model: dialog.results
+                header: QQC.ItemDelegate {
+                    id: clearActivity
+                    objectName: "clearTrackActivity"
+                    width: activities.width
+                    visible: !search.text.trim()
+                    height: visible ? implicitHeight : 0
+                    text: qsTr("None")
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: text
+                    Accessible.onPressAction: {
+                        if (dialog.acceptingInput && clearActivity.visible)
+                            clearActivity.clicked()
+                    }
+                    highlighted: !dialog.batch && !dialog.currentActivity
+                    onClicked: {
+                        if (dialog.acceptingInput && visible)
+                            dialog.chosen("")
+                    }
+                }
+                activeFocusOnTab: true
+                Keys.onUpPressed: event => {
+                    if (currentIndex <= 0) {
+                        search.forceActiveFocus()
+                        event.accepted = true
+                    } else
+                        event.accepted = false
+                }
+                Keys.onReturnPressed: {
+                    if (currentIndex >= 0 && currentIndex < count)
+                        dialog.chosen(dialog.results[currentIndex].id)
+                }
+                Keys.onEnterPressed: {
+                    if (currentIndex >= 0 && currentIndex < count)
+                        dialog.chosen(dialog.results[currentIndex].id)
+                }
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "trackActivity-" + modelData.id
+                    width: ListView.view.width
+                    text: qsTr("%1 — %2").arg(modelData.label).arg(modelData.group)
+                    highlighted: (activities.activeFocus && ListView.isCurrentItem)
+                                 || (!dialog.batch && dialog.currentActivity === modelData.id)
+                    onClicked: dialog.chosen(modelData.id)
+                }
+                QQC.ScrollBar.vertical: QQC.ScrollBar {
+                    id: activityScrollBar
+                    objectName: "trackActivityScrollBar"
+                    parent: activities.parent
+                    // Keep the thumb accessible beside, not over, selectable rows.
+                    interactive: true
+                    width: Math.min(implicitWidth, dialog.rightPadding / 2)
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+                }
             }
-            Keys.onReturnPressed: {
-                if (currentIndex >= 0 && currentIndex < count)
-                    dialog.chosen(dialog.results[currentIndex].id)
-            }
-            Keys.onEnterPressed: {
-                if (currentIndex >= 0 && currentIndex < count)
-                    dialog.chosen(dialog.results[currentIndex].id)
-            }
-            delegate: QQC.ItemDelegate {
-                required property var modelData
-                objectName: "trackActivity-" + modelData.id
-                width: ListView.view.width
-                text: qsTr("%1 — %2").arg(modelData.label).arg(modelData.group)
-                highlighted: (activities.activeFocus && ListView.isCurrentItem)
-                             || (!dialog.batch && dialog.currentActivity === modelData.id)
-                onClicked: dialog.chosen(modelData.id)
-            }
-            QQC.ScrollBar.vertical: QQC.ScrollBar {}
         }
         QQC.Label {
             objectName: "noTrackActivities"

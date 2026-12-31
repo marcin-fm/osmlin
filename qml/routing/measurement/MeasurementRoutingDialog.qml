@@ -15,9 +15,9 @@ QQC.Dialog {
 
     anchors.centerIn: QQC.Overlay.overlay
     width: Math.min(panelWidth - 16, Kirigami.Units.gridUnit * 22)
+    height: Math.min(implicitHeight, Math.max(0, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing))
     title: qsTr("Route between points")
     modal: true
-    standardButtons: QQC.Dialog.Cancel
 
     function openForCurrentState() {
         profile.currentIndex = profile.indexOfValue(editor.routingProfile)
@@ -25,7 +25,11 @@ QQC.Dialog {
         open()
     }
 
-    contentItem: ColumnLayout {
+    contentItem: QQC.ScrollView {
+      clip: true
+      contentWidth: availableWidth
+      ColumnLayout {
+        width: parent.width
         QQC.ComboBox {
             id: profile
             objectName: "measurementRouteProfile"
@@ -74,10 +78,18 @@ QQC.Dialog {
                 dialog.close()
             }
         }
+      }
+    }
+    footer: QQC.DialogButtonBox {
+        QQC.Button {
+            objectName: "cancelMeasurementRouting"
+            text: qsTr("Cancel")
+            QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+        }
         QQC.Button {
             objectName: "applyMeasurementRouting"
-            Layout.alignment: Qt.AlignRight
             text: qsTr("Apply")
+            QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ActionRole
             onClicked: {
                 dialog.editor.setRoutingProfile(profile.currentValue, scope.currentValue)
                 dialog.close()

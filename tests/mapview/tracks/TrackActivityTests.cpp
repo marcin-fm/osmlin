@@ -2,6 +2,7 @@
 #include <OsmAndCore/GpxDocument.h>
 
 #include "MapViewTest.h"
+#include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
 #include "fixtures/WaypointGroup.h"
 #include "map/MapView.h"
@@ -288,16 +289,147 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTRY_VERIFY(item("editTrackActivity") && item("editTrackActivity")->isVisible());
     waitForLayers(window);
     if (QTest::currentTestFailed()) return;
+    window->resize(580, 220);
+    QTRY_COMPARE(window->height(), 220);
+    tap(sceneCenter(item("editTrackActivity")));
+    QTRY_VERIFY(item("searchTrackActivities") && item("searchTrackActivities")->isVisible());
+    QTRY_VERIFY(item("compactActivityCancel") && item("compactActivityCancel")->isVisible());
+    QTRY_VERIFY(item("trackActivity-car") && item("trackActivity-car")->isVisible());
+    auto *car = item("trackActivity-car");
+    auto *cancel = item("compactActivityCancel");
+    QPointF carCenter, cancelCenter;
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(car, carCenter));
+    QVERIFY(CheckedTouch::centerVisibleThroughClips(cancel, cancelCenter));
+    QVERIFY(!car->mapRectToScene(car->boundingRect()).intersects(cancel->mapRectToScene(cancel->boundingRect())));
+    // Both ends of the first row select Car, without activating Cancel.
+    const QPoint left = car->mapToScene(QPointF(8, car->height() / 2)).toPoint();
+    tap(left);
+    QTRY_COMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
+    QTRY_VERIFY(!item("searchTrackActivities") || !item("searchTrackActivities")->isVisible());
+    revealControl(item("editTrackActivity"));
+    QPointF activityCenter;
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(item("editTrackActivity"), activityCenter));
+    tap(sceneCenter(item("editTrackActivity")));
+    QTRY_VERIFY(item("trackActivity-car") && item("trackActivity-car")->isVisible());
+    QTRY_VERIFY(item("searchTrackActivities")->hasActiveFocus());
+    window->grabWindow();
+    car = item("trackActivity-car");
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(car, carCenter));
+    auto *page = item("trackOverviewPage");
+    QVERIFY(page);
+    const auto identity = page->property("entryIdentity");
+    const auto revision = page->property("overviewRevision").toInt();
+    QSignalSpy carClicked(car, SIGNAL(clicked()));
+    QVERIFY(carClicked.isValid());
+    auto *bar = item("trackActivityScrollBar");
+    QVERIFY(bar);
+    const QPoint right = qEnvironmentVariableIsEmpty("OSMLIN_BREEZE_PREVIEW")
+        ? car->mapToScene(QPointF(car->width() - 8, car->height() / 2)).toPoint()
+        : QPoint(510, 124);
+    qInfo() << "Fixed app touch" << right
+            << "window" << window->size()
+            << "car" << car->mapRectToScene(car->boundingRect())
+            << "scrollbar" << bar->mapRectToScene(bar->boundingRect())
+            << "style" << qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE")
+            << "mobile" << qEnvironmentVariable("QT_QUICK_CONTROLS_MOBILE")
+            << "theme" << qEnvironmentVariable("OSMLIN_BREEZE_PREVIEW");
+    QVERIFY(car->contains(car->mapFromScene(right)));
+    QVERIFY(!bar->contains(bar->mapFromScene(right)));
+    tap(right);
+    QTRY_VERIFY(!item("searchTrackActivities") || !item("searchTrackActivities")->isVisible());
+    QCOMPARE(carClicked.count(), 1);
+    QCOMPARE(page->property("entryIdentity"), identity);
+    QCOMPARE(page->property("overviewRevision").toInt(), revision + 1);
+    QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
+    revealControl(item("editTrackActivity"));
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(item("editTrackActivity"), activityCenter));
+    tap(sceneCenter(item("editTrackActivity")));
+    QTRY_VERIFY(item("compactActivityCancel") && item("compactActivityCancel")->isVisible());
+    auto *popup = page->findChild<QObject *>(QStringLiteral("trackActivityDialog"));
+    QVERIFY(popup);
+    QTRY_VERIFY(popup->property("opened").toBool());
+    auto *none = item("clearTrackActivity");
+    QVERIFY(none);
+    QSignalSpy noneClicked(none, SIGNAL(clicked()));
+    QVERIFY(noneClicked.isValid());
+    QSignalSpy aboutToShow(popup, SIGNAL(aboutToShow()));
+    QSignalSpy aboutToHide(popup, SIGNAL(aboutToHide()));
+    QSignalSpy opened(popup, SIGNAL(opened()));
+    QSignalSpy closed(popup, SIGNAL(closed()));
+    QVERIFY(aboutToShow.isValid());
+    QVERIFY(aboutToHide.isValid());
+    QVERIFY(opened.isValid());
+    QVERIFY(closed.isValid());
+    const auto beforeEscape = page->property("overviewRevision").toInt();
+    const QPoint reopen = sceneCenter(item("editTrackActivity"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QVERIFY(!popup->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(none, "clicked"));
+    QCOMPARE(page->property("overviewRevision").toInt(), beforeEscape);
+    tap(reopen);
+    // The synthetic signal above is observed but cannot write while the popup exits.
+    QCOMPARE(noneClicked.count(), 1);
+    QCOMPARE(page->property("overviewRevision").toInt(), beforeEscape);
+    QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
+    QCOMPARE(aboutToHide.count(), 1);
+    QTRY_COMPARE(closed.count(), 1);
+    QVERIFY(aboutToShow.count() <= 1);
+    qInfo() << "Rapid reopen before settled closure:" << (aboutToShow.count() == 1);
+    if (aboutToShow.count() == 0) {
+        QVERIFY(!popup->property("visible").toBool());
+        tap(reopen);
+    }
+    QTRY_VERIFY(popup->property("opened").toBool());
+    QCOMPARE(aboutToShow.count(), 1);
+    QCOMPARE(opened.count(), 1);
+    QTRY_VERIFY(item("compactActivityCancel") && item("compactActivityCancel")->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("compactActivityCancel")));
+    QTRY_VERIFY(!item("searchTrackActivities") || !item("searchTrackActivities")->isVisible());
+    QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
+    // A settled reopen is independent of the preceding rapid attempt.
+    tap(reopen);
+    QTRY_VERIFY(popup->property("opened").toBool());
+    QCOMPARE(page->property("overviewRevision").toInt(), beforeEscape);
+    QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
+    auto *results = item("trackActivityResults");
+    bar = item("trackActivityScrollBar");
+    QVERIFY(results);
+    QVERIFY(bar);
+    QTRY_VERIFY(bar->property("size").toReal() < 1.0);
+    const QPoint barTop = bar->mapToScene(QPointF(bar->width() / 2, bar->height() * 0.1)).toPoint();
+    const QPoint barBottom = bar->mapToScene(QPointF(bar->width() / 2, bar->height() * 0.8)).toPoint();
+    QTest::touchEvent(window, touch).press(0, barTop, window);
+    QTest::touchEvent(window, touch).move(0, barBottom, window);
+    QTest::touchEvent(window, touch).release(0, barBottom, window);
+    QTRY_VERIFY(results->property("contentY").toReal() > 0);
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("compactActivityCancel")));
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
+    window->resize(390, 720);
+    QTRY_COMPARE(window->height(), 720);
+    revealControl(item("editTrackActivity"));
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(item("editTrackActivity"), activityCenter));
     tap(sceneCenter(item("editTrackActivity")));
     QTRY_VERIFY(item("searchTrackActivities") && item("searchTrackActivities")->isVisible());
     QTRY_VERIFY(item("searchTrackActivities")->hasActiveFocus());
     QVERIFY(item("searchTrackActivities")->setProperty("text", QStringLiteral("no such activity xyz")));
     QTRY_VERIFY(item("noTrackActivities") && item("noTrackActivities")->isVisible());
+    none = item("clearTrackActivity");
+    QVERIFY(none && !none->isVisible());
+    const auto beforeFilteredClear = page->property("overviewRevision").toInt();
+    QVERIFY(QMetaObject::invokeMethod(none, "clicked"));
+    QCOMPARE(page->property("overviewRevision").toInt(), beforeFilteredClear);
+    QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
     QTest::keyClick(window, Qt::Key_Down);
     QVERIFY(item("searchTrackActivities")->hasActiveFocus());
     QVERIFY(item("searchTrackActivities")->setProperty("text", QString()));
     auto *activityResults = item("trackActivityResults");
     QTRY_VERIFY(activityResults && activityResults->property("count").toInt() > 1);
+    none = item("clearTrackActivity");
+    QTRY_VERIFY(none && none->isVisible());
+    QPointF noneCenter;
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(none, noneCenter));
+    QTRY_VERIFY(activityResults->property("atYBeginning").toBool());
     QTest::keyClick(window, Qt::Key_Down);
     QTRY_VERIFY(activityResults->hasActiveFocus());
     QCOMPARE(activityResults->property("currentIndex").toInt(), 0);
@@ -307,6 +439,49 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTRY_COMPARE(activityResults->property("currentIndex").toInt(), 0);
     QTest::keyClick(window, Qt::Key_Up);
     QTRY_VERIFY(item("searchTrackActivities")->hasActiveFocus());
+    // The clear choice is reachable independently of the ListView's arrow navigation.
+    none = item("clearTrackActivity");
+    QVERIFY(none);
+    auto *accessibleNone = QAccessible::queryAccessibleInterface(none);
+    QVERIFY(accessibleNone);
+    QCOMPARE(accessibleNone->object(), none);
+    QCOMPARE(accessibleNone->role(), QAccessible::Button);
+    QCOMPARE(accessibleNone->text(QAccessible::Name), QStringLiteral("None"));
+    auto *noneAction = accessibleNone->actionInterface();
+    QVERIFY(noneAction);
+    QVERIFY(noneAction->actionNames().contains(QAccessibleActionInterface::pressAction()));
+    for (int i = 0; i < 30 && !none->hasActiveFocus(); ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY(none->hasActiveFocus());
+    const auto beforeKeyboardClear = page->property("overviewRevision").toInt();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    QCOMPARE(page->property("overviewRevision").toInt(), beforeKeyboardClear + 1);
+    QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QString());
+    noneAction->doAction(QAccessibleActionInterface::pressAction());
+    QCOMPARE(page->property("overviewRevision").toInt(), beforeKeyboardClear + 1);
+    tap(sceneCenter(item("editTrackActivity")));
+    QTRY_VERIFY(popup->property("opened").toBool());
+    QVERIFY(item("searchTrackActivities")->setProperty("text", QStringLiteral("Car")));
+    QTRY_VERIFY(item("trackActivity-car") && item("trackActivity-car")->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("trackActivity-car")));
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
+    QCOMPARE(page->property("entryIdentity"), identity);
+    tap(sceneCenter(item("editTrackActivity")));
+    QTRY_VERIFY(popup->property("opened").toBool());
+    none = item("clearTrackActivity");
+    QVERIFY(none);
+    accessibleNone = QAccessible::queryAccessibleInterface(none);
+    QVERIFY(accessibleNone && accessibleNone->actionInterface());
+    const auto beforeAccessibleClear = page->property("overviewRevision").toInt();
+    accessibleNone->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    QCOMPARE(page->property("overviewRevision").toInt(), beforeAccessibleClear + 1);
+    QCOMPARE(page->property("entryIdentity"), identity);
+    QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QString());
+    tap(sceneCenter(item("editTrackActivity")));
+    QTRY_VERIFY(popup->property("opened").toBool());
     QVERIFY(item("searchTrackActivities")->setProperty("text", QStringLiteral("Off-Road")));
     QTRY_VERIFY(item("trackActivity-off_road") && item("trackActivity-off_road")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-track-activity.png"));
