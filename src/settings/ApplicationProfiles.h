@@ -138,6 +138,8 @@ public:
     UnitFormatter::SpeedUnit speedUnit() const;
     UnitFormatter::AltitudeUnit altitudeUnit() const;
     UnitFormatter::AngleUnit angleUnit() const;
+    Q_INVOKABLE int angleUnitForProfile(const QString &id) const;
+    Q_INVOKABLE bool setAngleUnitForProfile(const QString &id, int unit);
     double accessibilitySpeechRate() const;
     bool systemScreenTimeout() const;
     void setSystemScreenTimeout(bool value);
@@ -171,6 +173,7 @@ signals:
     void showFavoritesChanged();
     void keyboardActionsChanged();
     void unitsChanged();
+    void profileAngleUnitChanged(const QString &id);
     void coordinateFormatsChanged();
     void accessibilitySpeechRateChanged();
 
