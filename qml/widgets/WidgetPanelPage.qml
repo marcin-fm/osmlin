@@ -11,6 +11,7 @@ Kirigami.ScrollablePage {
     id: page
     objectName: "widgetPanelPage"
     required property ApplicationProfiles profiles
+    property AverageSpeed averageSpeed
     required property string initialPanel
     required property string layout
     property bool recordingAvailable: false
@@ -24,6 +25,15 @@ Kirigami.ScrollablePage {
     readonly property var orderedWidgets: ordered(profiles.widgets, layout)
     readonly property var visibleWidgets: orderedWidgets.filter(widget => widget.enabled && widget.placement === selectedPanel)
     signal closeRequested
+
+    Connections {
+        target: page.profiles
+        function onActiveChanged() {
+            ++addDialog.navigationGeneration
+            averageDialog.reject()
+            addDialog.close()
+        }
+    }
 
     function ordered(catalog, orientation) {
         return catalog.length ? profiles.widgetsForLayout(orientation) : []
@@ -59,6 +69,24 @@ Kirigami.ScrollablePage {
             objectName: "widgetProfileFullName"
             text: page.activeProfile?.label ?? ""
             wrapMode: Text.Wrap
+        }
+    }
+
+    AverageSpeedSettingsDialog {
+        id: averageDialog
+        profiles: page.profiles
+        averageSpeed: page.averageSpeed
+        onOptionsApplied: (profile, generation) => {
+            if (page.profiles.active !== profile || averageDialog.editGeneration !== generation
+                    || averageDialog.editingToken !== page.profiles.activeToken())
+                return
+            if (!page.profiles.setWidgetPlacement("average_speed", page.selectedPanel))
+                return
+            if (page.profiles.active !== profile || averageDialog.editGeneration !== generation
+                    || averageDialog.editingToken !== page.profiles.activeToken())
+                return
+            page.profiles.setWidgetVisible("average_speed", true)
+            addDialog.close()
         }
     }
 
@@ -218,10 +246,14 @@ Kirigami.ScrollablePage {
                             catalogList.positionViewAtBeginning()
                             groupBack.forceActiveFocus()
                         } else {
-                            const id = modelData.widget.id
+                        const id = modelData.widget.id
+                        if (id === "average_speed") {
+                            averageDialog.openFor(modelData.widget)
+                        } else {
                             page.profiles.setWidgetPlacement(id, page.selectedPanel)
                             page.profiles.setWidgetVisible(id, true)
                             addDialog.close()
+                        }
                         }
                     }
                 }

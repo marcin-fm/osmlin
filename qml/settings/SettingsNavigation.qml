@@ -23,7 +23,7 @@ Item {
     required property Tracks tracks
     required property TrackRecorder recorder
     required property BundledPlugins plugins
-    required property real averageSpeed
+    required property AverageSpeed averageSpeed
     required property bool vehicleMetricsAvailable
     required property bool externalSensorsAvailable
     required property bool developmentAvailable
@@ -210,6 +210,7 @@ Item {
         id: widgetPanelPage
         WidgetPanelPage {
             profiles: navigation.profiles
+            averageSpeed: navigation.averageSpeed
             vehicleMetricsAvailable: navigation.vehicleMetricsAvailable
             externalSensorsAvailable: navigation.externalSensorsAvailable
             developmentAvailable: navigation.developmentAvailable
