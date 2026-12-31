@@ -265,7 +265,7 @@ Kirigami.ScrollablePage {
             Kirigami.FormData.label: qsTr("Default profile:")
             text: page.profiles.rememberLast ? qsTr("Last used")
                 : (page.profiles.profiles.find(profile => profile.id === page.profiles.startup)?.label ?? "")
-            Accessible.name: qsTr("Default profile: %1").arg(text)
+            Accessible.name: qsTr("Default profile, all profiles: %1").arg(text)
             contentItem: QQC.Label {
                 text: parent.text
                 wrapMode: Text.Wrap

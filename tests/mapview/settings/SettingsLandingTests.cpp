@@ -166,6 +166,8 @@ void PreferencesTest::opensSettingsLanding()
     QVERIFY(item("globalSettingsScope"));
     QVERIFY(item("globalSettingsHistory"));
     QVERIFY(!item("globalSettingsHistory")->isVisible());
+    profiles.setStartup(QStringLiteral("bicycle"));
+    profiles.setRememberLast(false);
     QVERIFY(activate(item("globalSettingsStartupEditor")));
     auto *startupSheet = window->findChild<QObject *>(QStringLiteral("profileStartupSheet"));
     QVERIFY(startupSheet);
@@ -173,6 +175,8 @@ void PreferencesTest::opensSettingsLanding()
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!startupSheet->property("opened").toBool());
     QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
+    QCOMPARE(profiles.startup(), QStringLiteral("bicycle"));
+    QVERIFY(!profiles.rememberLast());
     QVERIFY(activate(item("globalSettingsStartupEditor")));
     QTRY_VERIFY(startupSheet->property("opened").toBool());
     auto *choices = qvariant_cast<QQuickItem *>(startupSheet->property("contentItem"));
