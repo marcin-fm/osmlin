@@ -47,6 +47,7 @@ void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QVERIFY(profiles.importProfiles(QUrl::fromLocalFile(archive)).isEmpty());
+    settings.setValue(QStringLiteral("recording/options/default"), QVariantMap{{"interval", 10}});
     profiles.setActive(QStringLiteral("car_1"));
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
     auto *source = new TestPositionSource;
@@ -102,12 +103,44 @@ void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
     QCOMPARE(recorder.pointCount(), 2);
     source->report(point, 92);
     QCOMPARE(recorder.pointCount(), 3);
+    profiles.setActive(QStringLiteral("default"));
+    QCOMPARE(recorder.interval(), 10);
+    profiles.setActive(QStringLiteral("car_1"));
+    QCOMPARE(recorder.interval(), 60);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("recordingOptions")));
+    tap(QStringLiteral("recordingOptions"));
+    choice = sceneItem(window->contentItem(), QStringLiteral("recordingInterval"));
+    QTRY_VERIFY(choice && choice->isVisible());
+    QCOMPARE(choice->property("currentValue").toInt(), 60);
+    tap(QStringLiteral("recordingInterval"));
+    QTRY_VERIFY(choice->property("popup").value<QObject *>()->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_Up);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(choice->property("currentValue").toInt(), 30);
+    tap(QStringLiteral("applyRecordingOptions"));
+    QTRY_COMPARE(recorder.interval(), 30);
+    source->report(point, 121);
+    source->report(point, 122);
+    QCOMPARE(recorder.pointCount(), 3);
+    source->report(point, 123);
+    QCOMPARE(recorder.pointCount(), 4);
     const auto positions = recorder.recordedPositions();
-    QCOMPARE(positions.size(), 3);
+    QCOMPARE(positions.size(), 4);
     QCOMPARE(source->epoch.msecsTo(positions[0].timestamp()), qint64(0));
     QCOMPARE(source->epoch.msecsTo(positions[1].timestamp()), qint64(31000));
     QCOMPARE(source->epoch.msecsTo(positions[2].timestamp()), qint64(92000));
+    QCOMPARE(source->epoch.msecsTo(positions[3].timestamp()), qint64(123000));
     recorder.discard();
+    settings.sync();
+    QSettings reopenedSettings(settings.fileName(), QSettings::IniFormat);
+    ApplicationProfiles reopenedProfiles(reopenedSettings);
+    reopenedProfiles.setActive(QStringLiteral("car_1"));
+    TrackRecorder reopened(tracks, location, directory.filePath(QStringLiteral("reopened.sqlite")),
+                           &reopenedSettings, &reopenedProfiles);
+    QCOMPARE(reopened.interval(), 30);
+    reopenedProfiles.setActive(QStringLiteral("default"));
+    QCOMPARE(reopened.interval(), 10);
 }
 
 void MapViewTest::revealsRecordingKeyboardFocus()
