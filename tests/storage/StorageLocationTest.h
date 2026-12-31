@@ -38,4 +38,5 @@ private slots:
     void escapedLocalUrlRoundTrip();
     void explicitSettingsFilesAreIndependent();
     void legacyStorageInspectionIsReadOnly();
+    void recoveryCandidateInspectionIsReadOnly();
 };

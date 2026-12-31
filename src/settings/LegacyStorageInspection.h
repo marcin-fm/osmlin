@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QFileInfo>
+#include <QDir>
 #include <QSettings>
 #include <QStringList>
 
@@ -8,6 +9,15 @@
 inline QString legacyStorageProblem(const QString &fileName)
 {
     const QFileInfo file(fileName);
+    auto parent = file.absoluteDir();
+    for (;;) {
+        const QFileInfo directory(parent.absolutePath());
+        if (directory.isSymLink())
+            return QStringLiteral("Legacy configuration has a symbolic link parent.");
+        const auto previous = parent.absolutePath();
+        if (!parent.cdUp() || parent.absolutePath() == previous)
+            break;
+    }
     if (file.isSymLink())
         return QStringLiteral("Legacy configuration is a symbolic link.");
     if (!file.exists())

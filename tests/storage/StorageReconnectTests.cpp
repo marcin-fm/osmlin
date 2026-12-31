@@ -2,12 +2,28 @@
 #include "StorageLocationTest.h"
 #include "StorageTestFiles.h"
 #include "settings/LegacyStorageInspection.h"
+#include "settings/StorageRecoveryCandidate.h"
 
 #include <QDir>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QtTest>
+
+void StorageLocationTest::recoveryCandidateInspectionIsReadOnly()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto before = QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+    const auto candidate = inspectStorageRecoveryCandidate(root.path());
+    QVERIFY2(candidate.error.isEmpty(), qPrintable(candidate.error));
+    QCOMPARE(candidate.path, QFileInfo(root.path()).canonicalFilePath());
+    QVERIFY(!candidate.device.isEmpty());
+    QVERIFY(!inspectStorageRecoveryCandidate(QStringLiteral("relative")).error.isEmpty());
+    QVERIFY(!inspectStorageRecoveryCandidate(root.filePath(QStringLiteral("missing"))).error.isEmpty());
+    QVERIFY(!inspectStorageRecoveryCandidate(QStringLiteral("/")).error.isEmpty());
+    QCOMPARE(QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), before);
+}
 
 void StorageLocationTest::legacyStorageInspectionIsReadOnly()
 {
@@ -79,6 +95,9 @@ void StorageLocationTest::legacyStorageInspectionIsReadOnly()
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), pending);
     file.close();
+    const auto parentLink = root.filePath(QStringLiteral("linked-data"));
+    QVERIFY(QFile::link(root.filePath(QStringLiteral("data")), parentLink));
+    QVERIFY(!legacyStorageProblem(parentLink + QStringLiteral("/missing.conf")).isEmpty());
 
     const auto corruptPath = root.filePath(QStringLiteral("corrupt.conf"));
     QFile corrupt(corruptPath);
