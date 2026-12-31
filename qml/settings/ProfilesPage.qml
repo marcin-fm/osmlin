@@ -258,45 +258,14 @@ Kirigami.ScrollablePage {
                 deleteProfile.open()
             }
         }
-        ProfileSwitch {
-            objectName: "rememberApplicationProfile"
-            visible: !page.configureOnly && !page.compactLayout
-            Kirigami.FormData.label: qsTr("Startup:")
-            text: qsTr("Use last profile")
-            checked: page.profiles.rememberLast
-            onToggled: page.profiles.rememberLast = checked
-        }
-        RowLayout {
-            visible: !page.configureOnly && !page.compactLayout
-            Kirigami.FormData.label: qsTr("Default profile:")
-            AvailableProfileCombo {
-                id: startupProfile
-                objectName: "startupApplicationProfile"
-                profileOptions: page.availableProfileOptions
-                Accessible.name: qsTr("Default profile")
-                enabled: !page.profiles.rememberLast
-                currentValue: page.profiles.startup
-                onActivated: page.profiles.startup = currentValue
-                contentItem: QQC.Label {
-                    leftPadding: startupProfile.mirrored ? 0 : Kirigami.Units.mediumSpacing
-                    rightPadding: startupProfile.mirrored ? Kirigami.Units.mediumSpacing : 0
-                    text: startupProfile.displayText
-                    font: startupProfile.font
-                    color: startupProfile.enabled ? page.Kirigami.Theme.textColor
-                                                  : Qt.alpha(page.Kirigami.Theme.textColor, 0.72)
-                    verticalAlignment: Text.AlignVCenter
-                    elide: Text.ElideRight
-                }
-            }
-        }
-        QQC.Button {
+        ProfileStartupButton {
             objectName: "profileStartupMobile"
-            visible: !page.configureOnly && page.compactLayout
+            visible: !page.configureOnly
             Layout.fillWidth: true
             Kirigami.FormData.label: qsTr("Default profile:")
-            text: page.profiles.rememberLast ? qsTr("Last used")
-                : (page.profiles.profiles.find(profile => profile.id === page.profiles.startup)?.label ?? "")
-            Accessible.name: qsTr("Default profile: %1").arg(text)
+            profiles: page.profiles
+            lastUsedText: qsTr("Last used")
+            accessibleFormat: qsTr("Default profile, all profiles: %1")
             onClicked: startupSheet.open()
         }
         QQC.Button {
@@ -528,7 +497,6 @@ Kirigami.ScrollablePage {
             onClicked: page.exportProfileRequested()
         }
         ColumnLayout {
-            id: availableProfiles
             visible: !page.configureOnly
             Kirigami.FormData.label: qsTr("Available profiles:")
             Layout.fillWidth: true
