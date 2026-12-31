@@ -11,6 +11,7 @@ Kirigami.ScrollablePage {
     id: page
     objectName: "widgetPanelPage"
     required property ApplicationProfiles profiles
+    property var averageSpeed
     required property string initialPanel
     required property string layout
     property bool recordingAvailable: false
@@ -59,6 +60,17 @@ Kirigami.ScrollablePage {
             objectName: "widgetProfileFullName"
             text: page.activeProfile?.label ?? ""
             wrapMode: Text.Wrap
+        }
+    }
+
+    AverageSpeedSettingsDialog {
+        id: averageDialog
+        profiles: page.profiles
+        averageSpeed: page.averageSpeed
+        onOptionsApplied: {
+            page.profiles.setWidgetPlacement("average_speed", page.selectedPanel)
+            page.profiles.setWidgetVisible("average_speed", true)
+            addDialog.close()
         }
     }
 
@@ -218,10 +230,14 @@ Kirigami.ScrollablePage {
                             catalogList.positionViewAtBeginning()
                             groupBack.forceActiveFocus()
                         } else {
-                            const id = modelData.widget.id
+                        const id = modelData.widget.id
+                        if (id === "average_speed") {
+                            averageDialog.openFor(modelData.widget)
+                        } else {
                             page.profiles.setWidgetPlacement(id, page.selectedPanel)
                             page.profiles.setWidgetVisible(id, true)
                             addDialog.close()
+                        }
                         }
                     }
                 }

@@ -317,11 +317,7 @@ Kirigami.ScrollablePage {
                             icon.name: "configure"
                             Accessible.name: qsTr("Average speed settings")
                             onClicked: {
-                                averageSlider.value = widgetRow.modelData.interval < 60
-                                    ? widgetRow.modelData.interval / 15 - 1
-                                    : widgetRow.modelData.interval / 60 + 2
-                                skipStops.checked = widgetRow.modelData.skipStops
-                                averageDialog.open()
+                                averageDialog.openFor(widgetRow.modelData)
                             }
                         }
                         QQC.ToolButton {
@@ -417,43 +413,10 @@ Kirigami.ScrollablePage {
         }
     }
 
-    QQC.Dialog {
+    AverageSpeedSettingsDialog {
         id: averageDialog
-        objectName: "averageSpeedSettingsDialog"
-        title: qsTr("Average speed")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(Math.max(0, (QQC.Overlay.overlay?.width ?? 390)
-                                 - Math.max(0, averageDialog.leftMargin) - Math.max(0, averageDialog.rightMargin)),
-                        Kirigami.Units.gridUnit * 23)
-        modal: true
-        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
-        onAccepted: page.profiles.setAverageSpeedOptions(averageSlider.seconds, skipStops.checked)
-        contentItem: ColumnLayout {
-            QQC.Label { id: averageIntervalLabel; text: qsTr("Time interval: %1").arg(averageSlider.seconds < 60
-                ? qsTr("%1 seconds").arg(averageSlider.seconds)
-                : qsTr("%1 minutes").arg(averageSlider.seconds / 60)) }
-            QQC.Slider {
-                id: averageSlider
-                objectName: "averageSpeedInterval"
-                Accessible.name: averageIntervalLabel.text
-                Layout.fillWidth: true
-                from: 0
-                to: 62
-                stepSize: 1
-                snapMode: QQC.Slider.SnapAlways
-                readonly property int seconds: value < 3 ? (value + 1) * 15 : (value - 2) * 60
-            }
-            QQC.CheckBox {
-                id: skipStops
-                objectName: "averageSpeedSkipStops"
-                text: qsTr("Skip stops")
-            }
-            QQC.Button {
-                objectName: "resetAverageSpeed"
-                text: qsTr("Reset average speed")
-                onClicked: page.averageSpeed?.reset()
-            }
-        }
+        profiles: page.profiles
+        averageSpeed: page.averageSpeed
     }
 
     QQC.Dialog {

@@ -210,6 +210,7 @@ Item {
         id: widgetPanelPage
         WidgetPanelPage {
             profiles: navigation.profiles
+            averageSpeed: navigation.averageSpeed
             vehicleMetricsAvailable: navigation.vehicleMetricsAvailable
             externalSensorsAvailable: navigation.externalSensorsAvailable
             developmentAvailable: navigation.developmentAvailable
