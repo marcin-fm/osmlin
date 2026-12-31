@@ -364,8 +364,11 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     const QPoint reopen = sceneCenter(item("editTrackActivity"));
     QTest::keyClick(window, Qt::Key_Escape);
     QVERIFY(!popup->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(none, "clicked"));
+    QCOMPARE(page->property("overviewRevision").toInt(), beforeEscape);
     tap(reopen);
-    QCOMPARE(noneClicked.count(), 0);
+    // The synthetic signal above is observed but cannot write while the popup exits.
+    QCOMPARE(noneClicked.count(), 1);
     QCOMPARE(page->property("overviewRevision").toInt(), beforeEscape);
     QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
     QCOMPARE(aboutToHide.count(), 1);
@@ -411,6 +414,12 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTRY_VERIFY(item("searchTrackActivities")->hasActiveFocus());
     QVERIFY(item("searchTrackActivities")->setProperty("text", QStringLiteral("no such activity xyz")));
     QTRY_VERIFY(item("noTrackActivities") && item("noTrackActivities")->isVisible());
+    none = item("clearTrackActivity");
+    QVERIFY(none && !none->isVisible());
+    const auto beforeFilteredClear = page->property("overviewRevision").toInt();
+    QVERIFY(QMetaObject::invokeMethod(none, "clicked"));
+    QCOMPARE(page->property("overviewRevision").toInt(), beforeFilteredClear);
+    QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
     QTest::keyClick(window, Qt::Key_Down);
     QVERIFY(item("searchTrackActivities")->hasActiveFocus());
     QVERIFY(item("searchTrackActivities")->setProperty("text", QString()));
