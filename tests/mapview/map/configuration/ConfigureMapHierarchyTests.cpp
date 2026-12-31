@@ -86,6 +86,10 @@ void MapViewTest::configureMapProfileTabsAndSections()
     QTRY_VERIFY(window->findChild<QObject *>(QStringLiteral("rasterDatabasePicker")));
     auto *picker = window->findChild<QObject *>(QStringLiteral("rasterDatabasePicker"));
     const int oldGeneration = picker->property("generation").toInt();
+    // A duplicate activation must not replace the live picker or open another.
+    QVERIFY(QMetaObject::invokeMethod(item("chooseRasterFolder"), "clicked"));
+    QCOMPARE(window->findChild<QObject *>(QStringLiteral("rasterDatabasePicker")), picker);
+    QVERIFY(!window->findChild<QObject *>(QStringLiteral("rasterFolderPicker")));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     const auto source = map->mapSource();

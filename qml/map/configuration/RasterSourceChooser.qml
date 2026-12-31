@@ -36,6 +36,8 @@ QtObject {
         onlineSourcesDialog.reject()
     }
     function openPicker(component) {
+        if (activePicker)
+            return
         const picker = component.createObject(chooser, { generation: selectionGeneration })
         activePicker = picker
         picker.open()
