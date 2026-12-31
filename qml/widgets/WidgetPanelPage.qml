@@ -46,6 +46,7 @@ Kirigami.ScrollablePage {
         height: Math.max(0, Math.min(parent.height - 2 * margins, Kirigami.Units.gridUnit * 30))
         title: qsTr("Add widget")
         modal: true
+        onAboutToShow: catalogSearch.clear()
         standardButtons: QQC.Dialog.Close
         contentItem: ColumnLayout {
             QQC.TextField {
@@ -68,6 +69,7 @@ Kirigami.ScrollablePage {
                                                   page.externalSensorsAvailable, page.developmentAvailable)
                         && widget.label.toLocaleLowerCase().includes(catalogSearch.text.trim().toLocaleLowerCase()))
                     visible: matches.length > 0
+                    height: visible ? implicitHeight : 0
                     Kirigami.Heading {
                         width: parent.width
                         level: 3

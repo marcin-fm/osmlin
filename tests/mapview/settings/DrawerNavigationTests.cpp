@@ -262,6 +262,15 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     }
     window->resize(originalSize);
     QVERIFY(!item("addPanelWidget-trip_recording_max_speed"));
+    auto *search = item("widgetCatalogSearch");
+    QVERIFY(search);
+    QVERIFY(search->setProperty("text", QStringLiteral("current TIME")));
+    QTRY_VERIFY(item("addPanelWidget-plain_time") && item("addPanelWidget-plain_time")->isVisible());
+    QTRY_VERIFY(!item("addPanelWidget-battery") || !item("addPanelWidget-battery")->isVisible());
+    QVERIFY(search->setProperty("text", QStringLiteral("no such widget")));
+    QTRY_VERIFY(!item("addPanelWidget-plain_time") || !item("addPanelWidget-plain_time")->isVisible());
+    QVERIFY(search->setProperty("text", QString()));
+    QTRY_VERIFY(item("addPanelWidget-plain_time") && item("addPanelWidget-plain_time")->isVisible());
     QVERIFY(QMetaObject::invokeMethod(addDialog, "close"));
     QTRY_VERIFY(!addDialog->property("opened").toBool());
     auto ids = [&profiles](const QString &orientation) {
