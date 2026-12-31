@@ -131,14 +131,27 @@ void AndroidProfilePreferences::restore(QSettings &settings, const QString &id, 
         put(appearance + u"labelLanguage", language);
     // Android records milliseconds; the recorder stores whole seconds.
     bool validInterval = false;
-    const double intervalMs = prefs.value("save_track_interval").toVariant().toDouble(&validInterval);
+    const auto rawInterval = prefs.value("save_global_track_interval");
+    const double intervalMs = rawInterval.toVariant().toDouble(&validInterval);
     if (validInterval && std::isfinite(intervalMs) && intervalMs >= 0 && intervalMs <= 300000
         && std::fmod(intervalMs, 1000.0) == 0) {
         const auto key = QStringLiteral("recording/options/%1").arg(id);
         auto options = settings.value(key).toMap();
         if (!onlyMissing || !options.contains(QStringLiteral("interval")))
             options.insert(QStringLiteral("interval"), int(intervalMs / 1000));
+        if (!onlyMissing)
+            options.remove(QStringLiteral("_archiveIntervalBaseline"));
         settings.setValue(key, options);
+    } else if (!rawInterval.isUndefined()) {
+        // Keep an unsupported value until the local interval actually changes.
+        const auto key = QStringLiteral("recording/options/%1").arg(id);
+        auto options = settings.value(key).toMap();
+        if (!options.contains(QStringLiteral("_archiveIntervalBaseline"))) {
+            QVariantMap baseline;
+            baseline.insert(QStringLiteral("value"), qBound(0, options.value(QStringLiteral("interval"), 5).toInt(), 300));
+            options.insert(QStringLiteral("_archiveIntervalBaseline"), baseline);
+            settings.setValue(key, options);
+        }
     }
     for (const auto &pref : recordingPreferences) {
         bool valid = false;
@@ -197,8 +210,12 @@ QJsonObject AndroidProfilePreferences::exportPreferences(const QSettings &settin
     const auto options = settings.value(QStringLiteral("recording/options/%1").arg(id)).toMap();
     bool validInterval = false;
     const int recordingSeconds = options.value(QStringLiteral("interval")).toInt(&validInterval);
-    if (validInterval && recordingSeconds >= 0 && recordingSeconds <= 300)
-        prefs.insert("save_track_interval", QString::number(recordingSeconds * 1000));
+    const auto baseline = options.value(QStringLiteral("_archiveIntervalBaseline")).toMap();
+    const bool unchangedUnsupported = !baseline.isEmpty()
+        && baseline.value(QStringLiteral("value")).toInt()
+            == qBound(0, options.value(QStringLiteral("interval"), 5).toInt(), 300);
+    if (!unchangedUnsupported && validInterval && recordingSeconds >= 0 && recordingSeconds <= 300)
+        prefs.insert("save_global_track_interval", QString::number(recordingSeconds * 1000));
     for (const auto &pref : recordingPreferences) {
         bool valid = false;
         const int value = options.value(QLatin1StringView(pref.optionKey)).toInt(&valid);

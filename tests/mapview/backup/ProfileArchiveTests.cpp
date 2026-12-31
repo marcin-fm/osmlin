@@ -3,6 +3,7 @@
 #include "mapview/location/TestPositionSource.h"
 
 #include "settings/ApplicationProfiles.h"
+#include "settings/AndroidProfilePreferences.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "location/MapLocation.h"
 #include "map/MapSession.h"
@@ -189,6 +190,43 @@ void ProfileArchiveGuiTest::roundTripsViewAngleVisibility()
 void ProfileArchiveGuiTest::importsAndroidProfiles()
 {
     const QTemporaryDir directory;
+    // Unknown or legacy navigation intervals are never treated as manual.
+    {
+        QSettings isolated(directory.filePath(QStringLiteral("intervals.ini")), QSettings::IniFormat);
+        const QString id = QStringLiteral("synthetic");
+        const QString optionsKey = QStringLiteral("recording/options/") + id;
+        const QString rawKey = QStringLiteral("profiles/androidPreferences/") + id;
+        const QJsonObject raw{{"save_track_interval", "12000"},
+                              {"save_global_track_interval", "1500"},
+                              {"future", "untouched"}};
+        isolated.setValue(optionsKey, QVariantMap{{"interval", 17}, {"distance", 4}});
+        isolated.setValue(rawKey, QJsonDocument(raw).toJson(QJsonDocument::Compact));
+        AndroidProfilePreferences::restore(isolated, id, raw);
+        auto exported = AndroidProfilePreferences::exportPreferences(isolated, id);
+        QCOMPARE(exported.value("save_track_interval"), raw.value("save_track_interval"));
+        QCOMPARE(exported.value("save_global_track_interval"), raw.value("save_global_track_interval"));
+        auto options = isolated.value(optionsKey).toMap();
+        options.insert(QStringLiteral("distance"), 9);
+        isolated.setValue(optionsKey, options);
+        isolated.sync();
+        QSettings reopened(isolated.fileName(), QSettings::IniFormat);
+        AndroidProfilePreferences::restore(reopened, id, raw, true);
+        exported = AndroidProfilePreferences::exportPreferences(reopened, id);
+        QCOMPARE(exported.value("save_global_track_interval"), raw.value("save_global_track_interval"));
+        options = reopened.value(optionsKey).toMap();
+        options.insert(QStringLiteral("interval"), 45);
+        reopened.setValue(optionsKey, options);
+        exported = AndroidProfilePreferences::exportPreferences(reopened, id);
+        QCOMPARE(exported.value("save_track_interval"), raw.value("save_track_interval"));
+        QCOMPARE(exported.value("save_global_track_interval").toString(), QStringLiteral("45000"));
+        QCOMPARE(exported.value("future").toString(), QStringLiteral("untouched"));
+        QSettings reimport(directory.filePath(QStringLiteral("intervals-reimport.ini")), QSettings::IniFormat);
+        AndroidProfilePreferences::restore(reimport, id, exported);
+        QCOMPARE(reimport.value(optionsKey).toMap().value("interval").toInt(), 45);
+        QSettings legacy(directory.filePath(QStringLiteral("legacy.ini")), QSettings::IniFormat);
+        AndroidProfilePreferences::restore(legacy, id, QJsonObject{{"save_track_interval", "12000"}});
+        QVERIFY(!legacy.value(optionsKey).toMap().contains(QStringLiteral("interval")));
+    }
     const auto path = directory.filePath(QStringLiteral("reference.osf"));
     QVERIFY(writeProfiles(path));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
