@@ -9,7 +9,7 @@
 #include "tracks/Tracks.h"
 #include "location/MapLocation.h"
 #include "map/LocationRadius.h"
-#include "map/RouteConePolicy.h"
+#include "map/location/RouteConePolicy.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "settings/ApplicationProfiles.h"
 #include "search/CoordinateFormats.h"

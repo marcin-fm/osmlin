@@ -3,9 +3,8 @@
 #include "routing/RoutePlanner.h"
 
 namespace RouteConePolicy {
-// A route remains in planning while picking endpoints, calculating, ready,
-// failed, or paused. Active guidance is not route planning, even when the
-// last calculation state is Ready.
+// Treat non-guiding route states as planning for the location cone. Failed
+// recovery is an approximation; Android has a separate route-planning flag.
 inline bool suppressCompassUp(bool compassUp, bool linked, RoutePlanner::State state, bool guiding)
 {
     const bool planning = state != RoutePlanner::Idle && !guiding;

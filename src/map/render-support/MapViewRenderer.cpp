@@ -7,7 +7,7 @@
 #include "map/open/MapOpenRequests.h"
 #include "tracks/recording/TrackRecorder.h"
 #include "map/LocationRadius.h"
-#include "map/RouteConePolicy.h"
+#include "map/location/RouteConePolicy.h"
 #include "MapViewRendererFactory.h"
 #include "map/camera/AutoZoom.h"
 #include "PinLayerOwner.h"
