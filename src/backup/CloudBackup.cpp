@@ -69,6 +69,7 @@ void CloudBackup::begin(const QString &email, bool signIn)
         emit changed();
         return;
     }
+    m_syncPreferences.accountChanged();
     m_email = candidate;
     m_signIn = signIn;
     m_state = SignedOut;
@@ -540,6 +541,7 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
             success = body.value(QStringLiteral("status")).toString() == u"ok";
             if (success) {
                 m_settings.setValue(codeSentKey(), QDateTime::currentMSecsSinceEpoch());
+                m_syncPreferences.accountChanged();
                 m_state = CodeRequired;
             }
             break;
@@ -670,6 +672,7 @@ bool CloudBackup::setDevice(const QJsonObject &body)
         return false;
     m_device = device;
     m_token = token;
+    m_syncPreferences.accountChanged();
     m_state = SignedIn;
     return true;
 }

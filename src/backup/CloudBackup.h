@@ -28,6 +28,8 @@ class CloudBackup : public QObject
     Q_PROPERTY(QString email READ email NOTIFY changed FINAL)
     Q_PROPERTY(QString error READ error NOTIFY changed FINAL)
     Q_PROPERTY(QString preferenceError READ preferenceError NOTIFY changed FINAL)
+    Q_PROPERTY(QString preferenceAction READ preferenceAction NOTIFY changed FINAL)
+    Q_PROPERTY(QVariantMap pendingOptOuts READ pendingOptOuts NOTIFY changed FINAL)
     Q_PROPERTY(QString result READ result NOTIFY changed FINAL)
     Q_PROPERTY(bool busy READ busy NOTIFY changed FINAL)
     Q_PROPERTY(QVariantList files READ files NOTIFY changed FINAL)
@@ -49,6 +51,9 @@ public:
     QString email() const { return m_email; }
     QString error() const { return m_error; }
     QString preferenceError() const { return m_syncPreferences.error(); }
+    QString preferenceAction() const { return m_state == SignedIn ? m_syncPreferences.actionToken() : QString(); }
+    QVariantMap pendingOptOuts() const;
+    Q_INVOKABLE void retryOptOut(const QString &type, const QString &token);
     QString result() const { return m_result; }
     bool busy() const { return m_request.busy(); }
     QVariantList files() const { return m_inventory.files(); }

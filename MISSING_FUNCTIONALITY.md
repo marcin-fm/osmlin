@@ -550,6 +550,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Back up and restore global settings through the cloud.
   - [x] Upload and restore navigation history independently of search history.
   - [x] Complete automatic synchronization and per-category settings.
+    - [x] Keep unsaved cloud opt-outs off for the current process and offer a separate retry for each setting.
     - [x] Resume GPX and favorites sync after an app restart without re-uploading unchanged data.
     - [x] Retain failed items for retry and recheck remote changes before uploading.
   - [ ] Support remote deletion, trash, historical versions and local/remote conflict resolution.
