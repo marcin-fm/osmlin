@@ -58,6 +58,7 @@ public:
     QVariantList profileIcons() const;
     QString active() const { return m_active; }
     quint64 activeGeneration() const { return m_activeGeneration; }
+    Q_INVOKABLE QString activeToken() const { return QString::number(m_activeGeneration); }
     QString routingProfile() const;
     QString routingProfileFor(const QString &id) const;
     QString startup() const { return m_startup; }
