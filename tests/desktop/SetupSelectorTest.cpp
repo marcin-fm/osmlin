@@ -782,7 +782,23 @@ private slots:
         }
         QVERIFY(installed);
         QVERIFY(!succeeded);
-        const bool detachedUnchanged = snapshot(replaced + "-original") == detached;
+        const auto detachedAfter = snapshot(replaced + "-original");
+        const bool detachedUnchanged = detachedAfter == detached;
+        if (empty && replace == "destination") {
+            const QDir base(replaced + "-original");
+            const auto report = [&](const char *stage, const auto &tree) {
+                for (auto it = tree.cbegin(); it != tree.cend(); ++it) {
+                    const auto relative = base.relativeFilePath(it.key());
+                    if (it.value() == "dir")
+                        qInfo() << stage << relative << "directory";
+                    else
+                        qInfo() << stage << relative << "file bytes" << it.value().size() - 5
+                                << "hex" << it.value().mid(5).toHex();
+                }
+            };
+            report("detached before", detached);
+            report("detached after", detachedAfter);
+        }
         QVERIFY(QDir(f.root.path()).entryList({"move-stage-*"}, QDir::Dirs | QDir::Hidden).isEmpty());
         QDirIterator scratch(f.root.path(), {".osmlin-copy-*"}, QDir::Files | QDir::Hidden,
                              QDirIterator::Subdirectories);
