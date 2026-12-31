@@ -326,6 +326,12 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QCOMPARE(profiles.widgets(), beforeCancel);
     QVERIFY(CheckedTouch::tapControl(window, touch, add));
     QTRY_VERIFY(addDialog->property("opened").toBool());
+    profiles.setActive(profileA);
+    QTRY_VERIFY(!addDialog->property("visible").toBool());
+    profiles.setActive(QStringLiteral("default"));
+    QVERIFY(!addDialog->property("visible").toBool());
+    QVERIFY(CheckedTouch::tapControl(window, touch, add));
+    QTRY_VERIFY(addDialog->property("opened").toBool());
     QVERIFY(search->setProperty("text", QStringLiteral("average speed")));
     QTRY_VERIFY(item("addPanelWidget-average_speed") && item("addPanelWidget-average_speed")->isVisible());
     auto *averageChoice = item("addPanelWidget-average_speed");
@@ -333,16 +339,24 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     auto *speedDialog = window->findChild<QObject *>(QStringLiteral("averageSpeedSettingsDialog"));
     QVERIFY(speedDialog);
     QTRY_VERIFY(speedDialog->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(speedDialog, "reject"));
+    QTRY_VERIFY(!speedDialog->property("visible").toBool());
+    QVERIFY(addDialog->property("opened").toBool());
+    QCOMPARE(search->property("text").toString(), QStringLiteral("average speed"));
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("addPanelWidget-average_speed")));
+    QTRY_VERIFY(speedDialog->property("opened").toBool());
     auto *takeStops = item("averageSpeedTakeStops");
     QVERIFY(takeStops && CheckedTouch::tapControl(window, touch, takeStops));
     const auto defaultBeforeSwitch = profiles.widgets();
     profiles.setActive(profileA);
     const auto otherBefore = profiles.widgets();
     QTRY_VERIFY(!speedDialog->property("visible").toBool());
+    QTRY_VERIFY(!addDialog->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(speedDialog, "accept"));
     QCOMPARE(profiles.widgets(), otherBefore);
     profiles.setActive(QStringLiteral("default"));
     QCOMPARE(profiles.widgets(), defaultBeforeSwitch);
+    QVERIFY(!addDialog->property("visible").toBool());
     auto ids = [&profiles](const QString &orientation) {
         QStringList result;
         for (const auto &widget : profiles.widgetsForLayout(orientation))
@@ -363,7 +377,13 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     expected.swapItemsAt(first, last);
     auto *moveDown = item("panelEditorMoveDown-trueBearing");
     QVERIFY(moveDown && moveDown->isEnabled());
+    qInfo() << "REORDER_STATE" << addDialog->property("visible") << addDialog->property("opened")
+            << speedDialog->property("visible") << window->activeFocusItem() << ids(layout);
+    QSignalSpy movePressed(moveDown, SIGNAL(pressed()));
+    QSignalSpy moveClicked(moveDown, SIGNAL(clicked()));
     QVERIFY(CheckedTouch::tapControl(window, touch, moveDown));
+    qInfo() << "REORDER_RECEIVER" << movePressed.count() << moveClicked.count() << window->mouseGrabberItem()
+            << addDialog->property("visible") << ids(layout);
     QTRY_COMPARE(ids(layout), expected);
     QCOMPARE(ids(QStringLiteral("landscape")), landscapeBefore);
     QCOMPARE(settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList()

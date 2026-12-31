@@ -2,13 +2,18 @@ import QtQuick
 import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import Osmlin
 
 QQC.Dialog {
     id: dialog
     required property var profiles
-    property var averageSpeed
+    property AverageSpeed averageSpeed
     property string editingProfile: ""
-    signal optionsApplied
+    property string editingProfileName: ""
+    property int editGeneration: 0
+    property bool allowReset: false
+    property bool editValid: false
+    signal optionsApplied(string profile, int generation)
 
     objectName: "averageSpeedSettingsDialog"
     title: qsTranslate("WidgetsPage", "Average speed")
@@ -21,25 +26,41 @@ QQC.Dialog {
 
     function openFor(widget) {
         editingProfile = profiles.active
+        editingProfileName = profiles.profiles.find(profile => profile.id === editingProfile)?.label ?? ""
+        ++editGeneration
+        editValid = true
         averageSlider.value = widget.interval < 60 ? widget.interval / 15 - 1 : widget.interval / 60 + 2
         takeStops.checked = !widget.skipStops
         open()
     }
 
     onAccepted: {
-        if (editingProfile !== profiles.active)
+        if (!editValid || editingProfile !== profiles.active)
             return
-        profiles.setAverageSpeedOptions(averageSlider.seconds, !takeStops.checked)
-        optionsApplied()
+        const profile = editingProfile
+        const generation = editGeneration
+        editValid = false
+        if (profiles.setAverageSpeedOptions(averageSlider.seconds, !takeStops.checked)
+                && profiles.active === profile && editGeneration === generation)
+            optionsApplied(profile, generation)
     }
+    onRejected: editValid = false
     Connections {
         target: dialog.profiles
         function onActiveChanged() {
+            ++dialog.editGeneration
             if (dialog.visible && dialog.editingProfile !== dialog.profiles.active)
                 dialog.reject()
         }
     }
     contentItem: ColumnLayout {
+        QQC.Label {
+            objectName: "averageSpeedEditingProfile"
+            Layout.fillWidth: true
+            text: qsTr("Profile: %1").arg(dialog.editingProfileName)
+            wrapMode: Text.Wrap
+            Accessible.name: text
+        }
         QQC.Label {
             id: averageIntervalLabel
             text: qsTranslate("WidgetsPage", "Time interval: %1").arg(averageSlider.seconds < 60
@@ -64,9 +85,10 @@ QQC.Dialog {
         }
         QQC.Button {
             objectName: "resetAverageSpeed"
+            visible: dialog.allowReset
             text: qsTranslate("WidgetsPage", "Reset average speed")
             onClicked: {
-                if (dialog.editingProfile === dialog.profiles.active)
+                if (dialog.editValid && dialog.visible && dialog.editingProfile === dialog.profiles.active)
                     dialog.averageSpeed?.reset()
             }
         }

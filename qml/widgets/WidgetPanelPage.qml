@@ -11,7 +11,7 @@ Kirigami.ScrollablePage {
     id: page
     objectName: "widgetPanelPage"
     required property ApplicationProfiles profiles
-    property var averageSpeed
+    property AverageSpeed averageSpeed
     required property string initialPanel
     required property string layout
     property bool recordingAvailable: false
@@ -25,6 +25,15 @@ Kirigami.ScrollablePage {
     readonly property var orderedWidgets: ordered(profiles.widgets, layout)
     readonly property var visibleWidgets: orderedWidgets.filter(widget => widget.enabled && widget.placement === selectedPanel)
     signal closeRequested
+
+    Connections {
+        target: page.profiles
+        function onActiveChanged() {
+            ++addDialog.navigationGeneration
+            averageDialog.reject()
+            addDialog.close()
+        }
+    }
 
     function ordered(catalog, orientation) {
         return catalog.length ? profiles.widgetsForLayout(orientation) : []
@@ -67,8 +76,13 @@ Kirigami.ScrollablePage {
         id: averageDialog
         profiles: page.profiles
         averageSpeed: page.averageSpeed
-        onOptionsApplied: {
-            page.profiles.setWidgetPlacement("average_speed", page.selectedPanel)
+        onOptionsApplied: (profile, generation) => {
+            if (page.profiles.active !== profile || averageDialog.editGeneration !== generation)
+                return
+            if (!page.profiles.setWidgetPlacement("average_speed", page.selectedPanel))
+                return
+            if (page.profiles.active !== profile || averageDialog.editGeneration !== generation)
+                return
             page.profiles.setWidgetVisible("average_speed", true)
             addDialog.close()
         }

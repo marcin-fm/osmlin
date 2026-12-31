@@ -417,6 +417,7 @@ Kirigami.ScrollablePage {
         id: averageDialog
         profiles: page.profiles
         averageSpeed: page.averageSpeed
+        allowReset: true
     }
 
     QQC.Dialog {

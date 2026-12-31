@@ -23,7 +23,7 @@ Item {
     required property Tracks tracks
     required property TrackRecorder recorder
     required property BundledPlugins plugins
-    required property real averageSpeed
+    required property AverageSpeed averageSpeed
     required property bool vehicleMetricsAvailable
     required property bool externalSensorsAvailable
     required property bool developmentAvailable
