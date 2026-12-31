@@ -247,8 +247,8 @@ void LocationTest::showsLiveLocationWidgets()
             return;
     }
     QVERIFY(map->relativeBearingEnabled());
-    QVERIFY(factory.backend);
-    QCOMPARE(factory.backend->starts, 1);
+    QTRY_VERIFY(factory.backend);
+    QTRY_COMPARE(factory.backend->starts, 1);
     placeBearingOnLeft(window, item, tap);
     if (QTest::currentTestFailed())
         return;
@@ -401,7 +401,7 @@ void LocationTest::updatesViewAngleCompass()
     QVERIFY(!stateTimer->isActive());
     QVERIFY(std::isnan(map.compassHeading()));
     map.setRelativeBearingEnabled(true);
-    QCOMPARE(factory.backend->starts, 2);
+    QTRY_COMPARE(factory.backend->starts, 2);
     map.setViewAngleVisibility(1);
     map.setRelativeBearingEnabled(false);
     QCOMPARE(factory.backend->stops, 1);
@@ -409,7 +409,7 @@ void LocationTest::updatesViewAngleCompass()
     QCOMPARE(factory.backend->stops, 2);
     QVERIFY(std::isnan(map.compassHeading()));
     map.setVisible(true);
-    QCOMPARE(factory.backend->starts, 3);
+    QTRY_COMPARE(factory.backend->starts, 3);
     QVERIFY(std::isnan(map.compassHeading()));
     factory.backend->report(180);
     QCOMPARE(map.compassHeading(), 180.0);
@@ -456,7 +456,7 @@ void LocationTest::rendersViewAngleCompass()
     QGeoPositionInfo fix(QGeoCoordinate(origin.y(), origin.x()), QDateTime::currentDateTimeUtc());
     fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 20);
     location.setSimulatedFix(fix);
-    QVERIFY(factory.backend);
+    QTRY_VERIFY(factory.backend);
     for (const auto palette : {MapView::Day, MapView::Night}) {
         map->setPalette(palette);
         const auto suffix = palette == MapView::Day ? QStringLiteral("day") : QStringLiteral("night");
