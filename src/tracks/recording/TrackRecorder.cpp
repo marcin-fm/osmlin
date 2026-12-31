@@ -319,11 +319,12 @@ bool TrackRecorder::setOptions(int interval, int minimumDistance, int maximumAcc
     if (interval == m_interval && minimumDistance == m_minimumDistance
         && maximumAccuracy == m_maximumAccuracy && minimumSpeed == m_minimumSpeed)
         return true;
+    const bool intervalEdited = interval != m_interval;
     m_interval = interval;
     m_minimumDistance = minimumDistance;
     m_maximumAccuracy = maximumAccuracy;
     m_minimumSpeed = minimumSpeed;
-    saveOptions();
+    saveOptions(false, intervalEdited);
     emit optionsChanged();
     return true;
 }
@@ -370,11 +371,13 @@ QVariantList TrackRecorder::activityOptions() const
     return TrackActivity::options();
 }
 
-void TrackRecorder::saveOptions(bool saveActivity)
+void TrackRecorder::saveOptions(bool saveActivity, bool intervalEdited)
 {
     if (m_settings) {
         const auto key = optionsKey(m_profiles);
         auto options = m_settings->value(key).toMap();
+        if (intervalEdited)
+            options.insert(QStringLiteral("_archiveIntervalBaseline"), QVariantMap{{QStringLiteral("edited"), true}});
         options.insert(QStringLiteral("interval"), m_interval);
         options.insert(QStringLiteral("distance"), m_minimumDistance);
         options.insert(QStringLiteral("accuracy"), m_maximumAccuracy);
