@@ -568,8 +568,8 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
     if (QTest::currentTestFailed())
         return;
     saveScreenshot(window, QStringLiteral("phone-average-speed-settings.png"));
-    QTRY_VERIFY(item(QStringLiteral("averageSpeedSkipStops")));
-    QVERIFY(tap(QStringLiteral("averageSpeedSkipStops")));
+    QTRY_VERIFY(item(QStringLiteral("averageSpeedTakeStops")));
+    QVERIFY(tap(QStringLiteral("averageSpeedTakeStops")));
     QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
     auto averageWidget = [&profiles] {
         for (const auto &value : profiles.widgets())

@@ -7,6 +7,7 @@ QQC.Dialog {
     id: dialog
     required property var profiles
     property var averageSpeed
+    property string editingProfile: ""
     signal optionsApplied
 
     objectName: "averageSpeedSettingsDialog"
@@ -19,14 +20,24 @@ QQC.Dialog {
     standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
 
     function openFor(widget) {
+        editingProfile = profiles.active
         averageSlider.value = widget.interval < 60 ? widget.interval / 15 - 1 : widget.interval / 60 + 2
         takeStops.checked = !widget.skipStops
         open()
     }
 
     onAccepted: {
+        if (editingProfile !== profiles.active)
+            return
         profiles.setAverageSpeedOptions(averageSlider.seconds, !takeStops.checked)
         optionsApplied()
+    }
+    Connections {
+        target: dialog.profiles
+        function onActiveChanged() {
+            if (dialog.visible && dialog.editingProfile !== dialog.profiles.active)
+                dialog.reject()
+        }
     }
     contentItem: ColumnLayout {
         QQC.Label {
@@ -54,7 +65,10 @@ QQC.Dialog {
         QQC.Button {
             objectName: "resetAverageSpeed"
             text: qsTranslate("WidgetsPage", "Reset average speed")
-            onClicked: dialog.averageSpeed?.reset()
+            onClicked: {
+                if (dialog.editingProfile === dialog.profiles.active)
+                    dialog.averageSpeed?.reset()
+            }
         }
     }
 }
