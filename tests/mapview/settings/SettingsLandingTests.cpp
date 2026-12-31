@@ -52,18 +52,27 @@ ApplicationWindow {
     auto *startup = page->findChild<QObject *>(QStringLiteral("globalSettingsStartupEditor"));
     auto *language = page->findChild<QObject *>(QStringLiteral("globalSettingsLanguage"));
     auto *storage = page->findChild<QObject *>(QStringLiteral("globalSettingsStorage"));
+    auto *history = page->findChild<QObject *>(QStringLiteral("globalSettingsHistory"));
     auto *sheet = page->findChild<QObject *>(QStringLiteral("profileStartupSheet"));
-    QVERIFY(startup && language && storage && sheet);
+    QVERIFY(startup && language && storage && history && sheet);
     QVERIFY(!startup->property("visible").toBool());
     QVERIFY(!sheet->property("visible").toBool());
     QVERIFY(language->property("visible").toBool());
     QVERIFY(storage->property("visible").toBool());
+    QVERIFY(!history->property("visible").toBool());
     QSignalSpy languageRequested(page, SIGNAL(languageRequested()));
     QSignalSpy storageRequested(page, SIGNAL(storageRequested()));
+    QSignalSpy historyRequested(page, SIGNAL(historyRequested()));
     QVERIFY(QMetaObject::invokeMethod(language, "clicked"));
     QVERIFY(QMetaObject::invokeMethod(storage, "clicked"));
     QCOMPARE(languageRequested.count(), 1);
     QCOMPARE(storageRequested.count(), 1);
+    QVERIFY(page->setProperty("historyAvailable", true));
+    QVERIFY(history->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(history, "clicked"));
+    QCOMPARE(historyRequested.count(), 1);
+    QVERIFY(page->setProperty("historyAvailable", false));
+    QVERIFY(!history->property("visible").toBool());
     QTest::qWait(100);
     QCOMPARE(warnings.count(), 0);
 }
