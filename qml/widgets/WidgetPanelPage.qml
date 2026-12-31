@@ -44,48 +44,71 @@ Kirigami.ScrollablePage {
         y: (parent.height - height) / 2
         width: Math.max(0, Math.min(parent.width - 2 * margins, Kirigami.Units.gridUnit * 24))
         height: Math.max(0, Math.min(parent.height - 2 * margins, Kirigami.Units.gridUnit * 30))
-        title: qsTr("Add widget")
+        title: qsTr("Add widget — %1").arg(page.title)
         modal: true
-        onAboutToShow: catalogSearch.clear()
+        onAboutToShow: {
+            catalogSearch.clear()
+            catalogList.positionViewAtBeginning()
+        }
         standardButtons: QQC.Dialog.Close
         contentItem: ColumnLayout {
-            QQC.TextField {
-                id: catalogSearch
-                objectName: "widgetCatalogSearch"
+            RowLayout {
                 Layout.fillWidth: true
-                placeholderText: qsTr("Search widgets")
+                QQC.TextField {
+                    id: catalogSearch
+                    objectName: "widgetCatalogSearch"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Search widgets")
+                    onTextChanged: catalogList.positionViewAtBeginning()
+                }
+                QQC.ToolButton {
+                    objectName: "widgetCatalogClear"
+                    icon.name: "edit-clear"
+                    Accessible.name: qsTr("Clear search")
+                    enabled: catalogSearch.length > 0
+                    onClicked: catalogSearch.clear()
+                }
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                visible: catalogList.count === 0
+                text: catalogSearch.text.trim().length ? qsTr("No matching widgets") : qsTr("No widgets available")
+                wrapMode: Text.Wrap
             }
             ListView {
+                id: catalogList
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                model: WidgetPanels.categories()
+                model: WidgetPanels.categories().map(category => ({
+                    key: category.key, title: category.title,
+                    matches: page.profiles.widgets.filter(widget =>
+                        widget.panel === category.key && widget.placement !== undefined && !widget.enabled
+                        && WidgetPanels.available(widget.panel, page.recordingAvailable, page.vehicleMetricsAvailable,
+                                                  page.externalSensorsAvailable, page.developmentAvailable)
+                        && (!catalogSearch.text.trim().length
+                            || widget.label.toLocaleLowerCase().includes(catalogSearch.text.trim().toLocaleLowerCase())
+                            || category.title.toLocaleLowerCase().includes(catalogSearch.text.trim().toLocaleLowerCase())))
+                })).filter(category => category.matches.length)
                 delegate: Column {
                     required property var modelData
                     width: ListView.view.width
-                    readonly property var matches: page.profiles.widgets.filter(widget =>
-                        widget.panel === modelData.key && widget.placement !== undefined && !widget.enabled
-                        && WidgetPanels.available(widget.panel, page.recordingAvailable, page.vehicleMetricsAvailable,
-                                                  page.externalSensorsAvailable, page.developmentAvailable)
-                        && widget.label.toLocaleLowerCase().includes(catalogSearch.text.trim().toLocaleLowerCase()))
-                    visible: matches.length > 0
-                    height: visible ? implicitHeight : 0
                     Kirigami.Heading {
                         width: parent.width
                         level: 3
                         text: parent.modelData.title
-                        visible: parent.visible
                     }
                     Repeater {
-                        model: parent.matches
+                        model: parent.modelData.matches
                         QQC.ItemDelegate {
                             required property var modelData
                             width: parent.width
                             text: modelData.label
                             objectName: "addPanelWidget-" + modelData.id
                             onClicked: {
-                                page.profiles.setWidgetPlacement(modelData.id, page.selectedPanel)
-                                page.profiles.setWidgetVisible(modelData.id, true)
+                                const id = modelData.id
+                                page.profiles.setWidgetPlacement(id, page.selectedPanel)
+                                page.profiles.setWidgetVisible(id, true)
                                 addDialog.close()
                             }
                         }
