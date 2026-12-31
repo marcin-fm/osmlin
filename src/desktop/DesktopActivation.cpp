@@ -80,20 +80,22 @@ DesktopActivation::StartResult DesktopActivation::startForSetup(
     return result;
 }
 
+bool DesktopActivation::ownsSetupDirectory(const QString &root) const
+{
+    quint64 rootDevice, rootInode, lockDevice, lockInode;
+    return root == m_configDir && m_identityCaptured && m_lock.isLocked()
+        && identity(QFile::encodeName(m_configDir), true, rootDevice, rootInode)
+        && identity(QFile::encodeName(m_lock.fileName()), false, lockDevice, lockInode)
+        && rootDevice == m_rootDevice && rootInode == m_rootInode
+        && lockDevice == m_lockDevice && lockInode == m_lockInode;
+}
+
 SetupInventory DesktopActivation::inspectOwnedSetup() const
 {
-    const auto unchanged = [this] {
-        quint64 rootDevice, rootInode, lockDevice, lockInode;
-        return m_identityCaptured && m_lock.isLocked()
-            && identity(QFile::encodeName(m_configDir), true, rootDevice, rootInode)
-            && identity(QFile::encodeName(m_lock.fileName()), false, lockDevice, lockInode)
-            && rootDevice == m_rootDevice && rootInode == m_rootInode
-            && lockDevice == m_lockDevice && lockInode == m_lockInode;
-    };
-    if (!unchanged())
+    if (!ownsSetupDirectory(m_configDir))
         return SetupInventory::Unavailable;
     const auto result = inspectLockedSetupInventory(QFile::encodeName(m_configDir), m_lock);
-    return unchanged() ? result : SetupInventory::Unavailable;
+    return ownsSetupDirectory(m_configDir) ? result : SetupInventory::Unavailable;
 }
 
 void DesktopActivation::setReady(QObject *context, Handler handler)

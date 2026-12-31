@@ -26,6 +26,7 @@ public:
     void release();
     // Advisory only; this does not authorize setup or storage access.
     SetupInventory inspectOwnedSetup() const;
+    bool ownsSetupDirectory(const QString &root) const;
 
 private:
     friend class ActivationLifetimeTest;
