@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls as QQC
+import QtQuick.Window
 import Osmlin
 
 MapView {
@@ -240,9 +241,9 @@ MapView {
     }
 
     Connections {
-        target: map.window
+        target: map.Window.window
         function onActiveChanged() {
-            if (!map.window.active)
+            if (!map.Window.window.active)
                 map.cancelInterruptedGesture()
         }
     }
