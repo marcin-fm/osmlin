@@ -25,6 +25,7 @@ private slots:
     void changesUnitsOnDesktop();
     void opensSettingsLanding_data();
     void opensSettingsLanding();
+    void globalSettingsWithoutProfiles();
     void roundTripsCoordinateFormats();
     void checksTaggedSwissGrids();
     void restoresNormalizedFormats();
