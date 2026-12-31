@@ -9,6 +9,7 @@
 #include "tracks/Tracks.h"
 #include "location/MapLocation.h"
 #include "map/LocationRadius.h"
+#include "map/location/RouteConePolicy.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "settings/ApplicationProfiles.h"
 #include "search/CoordinateFormats.h"
@@ -29,6 +30,55 @@
 
 using namespace MapViewTestSupport;
 using CheckedTouch::tapControl;
+
+void LocationTest::routeConeVisibilityTransitions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MapView map;
+    auto *planner = map.routePlanner();
+    const auto visible = [&](bool compassUp) {
+        return LocationRadius::viewAngleVisible(
+            LocationRadius::Both, false, false, true,
+            RouteConePolicy::suppressCompassUp(compassUp, true, planner->state(), planner->guiding()), 90);
+    };
+    QVERIFY(!visible(true));
+    QVERIFY(visible(false));
+    planner->begin();
+    QCOMPARE(planner->state(), RoutePlanner::PickStart);
+    QVERIFY(visible(true));
+    planner->choosePoint(QPointF(24.15, 56.92632));
+    QCOMPARE(planner->state(), RoutePlanner::PickDestination);
+    QVERIFY(visible(true));
+    planner->clear();
+    QCOMPARE(planner->state(), RoutePlanner::Idle);
+    QVERIFY(!visible(true));
+    QVERIFY(visible(false));
+
+    const auto path = directory.filePath(QStringLiteral("route.gpx"));
+    QVERIFY(MapDownloadFixtures::writeFile(path, QByteArrayLiteral(
+        R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="56.92632" lon="24.15"/><trkpt lat="56.92632" lon="24.17"/></trkseg></trk></gpx>)")));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(path)));
+    QVERIFY(planner->followTrack(&tracks, 0, -1, -1, {}));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QVERIFY(visible(true));
+    planner->startGuidance();
+    QTRY_VERIFY(planner->guiding());
+    QVERIFY(!visible(true));
+    QVERIFY(visible(false));
+    planner->pauseGuidance();
+    QTRY_VERIFY(planner->guidancePaused());
+    QVERIFY(!planner->guiding());
+    QVERIFY(visible(true));
+    planner->startGuidance();
+    QTRY_VERIFY(planner->guiding());
+    QVERIFY(!visible(true));
+    planner->clear();
+    QCOMPARE(planner->state(), RoutePlanner::Idle);
+    QVERIFY(!visible(true));
+    QVERIFY(visible(false));
+}
 
 enum class AccuracyRegion { OutsideMarker, Ring };
 

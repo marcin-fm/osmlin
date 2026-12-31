@@ -7,6 +7,7 @@
 #include "map/open/MapOpenRequests.h"
 #include "tracks/recording/TrackRecorder.h"
 #include "map/LocationRadius.h"
+#include "map/location/RouteConePolicy.h"
 #include "MapViewRendererFactory.h"
 #include "map/camera/AutoZoom.h"
 #include "PinLayerOwner.h"
@@ -209,7 +210,12 @@ public:
         m_locationRenderer.synchronize(fix, rawFix, routing, snapped,
                                        LocationRadius::Freshness::isFresh(
                                            rawFix.timestamp(), QDateTime::currentDateTimeUtc()),
-                                       view->m_locationRadiusVisibility);
+                                        view->m_locationRadiusVisibility, view->m_viewAngleVisibility,
+                                         RouteConePolicy::suppressCompassUp(
+                                             view->m_orientation == MapView::CompassDirection,
+                                             view->m_location && view->m_location->following(),
+                                             state, view->m_routePlanner.guiding()),
+                                        view->trueCompassHeading());
         m_routeRenderer.synchronizeEndpoints(view->m_routePlanner.routeStart(),
                                             view->m_routePlanner.accessibilityDestination());
         if (m_routeRenderer.revision() != view->m_routeRevision) {

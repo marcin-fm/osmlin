@@ -10,7 +10,8 @@
 #include <utility>
 
 void LocationRenderer::synchronize(const QGeoPositionInfo &fix, const QGeoPositionInfo &rawFix,
-                                   bool routing, bool snapped, bool fresh, int radiusOption)
+                                   bool routing, bool snapped, bool fresh, int radiusOption,
+                                   int viewAngleOption, bool compassUp, double heading)
 {
     if (m_snapped != snapped || m_fix != fix) {
         m_snapped = snapped;
@@ -18,6 +19,14 @@ void LocationRenderer::synchronize(const QGeoPositionInfo &fix, const QGeoPositi
         m_pending = true;
     }
     const bool moving = m_bearing.update(rawFix, routing, snapped, fresh);
+    const bool showHeading = fix.isValid()
+        && LocationRadius::viewAngleVisible(viewAngleOption, moving, snapped, fresh, compassUp, heading);
+    if (m_showHeading != showHeading || (showHeading && m_heading != heading)) {
+        m_showHeading = showHeading;
+        if (showHeading)
+            m_heading = heading;
+        m_pending = true;
+    }
     if (m_radiusOption != radiusOption || m_moving != moving) {
         m_radiusOption = radiusOption;
         m_moving = moving;
@@ -32,6 +41,7 @@ void LocationRenderer::update(OsmAnd::IMapRenderer &renderer, qreal scale)
     if (!m_fix.isValid()) {
         m_bearing.reset();
         renderer.setMyLocationRadiusInMeters(0);
+        renderer.setMyDirectionRadius(0);
         if (m_markers) {
             renderer.removeSymbolsProvider(m_markers);
             m_markers.reset();
@@ -62,6 +72,8 @@ void LocationRenderer::update(OsmAnd::IMapRenderer &renderer, qreal scale)
     renderer.setMyLocation31(point);
     renderer.setMyLocationColor(OsmAnd::FColorARGB(0.2f, 0.15f, 0.47f, 0.90f));
     renderer.setMyLocationRadiusInMeters(hasAccuracy ? accuracy : 0);
+    renderer.setMyDirection(m_showHeading ? float(m_heading) : 0);
+    renderer.setMyDirectionRadius(m_showHeading ? float(38 * scale) : 0);
     m_marker->setIsAccuracyCircleVisible(hasAccuracy);
     if (hasAccuracy)
         m_marker->setAccuracyCircleRadius(accuracy);

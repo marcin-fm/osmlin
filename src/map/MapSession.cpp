@@ -78,6 +78,15 @@ void MapSession::bindAppearance(const ApplicationProfiles *profiles)
     connect(&m_map, &MapView::locationRadiusVisibilityChanged, this, [this, appearanceKey] {
         m_settings.setValue(appearanceKey() + QStringLiteral("locationRadiusVisibility"), m_map.locationRadiusVisibility());
     });
+    const auto restoreViewAngle = [this, appearanceKey] {
+        bool ok = false;
+        const auto option = m_settings.value(appearanceKey() + QStringLiteral("viewAngleVisibility"), 1).toInt(&ok);
+        m_map.setViewAngleVisibility(ok && option >= 0 && option <= 3 ? option : 1);
+    };
+    bindProfile(this, profiles, restoreViewAngle);
+    connect(&m_map, &MapView::viewAngleVisibilityChanged, this, [this, appearanceKey] {
+        m_settings.setValue(appearanceKey() + QStringLiteral("viewAngleVisibility"), m_map.viewAngleVisibility());
+    });
     const auto restorePalette = [this, appearanceKey, profiles] {
         m_map.endMapModePreview();
         const auto profile = profiles ? profiles->active() : QStringLiteral("default");

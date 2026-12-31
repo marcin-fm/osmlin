@@ -43,6 +43,7 @@ public:
         reading->setAzimuth(angle);
         newReadingAvailable();
     }
+    void loseSensor() { sensorStopped(); }
     QCompassReading *reading;
     quint64 timestamp = 0;
     int starts = 0;
@@ -216,6 +217,7 @@ void LocationTest::showsLiveLocationWidgets()
     QVERIFY(window && QTest::qWaitForWindowActive(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
+    map->setViewAngleVisibility(0);
     QVERIFY(!factory.backend);
     const QList<QUrl> maps{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))};
     map->restoreMaps(maps, origin, 16);
@@ -245,8 +247,8 @@ void LocationTest::showsLiveLocationWidgets()
             return;
     }
     QVERIFY(map->relativeBearingEnabled());
-    QVERIFY(factory.backend);
-    QCOMPARE(factory.backend->starts, 1);
+    QTRY_VERIFY(factory.backend);
+    QTRY_COMPARE(factory.backend->starts, 1);
     placeBearingOnLeft(window, item, tap);
     if (QTest::currentTestFailed())
         return;
@@ -356,6 +358,135 @@ void LocationTest::showsLiveLocationWidgets()
         return widget.value(QStringLiteral("panel")) == QStringLiteral("location")
             && widget.value(QStringLiteral("enabled")).toBool();
     }));
+}
+
+void LocationTest::updatesViewAngleCompass()
+{
+    const QByteArray type(QCompass::sensorType);
+    const QByteArray identifier("osmlin-test-view-angle");
+    const auto previousDefault = QSensor::defaultSensorForType(type);
+    TestCompassFactory factory;
+    QSensorManager::registerBackend(type, identifier, &factory);
+    QSensorManager::setDefaultBackend(type, identifier);
+    const auto cleanup = qScopeGuard([&] {
+        QSensorManager::setDefaultBackend(type, previousDefault);
+        QSensorManager::unregisterBackend(type, identifier);
+    });
+    QQuickWindow window;
+    MapView map(window.contentItem());
+    map.setOrientation(MapView::NorthUp);
+    MapLocation location(new TestPositionSource);
+    map.setLocation(&location);
+    QVERIFY(!factory.backend);
+    location.beginSimulation();
+    QGeoPositionInfo fix(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc());
+    location.setSimulatedFix(fix);
+    QTRY_VERIFY(factory.backend);
+    QTRY_COMPARE(factory.backend->starts, 1);
+    factory.backend->report(90);
+    QCOMPARE(map.compassHeading(), 90.0);
+    QCOMPARE(map.orientation(), MapView::NorthUp);
+    // Simulate over two minutes of state checks without another sensor reading.
+    auto *stateTimer = map.findChild<QTimer *>(QStringLiteral("compassStateTimer"));
+    QVERIFY(stateTimer && stateTimer->isActive());
+    for (int i = 0; i < 25; ++i)
+        QVERIFY(QMetaObject::invokeMethod(stateTimer, "timeout", Qt::DirectConnection));
+    location.setSimulatedFix(QGeoPositionInfo(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc()));
+    QCOMPARE(map.compassHeading(), 90.0);
+    factory.backend->report(-1);
+    QVERIFY(std::isnan(map.compassHeading()));
+    factory.backend->report(0);
+    QCOMPARE(map.compassHeading(), 0.0);
+    map.setViewAngleVisibility(0);
+    QCOMPARE(factory.backend->stops, 1);
+    QVERIFY(!stateTimer->isActive());
+    QVERIFY(std::isnan(map.compassHeading()));
+    map.setRelativeBearingEnabled(true);
+    QTRY_COMPARE(factory.backend->starts, 2);
+    map.setViewAngleVisibility(1);
+    map.setRelativeBearingEnabled(false);
+    QCOMPARE(factory.backend->stops, 1);
+    map.setVisible(false);
+    QCOMPARE(factory.backend->stops, 2);
+    QVERIFY(std::isnan(map.compassHeading()));
+    map.setVisible(true);
+    QTRY_COMPARE(factory.backend->starts, 3);
+    QVERIFY(std::isnan(map.compassHeading()));
+    factory.backend->report(180);
+    QCOMPARE(map.compassHeading(), 180.0);
+    factory.backend->loseSensor();
+    QVERIFY(QMetaObject::invokeMethod(stateTimer, "timeout", Qt::DirectConnection));
+    QVERIFY(std::isnan(map.compassHeading()));
+    QTRY_COMPARE(factory.backend->starts, 4);
+    QVERIFY(std::isnan(map.compassHeading()));
+    factory.backend->report(270);
+    QCOMPARE(map.compassHeading(), 270.0);
+    location.endSimulation();
+}
+
+void LocationTest::rendersViewAngleCompass()
+{
+    const QByteArray type(QCompass::sensorType);
+    const QByteArray identifier("osmlin-test-view-angle-render");
+    const auto previousDefault = QSensor::defaultSensorForType(type);
+    TestCompassFactory factory;
+    QSensorManager::registerBackend(type, identifier, &factory);
+    QSensorManager::setDefaultBackend(type, identifier);
+    const auto cleanup = qScopeGuard([&] {
+        QSensorManager::setDefaultBackend(type, previousDefault);
+        QSensorManager::unregisterBackend(type, identifier);
+    });
+    QTemporaryDir directory;
+    QSettings settings(directory.filePath(QStringLiteral("angle.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    MapLocation location(new TestPositionSource);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QPointF origin(24.16, 56.93);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, origin, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    location.beginSimulation();
+    QGeoPositionInfo fix(QGeoCoordinate(origin.y(), origin.x()), QDateTime::currentDateTimeUtc());
+    fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 20);
+    location.setSimulatedFix(fix);
+    QTRY_VERIFY(factory.backend);
+    QTRY_COMPARE(factory.backend->starts, 1);
+    for (const auto palette : {MapView::Day, MapView::Night}) {
+        map->setPalette(palette);
+        const auto suffix = palette == MapView::Day ? QStringLiteral("day") : QStringLiteral("night");
+        map->restoreOrientation(MapView::NorthUp, 0, 0);
+        factory.backend->report(0);
+        QVERIFY(waitForFramePresentation(window));
+        QTest::qWait(500);
+        saveScreenshot(window, QStringLiteral("angle-north-") + suffix + QStringLiteral(".png"));
+        factory.backend->report(90);
+        QVERIFY(waitForFramePresentation(window));
+        QTest::qWait(500);
+        saveScreenshot(window, QStringLiteral("angle-east-") + suffix + QStringLiteral(".png"));
+        factory.backend->report(-1);
+        QVERIFY(std::isnan(map->compassHeading()));
+        QVERIFY(waitForFramePresentation(window));
+        QTest::qWait(500);
+        saveScreenshot(window, QStringLiteral("angle-unknown-") + suffix + QStringLiteral(".png"));
+        factory.backend->report(90);
+        QCOMPARE(map->compassHeading(), 90.0);
+        QVERIFY(waitForFramePresentation(window));
+        QTest::qWait(500);
+        saveScreenshot(window, QStringLiteral("angle-restored-") + suffix + QStringLiteral(".png"));
+        map->restoreOrientation(MapView::ManualRotation, 90, 90);
+        QTRY_VERIFY(qAbs(map->azimuth() - 90) < 1);
+        QVERIFY(waitForFramePresentation(window));
+        QTest::qWait(500);
+        saveScreenshot(window, QStringLiteral("angle-rotated-") + suffix + QStringLiteral(".png"));
+    }
 }
 
 void LocationTest::hudStatusAndOverlapTouch_data()
