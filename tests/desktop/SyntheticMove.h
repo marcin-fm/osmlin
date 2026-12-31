@@ -23,7 +23,8 @@ public:
     using Checkpoint = std::function<bool(Step)>;
     explicit SyntheticMove(const FirstSetup &setup) : s(setup), root(setup.m_root) {}
 
-    bool move(const Selection &destination, bool moveMedia, const Checkpoint &checkpoint)
+    bool move(const Selection &destination, bool moveMedia, const Checkpoint &checkpoint,
+              const std::function<bool()> &copyCheck = {})
     {
         const auto active = Selector::selected(s);
         if (active.isEmpty())
@@ -69,7 +70,7 @@ public:
         const auto copying = [&](qint64 copied, qint64, const QString &) {
             return !copied || (checkpoint(Step::Copying) && stillHere() && unchanged());
         };
-        if (payload.isEmpty() || !stillHere() || !StorageCopy::copy(source, target, copying).success
+        if (payload.isEmpty() || !stillHere() || !StorageCopy::copy(source, target, copying, copyCheck).success
             || !syncTree(target) || !syncDirectory(parent) || !unchanged() || !stillHere())
             return false;
 

@@ -5,6 +5,7 @@
 #include <QDirIterator>
 #include <QProcess>
 #include <QtTest>
+#include <sys/inotify.h>
 
 namespace {
 QString uuid() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
@@ -151,16 +152,20 @@ private slots:
             settings.setFallbacksEnabled(false);
             StorageLocation storage(settings, root + "/wrong");
             const auto moved = qEnvironmentVariable("OSMLIN_SELECTOR_MOVED");
-            const auto data = action == "moveData" || action == "retry" || action == "both" ? moved : root + "/new data";
+            const auto data = action == "moveData" || action == "retry" || action == "both" || action == "multi"
+                ? moved : root + "/new data";
             QCOMPARE(storage.dataPath(), data);
-            const bool derived = action == "derived" || action == "moveData" || action == "retry";
+            const bool derived = action == "derived" || action == "moveData" || action == "retry" || action == "multi";
             QCOMPARE(storage.mediaPath(), action == "both" ? QString::fromUtf8(read(root + "/expected-media")) :
                      derived ? data + "/avnotes" :
                      action == "moveMedia" ? moved : root + "/selected media");
             QVERIFY(storage.available());
             QCOMPARE(settings.contains("storage/media"), !derived);
             QCOMPARE(settings.contains("storage/mediaDevice"), !derived);
-            if (action == "both") {
+            if (action == "multi") {
+                for (const auto &file : {"/avnotes/old.jpg", "/maps/map.obf"})
+                    QCOMPARE(read(data + file), read(root + "/new data" + file));
+            } else if (action == "both") {
                 QCOMPARE(read(storage.dataPath() + "/map.obf"), QByteArray("synthetic map"));
                 QCOMPARE(read(storage.mediaPath() + "/old.jpg"), QByteArray("edited media"));
             } else if (action == "retry") {
@@ -681,6 +686,132 @@ private slots:
                     QCOMPARE(SetupSelector::selected(setup), f.file);
             }
         }
+    }
+
+    void replacementDuringCopy_data()
+    {
+        QTest::addColumn<QString>("replace");
+        QTest::addColumn<bool>("empty");
+        for (const QString &kind : QStringList{"control", "source", "destination", "child"}) {
+            QTest::newRow(qPrintable(kind + "-chunks")) << kind << false;
+            QTest::newRow(qPrintable(kind + "-empty")) << kind << true;
+        }
+    }
+
+    void replacementDuringCopy()
+    {
+        QFETCH(QString, replace);
+        QFETCH(bool, empty);
+        Fixture f;
+        f.prepare(true);
+        const auto parent = f.root.filePath("destination");
+        QVERIFY(QDir().mkdir(parent));
+        QVERIFY(QDir(f.data).mkdir("maps"));
+        const QStringList files{"avnotes/old.jpg", "maps/map.obf"};
+        // Each nonempty file requires three chunks. Do not rely on iterator order.
+        for (const auto &file : files)
+            write(f.data + "/" + file, empty ? QByteArray{} : QByteArray(2 * 1024 * 1024 + 1, file.at(0).toLatin1()));
+        const auto previous = read(f.file), retained = read(f.old);
+        const auto original = snapshot(f.data);
+        const auto substitute = f.root.filePath("substitute");
+        QVERIFY(QDir().mkdir(substitute));
+        write(substitute + "/sentinel", "untouched");
+        QFile events;
+        const int fd = ::inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+        QVERIFY(fd >= 0);
+        QVERIFY(events.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle));
+        const auto mask = IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_MODIFY | IN_CLOSE_WRITE | IN_ATTRIB;
+        QVERIFY(::inotify_add_watch(fd, QFile::encodeName(substitute).constData(), mask) >= 0);
+        DesktopActivation owner(f.dir);
+        QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+        FirstSetup setup(owner, f.dir);
+        SyntheticMove move(setup);
+        QString target, replaced, first, second;
+        int chunks = 0;
+        bool between = false, installed = false;
+        QMap<QString, QByteArray> detached;
+        const auto observe = [&](SyntheticMove::Step point) {
+            if (point == SyntheticMove::Step::Pending)
+                target = parent + "/" + QJsonDocument::fromJson(read(f.record)).object().value("generation").toString();
+            if (point == SyntheticMove::Step::Copying)
+                ++chunks;
+            return true;
+        };
+        const auto betweenFiles = [&] {
+            if (between)
+                return true;
+            for (const auto &file : files) {
+                if (!QFileInfo::exists(target + "/" + file))
+                    continue;
+                first = file;
+                second = files.at(file == files.first() ? 1 : 0);
+                const auto child = QFileInfo(target + "/" + second).absolutePath();
+                if (!QFileInfo(child).isDir() || !QDir(child).isEmpty())
+                    return false;
+                between = true;
+                if (replace == "control")
+                    return true;
+                replaced = replace == "source" ? f.data : replace == "destination" ? target : child;
+                installed = QDir().rename(replaced, replaced + "-original") && QDir().rename(substitute, replaced);
+                if (installed)
+                    detached = snapshot(replaced + "-original");
+                return installed;
+            }
+            return true;
+        };
+        const bool succeeded = move.move(inspectRecoverySelection(parent), false, observe, betweenFiles);
+        QVERIFY(between);
+        QCOMPARE(read(f.file), previous);
+        QCOMPARE(read(f.old), retained);
+        const auto source = replace == "source" ? f.data + "-original" : f.data;
+        for (const auto &file : files)
+            QCOMPARE("file:" + read(source + "/" + file), original.value(f.data + "/" + file));
+        QCOMPARE(read((replace == "destination" ? target + "-original" : target) + "/" + first),
+                 read(source + "/" + first));
+        if (empty)
+            QCOMPARE(chunks, 0);
+        if (replace == "control") {
+            QVERIFY(succeeded);
+            QCOMPARE(chunks, empty ? 0 : 6);
+            QCOMPARE(read(target + "/" + second), read(source + "/" + second));
+            const auto selected = SetupSelector::selected(setup);
+            QCOMPARE(selected, f.dir + "/" + name(QFileInfo(target).fileName()));
+            owner.release();
+            f.cold("multi", selected, target);
+            return;
+        }
+        QVERIFY(installed);
+        QVERIFY(!succeeded);
+        const bool detachedUnchanged = snapshot(replaced + "-original") == detached;
+        QVERIFY(QDir(f.root.path()).entryList({"move-stage-*"}, QDir::Dirs | QDir::Hidden).isEmpty());
+        QDirIterator scratch(f.root.path(), {".osmlin-copy-*"}, QDir::Files | QDir::Hidden,
+                             QDirIterator::Subdirectories);
+        QVERIFY(!scratch.hasNext());
+        QCOMPARE(read(replaced + "/sentinel"), QByteArray("untouched"));
+        const auto pending = read(f.record);
+        const auto record = QJsonDocument::fromJson(pending).object();
+        QCOMPARE(record.value("state").toString(), "pending");
+        QVERIFY(!record.contains("proposal"));
+        QVERIFY(!QFileInfo::exists(f.dir + "/" + name(QFileInfo(target).fileName())));
+        const auto before = snapshot(f.root.path());
+        QVERIFY(!move.keepCurrent(pending));
+        QCOMPARE(snapshot(f.root.path()), before);
+        owner.release();
+        f.cold("refuse");
+        alignas(inotify_event) char buffer[8192];
+        const auto count = ::read(fd, buffer, sizeof(buffer));
+        const int readError = errno;
+        for (ssize_t offset = 0; offset < count;) {
+            const auto *event = reinterpret_cast<const inotify_event *>(buffer + offset);
+            qInfo() << "replacement event" << Qt::hex << event->mask << (event->len ? event->name : "");
+            offset += sizeof(inotify_event) + event->len;
+        }
+        const auto entries = QDir(replaced).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+        qInfo() << "replacement contents" << entries << "positive callbacks" << chunks
+                << "detached unchanged" << detachedUnchanged;
+        QVERIFY(count == -1 && readError == EAGAIN);
+        QCOMPARE(entries, QStringList{"sentinel"});
+        QVERIFY(detachedUnchanged);
     }
 
     void lostDuringCopy()
