@@ -9,12 +9,14 @@
 #include "tracks/recording/TrackRecorder.h"
 #include "settings/ApplicationProfiles.h"
 #include "plugins/BundledPlugins.h"
+#include "fixtures/MapDownloadFixtures.h"
 
 #include <QAccessible>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QMap>
+#include <QProcess>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QQmlApplicationEngine>
@@ -32,6 +34,205 @@
 #include <limits>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
+{
+    const auto coldRoot = qEnvironmentVariable("OSMLIN_SYNTHETIC_INTERVAL_COLD_ROOT");
+    const auto writerRoot = qEnvironmentVariable("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT");
+    const auto stageToken = qEnvironmentVariable("OSMLIN_SYNTHETIC_INTERVAL_STAGE");
+    if (!coldRoot.isEmpty() || !writerRoot.isEmpty()) {
+        QVERIFY2(stageToken == QStringLiteral("orchestrated") && (coldRoot.isEmpty() != writerRoot.isEmpty()),
+                 "Synthetic stage variables require the parent orchestrator");
+    } else {
+        QVERIFY2(stageToken.isEmpty() && qEnvironmentVariableIsEmpty("OSMLIN_SYNTHETIC_INTERVAL_PERSIST_60"),
+                 "Unexpected inherited synthetic stage variables");
+    }
+    if (!coldRoot.isEmpty()) {
+        QSettings settings(coldRoot + QStringLiteral("/settings.ini"), QSettings::IniFormat);
+        ApplicationProfiles profiles(settings);
+        Tracks tracks(coldRoot + QStringLiteral("/tracks"));
+        auto *source = new TestPositionSource;
+        MapLocation location(source);
+        TrackRecorder recorder(tracks, location, coldRoot + QStringLiteral("/cold.sqlite"), &settings, &profiles);
+        profiles.setActive(QStringLiteral("car_1"));
+        QCOMPARE(recorder.interval(), 60);
+        recorder.start();
+        QCOMPARE(recorder.state(), TrackRecorder::Recording);
+        source->report(QPointF(0, 0), 0);
+        source->report(QPointF(0, 0), 60);
+        QCOMPARE(recorder.pointCount(), 1);
+        source->report(QPointF(0, 0), 61);
+        QCOMPARE(recorder.pointCount(), 2);
+        const auto positions = recorder.recordedPositions();
+        QCOMPARE(source->epoch.msecsTo(positions[1].timestamp()), qint64(61000));
+        recorder.discard();
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(recorder.interval(), 10);
+        qInfo("SYNTHETIC_READER_COMPLETE");
+        return;
+    }
+    if (writerRoot.isEmpty()) {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto run = [&](const QString &variable, const QString &path, const QByteArray &marker, bool persist60) {
+            QProcess process;
+            auto environment = QProcessEnvironment::systemEnvironment();
+            environment.remove(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT"));
+            environment.remove(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_COLD_ROOT"));
+            environment.remove(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_PERSIST_60"));
+            environment.insert(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_STAGE"), QStringLiteral("orchestrated"));
+            environment.insert(variable, path);
+            if (persist60)
+                environment.insert(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_PERSIST_60"), QStringLiteral("1"));
+            process.setProcessEnvironment(environment);
+            process.start(QCoreApplication::applicationFilePath(),
+                          {QStringLiteral("importedRecordingIntervalControlsSyntheticSampling")});
+            if (!process.waitForFinished(60000)) {
+                process.kill();
+                process.waitForFinished();
+                return false;
+            }
+            if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+                qWarning().noquote() << process.readAllStandardOutput() << process.readAllStandardError();
+                return false;
+            }
+            const auto output = process.readAllStandardOutput();
+            return output.contains(marker);
+        };
+        QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("live"))));
+        QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("cold"))));
+        QProcess negative;
+        auto inherited = QProcessEnvironment::systemEnvironment();
+        inherited.remove(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_STAGE"));
+        inherited.remove(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_COLD_ROOT"));
+        inherited.remove(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_PERSIST_60"));
+        inherited.insert(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT"), root.filePath(QStringLiteral("live")));
+        negative.setProcessEnvironment(inherited);
+        negative.start(QCoreApplication::applicationFilePath(),
+                       {QStringLiteral("importedRecordingIntervalControlsSyntheticSampling")});
+        QVERIFY(negative.waitForFinished(30000));
+        QVERIFY(negative.exitStatus() == QProcess::NormalExit && negative.exitCode() != 0);
+        QVERIFY(negative.readAllStandardOutput().contains("Synthetic stage variables require the parent orchestrator"));
+        QVERIFY(run(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT"), root.filePath(QStringLiteral("live")), "SYNTHETIC_WRITER_COMPLETE", false));
+        QVERIFY(run(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT"), root.filePath(QStringLiteral("cold")), "SYNTHETIC_WRITER_COMPLETE", true));
+        QVERIFY(run(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_COLD_ROOT"), root.filePath(QStringLiteral("cold")), "SYNTHETIC_READER_COMPLETE", false));
+        qInfo("SYNTHETIC_ORCHESTRATION_COMPLETE");
+        return;
+    }
+    QDir directory(writerRoot);
+    const auto archive = directory.filePath(QStringLiteral("synthetic.osf"));
+    const QByteArray items = R"({"version":3,"items":[{"type":"PROFILE","appMode":{"stringKey":"car","routingProfile":"CAR"},"file":"/profile_car.json"}]})";
+    const QByteArray prefs = R"({"save_track_interval":"12000","save_global_track_interval":"30000"})";
+    QVERIFY(MapDownloadFixtures::writeFile(archive, MapDownloadFixtures::archiveBytes({
+        {"synthetic.osf/items.json", items}, {"synthetic.osf/profile_car.json", prefs}
+    })));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QVERIFY(profiles.importProfiles(QUrl::fromLocalFile(archive)).isEmpty());
+    settings.setValue(QStringLiteral("recording/options/default"), QVariantMap{{"interval", 10}});
+    profiles.setActive(QStringLiteral("car_1"));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("draft.sqlite")), &settings, &profiles);
+    QCOMPARE(recorder.interval(), 30);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                 {QStringLiteral("recorder"), QVariant::fromValue(&recorder)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("recordAction"));
+    QVERIFY(action);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("recordingOptions")));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QString &name) {
+        auto *item = sceneItem(window->contentItem(), name);
+        QVERIFY2(item && item->isVisible() && item->isEnabled(), qPrintable(name));
+        const auto position = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    tap(QStringLiteral("recordingOptions"));
+    auto *choice = sceneItem(window->contentItem(), QStringLiteral("recordingInterval"));
+    QTRY_VERIFY(choice && choice->isVisible());
+    QCOMPARE(choice->property("currentValue").toInt(), 30);
+    // The location source is synthetic and was injected before constructing the recorder.
+    recorder.start();
+    QCOMPARE(recorder.state(), TrackRecorder::Recording);
+    const QPointF point(0.0, 0.0);
+    source->report(point, 0);
+    source->report(point, 29);
+    source->report(point, 30);
+    QCOMPARE(recorder.pointCount(), 1);
+    source->report(point, 31);
+    QCOMPARE(recorder.pointCount(), 2);
+    tap(QStringLiteral("recordingInterval"));
+    QTRY_VERIFY(choice->property("popup").value<QObject *>()->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(choice->property("currentValue").toInt(), 60);
+    tap(QStringLiteral("applyRecordingOptions"));
+    QTRY_COMPARE(recorder.interval(), 60);
+    source->report(point, 90);
+    source->report(point, 91);
+    QCOMPARE(recorder.pointCount(), 2);
+    source->report(point, 92);
+    QCOMPARE(recorder.pointCount(), 3);
+    if (qEnvironmentVariableIntValue("OSMLIN_SYNTHETIC_INTERVAL_PERSIST_60") == 1) {
+        recorder.discard();
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+        qInfo("SYNTHETIC_WRITER_COMPLETE");
+        return;
+    }
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("recordingOptions")));
+    tap(QStringLiteral("recordingOptions"));
+    choice = sceneItem(window->contentItem(), QStringLiteral("recordingInterval"));
+    QTRY_VERIFY(choice && choice->isVisible());
+    QCOMPARE(choice->property("currentValue").toInt(), 60);
+    tap(QStringLiteral("recordingInterval"));
+    QTRY_VERIFY(choice->property("popup").value<QObject *>()->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_Up);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(choice->property("currentValue").toInt(), 30);
+    tap(QStringLiteral("applyRecordingOptions"));
+    QTRY_COMPARE(recorder.interval(), 30);
+    source->report(point, 121);
+    source->report(point, 122);
+    QCOMPARE(recorder.pointCount(), 3);
+    source->report(point, 123);
+    QCOMPARE(recorder.pointCount(), 4);
+    const auto positions = recorder.recordedPositions();
+    QCOMPARE(positions.size(), 4);
+    QCOMPARE(source->epoch.msecsTo(positions[0].timestamp()), qint64(0));
+    QCOMPARE(source->epoch.msecsTo(positions[1].timestamp()), qint64(31000));
+    QCOMPARE(source->epoch.msecsTo(positions[2].timestamp()), qint64(92000));
+    QCOMPARE(source->epoch.msecsTo(positions[3].timestamp()), qint64(123000));
+    profiles.setActive(QStringLiteral("default"));
+    QCOMPARE(recorder.interval(), 10);
+    profiles.setActive(QStringLiteral("car_1"));
+    QCOMPARE(recorder.interval(), 30);
+    recorder.discard();
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+    QSettings reopenedSettings(settings.fileName(), QSettings::IniFormat);
+    ApplicationProfiles reopenedProfiles(reopenedSettings);
+    reopenedProfiles.setActive(QStringLiteral("car_1"));
+    TrackRecorder reopened(tracks, location, directory.filePath(QStringLiteral("reopened.sqlite")),
+                           &reopenedSettings, &reopenedProfiles);
+    QCOMPARE(reopened.interval(), 30);
+    reopenedProfiles.setActive(QStringLiteral("default"));
+    QCOMPARE(reopened.interval(), 10);
+    qInfo("SYNTHETIC_WRITER_COMPLETE");
+}
 
 void MapViewTest::revealsRecordingKeyboardFocus()
 {
