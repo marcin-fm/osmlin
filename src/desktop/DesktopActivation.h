@@ -20,6 +20,8 @@ public:
     explicit DesktopActivation(const QString &configDir);
     StartResult start(bool graphical, bool canForward, const QStringList &arguments,
                       const QStringList &actions, const QByteArray &token);
+    StartResult startForSetup(bool graphical, bool canForward, const QStringList &arguments,
+                              const QStringList &actions, const QByteArray &token);
     void setReady(QObject *context, Handler handler);
     void release();
     // Advisory only; this does not authorize setup or storage access.
@@ -35,5 +37,4 @@ private:
     QLocalServer m_server;
     quint64 m_rootDevice = 0, m_rootInode = 0, m_lockDevice = 0, m_lockInode = 0;
     bool m_identityCaptured = false;
-    bool m_owner = false;
 };

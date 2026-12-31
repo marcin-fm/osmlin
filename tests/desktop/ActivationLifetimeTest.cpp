@@ -9,16 +9,50 @@ class ActivationLifetimeTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void forwardedSecondaryCannotInspect()
+    {
+        const auto root = qEnvironmentVariable("OSMLIN_ACTIVATION_SECONDARY_ROOT");
+        if (!root.isEmpty()) {
+            DesktopActivation secondary(root);
+            QCOMPARE(secondary.startForSetup(true, true, {"synthetic"}, {}, "token"),
+                     DesktopActivation::StartResult::Forwarded);
+            QCOMPARE(secondary.inspectOwnedSetup(), SetupInventory::Unavailable);
+            return;
+        }
+        QTemporaryDir config;
+        QVERIFY(config.isValid());
+        DesktopActivation owner(config.path());
+        QCOMPARE(owner.start(true, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+        QCOMPARE(owner.inspectOwnedSetup(), SetupInventory::Unavailable);
+        QObject context;
+        int calls = 0;
+        owner.setReady(&context, [&](const QStringList &args, const QStringList &actions, const QByteArray &token) {
+            ++calls;
+            return args == QStringList{"synthetic"} && actions.isEmpty() && token == "token";
+        });
+        QProcess child;
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("OSMLIN_ACTIVATION_SECONDARY_ROOT", config.path());
+        child.setProcessEnvironment(environment);
+        child.start(QCoreApplication::applicationFilePath(), {"forwardedSecondaryCannotInspect"});
+        QVERIFY(child.waitForStarted());
+        QTRY_COMPARE_WITH_TIMEOUT(child.state(), QProcess::NotRunning, 10000);
+        QCOMPARE(child.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(child.exitCode(), 0);
+        QCOMPARE(calls, 1);
+        QVERIFY(owner.m_lock.isLocked());
+    }
+
     void failedOwnerCannotInspect()
     {
         QTemporaryDir config;
         QVERIFY(config.isValid());
         DesktopActivation activation(config.path());
         QVERIFY(activation.m_server.listen(config.filePath(QStringLiteral("already-listening"))));
-        QCOMPARE(activation.start(true, false, {}, {}, {}), DesktopActivation::StartResult::Failed);
+        QCOMPARE(activation.startForSetup(true, false, {}, {}, {}), DesktopActivation::StartResult::Failed);
         QVERIFY(activation.m_lock.isLocked());
         QCOMPARE(activation.inspectOwnedSetup(), SetupInventory::Unavailable);
-        QCOMPARE(activation.start(false, false, {}, {}, {}), DesktopActivation::StartResult::Failed);
+        QCOMPARE(activation.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Failed);
         activation.release();
         QCOMPARE(activation.inspectOwnedSetup(), SetupInventory::Unavailable);
         QCOMPARE(activation.start(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
@@ -32,11 +66,11 @@ private slots:
             QVERIFY(config.isValid());
             DesktopActivation owner(config.path());
             QCOMPARE(owner.inspectOwnedSetup(), SetupInventory::Unavailable);
-            QCOMPARE(owner.start(graphical, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
-            QCOMPARE(owner.start(graphical, false, {}, {}, {}), DesktopActivation::StartResult::Failed);
+            QCOMPARE(owner.startForSetup(graphical, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+            QCOMPARE(owner.startForSetup(graphical, false, {}, {}, {}), DesktopActivation::StartResult::Failed);
             QCOMPARE(owner.inspectOwnedSetup(), SetupInventory::Empty);
             DesktopActivation competitor(config.path());
-            QCOMPARE(competitor.start(false, false, {}, {}, {}), DesktopActivation::StartResult::Failed);
+            QCOMPARE(competitor.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Failed);
             QCOMPARE(competitor.inspectOwnedSetup(), SetupInventory::Unavailable);
             const auto sentinel = config.filePath(QStringLiteral("unknown"));
             QFile file(sentinel);
@@ -94,7 +128,7 @@ private slots:
             QCOMPARE(owner.inspectOwnedSetup(), SetupInventory::Empty);
             owner.release();
             QCOMPARE(owner.inspectOwnedSetup(), SetupInventory::Unavailable);
-            QCOMPARE(owner.start(graphical, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+            QCOMPARE(owner.startForSetup(graphical, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
             QCOMPARE(owner.inspectOwnedSetup(), SetupInventory::Empty);
             owner.release();
         }

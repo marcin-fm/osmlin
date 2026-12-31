@@ -31,8 +31,6 @@ DesktopActivation::StartResult DesktopActivation::start(
     bool graphical, bool canForward, const QStringList &arguments,
     const QStringList &actions, const QByteArray &token)
 {
-    if (m_owner || m_lock.isLocked())
-        return StartResult::Failed;
     if (!QDir().mkpath(m_configDir)) {
         qCritical("Cannot create the application configuration directory.");
         return StartResult::Failed;
@@ -58,8 +56,6 @@ DesktopActivation::StartResult DesktopActivation::start(
         qCritical("Another osmlin instance is using the data directory.");
         return StartResult::Failed;
     }
-    m_identityCaptured = identity(QFile::encodeName(m_configDir), true, m_rootDevice, m_rootInode)
-        && identity(QFile::encodeName(m_lock.fileName()), false, m_lockDevice, m_lockInode);
     if (graphical) {
         m_server.setSocketOptions(QLocalServer::UserAccessOption);
         QLocalServer::removeServer(m_socketName);
@@ -68,15 +64,27 @@ DesktopActivation::StartResult DesktopActivation::start(
             return StartResult::Failed;
         }
     }
-    m_owner = true;
     return StartResult::Owner;
+}
+
+DesktopActivation::StartResult DesktopActivation::startForSetup(
+    bool graphical, bool canForward, const QStringList &arguments,
+    const QStringList &actions, const QByteArray &token)
+{
+    if (m_lock.isLocked())
+        return StartResult::Failed;
+    const auto result = start(graphical, canForward, arguments, actions, token);
+    m_identityCaptured = result == StartResult::Owner
+        && identity(QFile::encodeName(m_configDir), true, m_rootDevice, m_rootInode)
+        && identity(QFile::encodeName(m_lock.fileName()), false, m_lockDevice, m_lockInode);
+    return result;
 }
 
 SetupInventory DesktopActivation::inspectOwnedSetup() const
 {
     const auto unchanged = [this] {
         quint64 rootDevice, rootInode, lockDevice, lockInode;
-        return m_owner && m_identityCaptured && m_lock.isLocked()
+        return m_identityCaptured && m_lock.isLocked()
             && identity(QFile::encodeName(m_configDir), true, rootDevice, rootInode)
             && identity(QFile::encodeName(m_lock.fileName()), false, lockDevice, lockInode)
             && rootDevice == m_rootDevice && rootInode == m_rootInode
@@ -136,7 +144,6 @@ void DesktopActivation::accept(QObject *context, const Handler &handler)
 void DesktopActivation::release()
 {
     m_server.close();
-    m_owner = false;
     m_identityCaptured = false;
     m_lock.unlock();
 }
