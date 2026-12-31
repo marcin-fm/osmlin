@@ -21,8 +21,8 @@ QQC.Dialog {
     title: qsTranslate("TracksPage", "Organize by")
     anchors.centerIn: QQC.Overlay.overlay
     width: Math.min(pageWidth - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+    height: Math.min(implicitHeight, Math.max(0, QQC.Overlay.overlay.height - 2 * Kirigami.Units.largeSpacing))
     modal: true
-    standardButtons: QQC.Dialog.Cancel
 
     function setStep(useSaved: bool) {
         const value = useSaved ? organization.stepSize * option.scale : option.size
@@ -38,7 +38,11 @@ QQC.Dialog {
         open()
     }
 
-    contentItem: ColumnLayout {
+    contentItem: QQC.ScrollView {
+      clip: true
+      contentWidth: availableWidth
+      ColumnLayout {
+        width: parent.width
         QQC.ComboBox {
             id: organizeType
             objectName: "trackOrganizationType"
@@ -66,10 +70,17 @@ QQC.Dialog {
             Accessible.name: text
             text: organizeDialog.smartFolders?.error ?? ""
         }
+      }
+    }
+    footer: QQC.DialogButtonBox {
+        QQC.Button {
+            text: qsTranslate("TracksPage", "Cancel")
+            QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+        }
         QQC.Button {
             objectName: "saveTrackOrganization"
-            Layout.alignment: Qt.AlignRight
             text: qsTranslate("TracksPage", "Apply")
+            QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ActionRole
             onClicked: {
                 let step = 0
                 if (organizeDialog.option.scale) {
