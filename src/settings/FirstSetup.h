@@ -187,6 +187,7 @@ public:
     }
 
 private:
+    friend class SetupSelector;
     static constexpr auto config = "settings-v1.ini";
     static constexpr auto state = "setup-v1.json";
     const DesktopActivation &m_owner;
@@ -254,11 +255,18 @@ private:
 
     bool matches(const QString &id, const Selection &data, const Selection &media, bool derived) const
     {
-        if (!privateFile(path(config)))
+        return matchesFile(path(config), id, data, media, derived, {});
+    }
+
+    static bool matchesFile(const QString &file, const QString &id, const Selection &data,
+                            const Selection &media, bool derived, const QString &generation)
+    {
+        if (!privateFile(file))
             return false;
-        QSettings settings(path(config), QSettings::IniFormat);
+        QSettings settings(file, QSettings::IniFormat);
         settings.setFallbacksEnabled(false);
         return settings.value("setup/id").toString() == id
+            && (generation.isEmpty() || settings.value("setup/generation").toString() == generation)
             && settings.value("storage/data").toString() == data.candidate.path
             && settings.value("storage/dataDevice").toByteArray() == data.candidate.device
             && (derived ? !settings.contains("storage/media") && !settings.contains("storage/mediaDevice")

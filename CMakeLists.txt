@@ -1057,6 +1057,12 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-first-setup-test PRIVATE Qt6::Core Qt6::Network Qt6::Concurrent Qt6::Qml Qt6::Test)
     add_test(NAME first-setup COMMAND osmlin-first-setup-test)
     set_tests_properties(first-setup PROPERTIES LABELS "unit;feature:desktop;qt-test")
+    add_executable(osmlin-setup-selector-test tests/desktop/SetupSelectorTest.cpp src/desktop/DesktopActivation.cpp
+        src/storage/StorageLocation.cpp $<TARGET_OBJECTS:osmlin-storage-copy-test-object>)
+    target_include_directories(osmlin-setup-selector-test PRIVATE src)
+    target_link_libraries(osmlin-setup-selector-test PRIVATE Qt6::Core Qt6::Network Qt6::Concurrent Qt6::Qml Qt6::Test)
+    add_test(NAME setup-selector COMMAND osmlin-setup-selector-test)
+    set_tests_properties(setup-selector PROPERTIES LABELS "unit;feature:desktop;qt-test")
     set_tests_properties(activation-lifetime PROPERTIES LABELS "unit;feature:desktop;qt-test")
 
     add_executable(osmlin-help-test ${help_test_sources} ${help_sources})
