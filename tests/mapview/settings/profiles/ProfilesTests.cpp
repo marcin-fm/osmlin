@@ -472,6 +472,48 @@ void ProfilesTest::pausesAndResumesNavigationWithTouch()
         return;
     QTRY_VERIFY(planner->guiding());
     planner->updatePosition(fix);
+    {
+        const auto activeProfile = profiles.active();
+        const auto activeAngle = profiles.angleUnit();
+        const auto routeProfile = planner->profile();
+        const auto routePoints = planner->points();
+        QSignalSpy activeChanges(&profiles, &ApplicationProfiles::activeChanged);
+        QSignalSpy unitChanges(&profiles, &ApplicationProfiles::unitsChanged);
+        auto *settingsAction = window->findChild<QObject *>(QStringLiteral("settingsAction"));
+        QVERIFY(settingsAction);
+        QVERIFY(QMetaObject::invokeMethod(settingsAction, "trigger"));
+        QQuickItem *editCar = nullptr;
+        QTRY_VERIFY((editCar = sceneItem(window->contentItem(), QStringLiteral("settingsEditProfile-car"))));
+        QVERIFY(QMetaObject::invokeMethod(editCar, "clicked"));
+        QQuickItem *general = nullptr;
+        QTRY_VERIFY((general = sceneItem(window->contentItem(), QStringLiteral("profileTargetGeneralEntry"))));
+        QVERIFY(QMetaObject::invokeMethod(general, "clicked"));
+        QQuickItem *angle = nullptr;
+        QTRY_VERIFY((angle = sceneItem(window->contentItem(), QStringLiteral("profileTargetAngle"))));
+        QVERIFY(QMetaObject::invokeMethod(angle, "clicked"));
+        auto *sheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
+        QVERIFY(sheet);
+        QTRY_VERIFY(sheet->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(sheet, "unitApplied",
+                                          Q_ARG(QString, QStringLiteral("Angle")),
+                                          Q_ARG(int, int(UnitFormatter::Mils))));
+        QCOMPARE(profiles.angleUnitForProfile(QStringLiteral("car")), int(UnitFormatter::Mils));
+        QCOMPARE(profiles.active(), activeProfile);
+        QCOMPARE(profiles.angleUnit(), activeAngle);
+        QCOMPARE(activeChanges.count(), 0);
+        QCOMPARE(unitChanges.count(), 0);
+        QVERIFY(planner->guiding());
+        QCOMPARE(planner->profile(), routeProfile);
+        QCOMPARE(planner->points(), routePoints);
+        QVERIFY(QMetaObject::invokeMethod(sheet, "close"));
+        QTRY_VERIFY(!sheet->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(sceneItem(window->contentItem(), QStringLiteral("profileTargetGeneral")), "closeRequested"));
+        waitForLayers(window);
+        QVERIFY(QMetaObject::invokeMethod(sceneItem(window->contentItem(), QStringLiteral("profileTargetHub")), "closeRequested"));
+        waitForLayers(window);
+        QVERIFY(QMetaObject::invokeMethod(sceneItem(window->contentItem(), QStringLiteral("settingsLandingPage")), "closeRequested"));
+        waitForLayers(window);
+    }
     planner->setAutoZoomScale(RoutePlanner::ZoomFarthest);
     menu.runAction(QStringLiteral("nav.autozoom"));
     if (QTest::currentTestFailed())
