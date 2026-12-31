@@ -1,4 +1,5 @@
 #include "storage/StorageLocation.h"
+#include "settings/SetupInventory.h"
 #include "StorageLocationTest.h"
 #include "StorageTestFiles.h"
 #include "settings/LegacyStorageInspection.h"
@@ -184,6 +185,35 @@ void StorageLocationTest::legacyStorageInspectionIsReadOnly()
     QVERIFY(!legacyStorageProblem(corruptPath).isEmpty());
     QVERIFY(corrupt.open(QIODevice::ReadOnly));
     QCOMPARE(corrupt.readAll(), corruptBytes);
+}
+
+void StorageLocationTest::setupInventoryIsBoundedAndReadOnly()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto inventory = [&] { return inspectSetupInventory(QFile::encodeName(root.path())); };
+    const auto entries = [&] { return QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot); };
+    QCOMPARE(inventory(), SetupInventory::Empty);
+    QCOMPARE(inspectSetupInventory(QFile::encodeName(root.filePath("missing"))), SetupInventory::Unavailable);
+    const auto link = root.filePath("link");
+    QVERIFY(QFile::link(root.path(), link));
+    QCOMPARE(inspectSetupInventory(QFile::encodeName(link)), SetupInventory::Unavailable);
+    for (const auto &name : {"settings-v1.ini", "setup-v1.record", "osmlin.conf",
+                              "settings-v1-generation-orphan"}) {
+        const auto path = root.filePath(QString::fromLatin1(name));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+        QCOMPARE(file.write("do not modify"), qint64(13));
+        file.close();
+        const auto before = entries();
+        QCOMPARE(inventory(), SetupInventory::Review);
+        QCOMPARE(entries(), before);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("do not modify"));
+        file.close();
+        QVERIFY(QFile::remove(path));
+    }
+    QCOMPARE(inventory(), SetupInventory::Empty);
 }
 
 void StorageLocationTest::explicitSettingsFilesAreIndependent()
