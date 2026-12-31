@@ -14,8 +14,23 @@ void StorageLocationTest::legacyStorageInspectionIsReadOnly()
     QTemporaryDir root;
     QVERIFY(root.isValid());
     const auto path = root.filePath(QStringLiteral("legacy.conf"));
+    QVERIFY(QDir(root.path()).mkdir(QStringLiteral("data")));
+    const auto entries = [&] {
+        return QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name);
+    };
+    const auto beforeAbsent = entries();
     QVERIFY(legacyStorageProblem(path).isEmpty());
     QVERIFY(!QFileInfo::exists(path));
+    QCOMPARE(entries(), beforeAbsent);
+    {
+        QFile empty(path);
+        QVERIFY(empty.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+    }
+    const auto beforeEmpty = entries();
+    QVERIFY(legacyStorageProblem(path).isEmpty());
+    QCOMPARE(entries(), beforeEmpty);
+    QCOMPARE(QFileInfo(path).size(), qint64(0));
+    QVERIFY(QFile::remove(path));
     {
         QSettings old(path, QSettings::IniFormat);
         old.setValue(QStringLiteral("storage/data"), QStringLiteral("/missing"));
@@ -25,7 +40,9 @@ void StorageLocationTest::legacyStorageInspectionIsReadOnly()
     QVERIFY(file.open(QIODevice::ReadOnly));
     const auto original = file.readAll();
     file.close();
+    const auto beforeInvalid = entries();
     QVERIFY(!legacyStorageProblem(path).isEmpty());
+    QCOMPARE(entries(), beforeInvalid);
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), original);
     file.close();
@@ -35,7 +52,14 @@ void StorageLocationTest::legacyStorageInspectionIsReadOnly()
         old.setValue(QStringLiteral("storage/pendingMedia"), false);
         old.sync();
     }
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto pending = file.readAll();
+    file.close();
+    const auto beforePending = entries();
     QVERIFY(legacyStorageProblem(path).contains(QStringLiteral("migration")));
+    QCOMPARE(entries(), beforePending);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), pending);
 }
 
 void StorageLocationTest::explicitSettingsFilesAreIndependent()
