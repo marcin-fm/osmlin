@@ -305,8 +305,12 @@ void StorageCopyTest::replacementAtBoundaries_data()
     QTest::addColumn<QString>("phase");
     QTest::addColumn<bool>("empty");
     QTest::addColumn<QString>("observation");
-    for (const auto &phase : {"pre-mkdir", "late-child", "late-directory"}) {
+    for (const auto &phase : {"pre-mkdir", "late-child", "late-directory", "nested-mkdir", "empty-open"}) {
         for (const bool empty : {false, true}) {
+            if ((QByteArray(phase) == "late-directory" && empty)
+                || (QByteArray(phase) == "empty-open" && !empty)
+                || (QByteArray(phase) == "nested-mkdir" && empty))
+                continue;
             for (const auto &observation : {"status", "events", "contents"}) {
                 const auto row = QByteArray(phase) + (empty ? "-empty-" : "-bytes-") + observation;
                 QTest::newRow(row.constData()) << QString::fromLatin1(phase) << empty
@@ -325,11 +329,14 @@ void StorageCopyTest::replacementAtBoundaries()
     QVERIFY(root.isValid());
     QDir d(root.path());
     QVERIFY(d.mkpath("from/nested"));
+    if (phase == "nested-mkdir")
+        QVERIFY(d.mkpath("from/nested/child"));
     QVERIFY(d.mkdir("to"));
     const QByteArray payload = empty ? QByteArray{} : QByteArray("synthetic-content");
-    if (phase != "late-directory") {
+    if (phase != "late-directory" && phase != "nested-mkdir") {
         writeFile(root.filePath("from/nested/one"), payload);
-        writeFile(root.filePath("from/nested/two"), payload);
+        if (phase != "empty-open")
+            writeFile(root.filePath("from/nested/two"), payload);
     }
     const auto sourceBefore = copyTree(root.filePath("from"));
     CopyEventWatch watch;
@@ -382,7 +389,10 @@ void StorageCopyTest::replacementAtBoundaries()
             if (phase == "pre-mkdir" || swapped)
                 return true;
             const auto directory = root.filePath("to/nested");
-            const bool ready = phase == "late-directory" ? QFileInfo(directory).isDir()
+            const auto temp = QDir(directory).entryList({QStringLiteral(".osmlin-copy-*")}, QDir::Files | QDir::Hidden);
+            const bool ready = phase == "late-directory" || phase == "nested-mkdir"
+                ? QFileInfo(directory).isDir() : phase == "empty-open"
+                ? temp.size() == 1 && !QFileInfo::exists(directory + "/one")
                 : QFileInfo::exists(directory + "/one") && QFileInfo::exists(directory + "/two");
             return !ready || replace();
         });
@@ -397,16 +407,27 @@ void StorageCopyTest::replacementAtBoundaries()
         QVERIFY2(drained, qPrintable(error));
         for (const auto &event : events)
             qInfo() << "post-swap" << event.watch << event.name << Qt::hex << event.mask << event.cookie;
-        QVERIFY2(events.isEmpty(), "filesystem activity after replacement");
+        for (const auto &event : events)
+            QVERIFY2(phase == "empty-open" && event.watch == 1
+                     && event.name.startsWith(".osmlin-copy-") && event.mask == IN_DELETE,
+                     "unexpected filesystem activity after replacement");
     } else {
         QStringList differences;
         if (copyTree(root.filePath("from")) != sourceBefore)
             differences << "source changed";
+        if (phase == "empty-open") {
+            for (auto it = detachedBefore.begin(); it != detachedBefore.end();) {
+                if (it.key().contains(".osmlin-copy-"))
+                    it = detachedBefore.erase(it);
+                else
+                    ++it;
+            }
+        }
         if (copyTree(root.filePath(phase == "pre-mkdir" ? "detached" : "to/detached")) != detachedBefore)
             differences << "detached tree changed";
         if (copyTree(root.filePath(phase == "pre-mkdir" ? "to" : "to/nested")) != replacementBefore)
             differences << "replacement tree changed";
-        if (phase != "pre-mkdir" && phase != "late-directory") {
+        if (phase == "late-child") {
             for (const auto &name : {"one", "two"}) {
                 QFile file(root.filePath(QStringLiteral("to/detached/") + name));
                 if (!file.open(QIODevice::ReadOnly) || file.readAll() != payload || file.error() != QFileDevice::NoError)
