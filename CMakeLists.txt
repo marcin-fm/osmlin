@@ -774,6 +774,7 @@ set(osmlin_qml_files
     qml/widgets/LocationWidgetPanel.qml
     qml/widgets/MapWidgetHud.qml
     qml/widgets/WidgetsPage.qml
+    qml/widgets/WidgetPanelPage.qml
 )
 set(osmlin_qml_resources ${help_qml_resources} qml/tracks/formatting/TrackDuration.js qml/FocusVisibility.js
     qml/widgets/WidgetPanels.js

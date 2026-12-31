@@ -198,11 +198,23 @@ Item {
             mapView: navigation.mapView
             onCloseRequested: navigation.popPage()
             onWidgetsRequested: navigation.pageStack.push(widgetsPage)
-            onPanelRequested: panel => navigation.pageStack.push(widgetsPage, {
+            onPanelRequested: panel => navigation.pageStack.push(widgetPanelPage, {
                 initialPanel: panel,
-                initialLayout: navigation.mapView.width > navigation.mapView.height ? "landscape" : "portrait"
+                layout: navigation.mapView.width > navigation.mapView.height ? "landscape" : "portrait"
             })
             onQuickActionsRequested: navigation.pageStack.push(quickActionsPage)
+        }
+    }
+
+    Component {
+        id: widgetPanelPage
+        WidgetPanelPage {
+            profiles: navigation.profiles
+            vehicleMetricsAvailable: navigation.vehicleMetricsAvailable
+            externalSensorsAvailable: navigation.externalSensorsAvailable
+            developmentAvailable: navigation.developmentAvailable
+            recordingAvailable: navigation.recordingAvailable
+            onCloseRequested: navigation.popPage()
         }
     }
 
