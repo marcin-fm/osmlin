@@ -300,9 +300,13 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QTRY_COMPARE(addDialog->property("selectedCategory").toString(), QStringLiteral("bearing"));
     QTRY_VERIFY(item("addPanelWidget-magnetic_bearing") && item("addPanelWidget-magnetic_bearing")->isVisible());
     auto *groupBack = item("widgetCatalogGroupBack");
-    QVERIFY(groupBack && CheckedTouch::tapControl(window, touch, groupBack));
+    QVERIFY(groupBack);
+    groupBack->forceActiveFocus();
+    QTRY_VERIFY(groupBack->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Escape);
     QTRY_COMPARE(addDialog->property("selectedCategory").toString(), QString());
     QCOMPARE(search->property("text").toString(), QStringLiteral("bearing"));
+    QTRY_VERIFY(search->hasActiveFocus());
     QVERIFY(search->setProperty("text", QStringLiteral("no such widget")));
     QTRY_VERIFY(!item("addPanelWidget-plain_time") || !item("addPanelWidget-plain_time")->isVisible());
     auto *clear = item("widgetCatalogClear");
