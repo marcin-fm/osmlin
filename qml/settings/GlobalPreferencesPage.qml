@@ -49,19 +49,13 @@ Kirigami.ScrollablePage {
             visible: !!page.profiles
             text: qsTr("Default profile")
         }
-        QQC.Button {
+        ProfileStartupButton {
             objectName: "globalSettingsStartupEditor"
             visible: !!page.profiles
             Layout.fillWidth: true
-            text: !page.profiles ? "" : page.profiles.rememberLast ? qsTr("Last used")
-                : (page.profiles.profiles.find(profile => profile.id === page.profiles.startup)?.label ?? "")
-            Accessible.name: qsTr("Default profile, all profiles: %1").arg(text)
-            contentItem: QQC.Label {
-                text: parent.text
-                wrapMode: Text.Wrap
-                color: parent.palette.buttonText
-                verticalAlignment: Text.AlignVCenter
-            }
+            profiles: page.profiles
+            lastUsedText: qsTr("Last used")
+            accessibleFormat: qsTr("Default profile, all profiles: %1")
             onClicked: startupSheet.open()
         }
         Kirigami.Heading {
