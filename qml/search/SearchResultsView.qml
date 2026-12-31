@@ -8,6 +8,7 @@ import QtQml.Models
 import QtPositioning
 import org.kde.kirigami as Kirigami
 import Osmlin
+import "FocusVisibility.js" as FocusVisibility
 
 ListView {
     id: list
@@ -349,9 +350,11 @@ ListView {
 
             contentItem: RowLayout {
                 QQC.CheckBox {
+                    id: historySelection
                     objectName: "selectSearchHistoryEntry"
                     visible: list.showingHistory && list.historyState.selecting
                     checked: list.historyState.selectedRows.indexOf(row.index) >= 0
+                    onActiveFocusChanged: FocusVisibility.reveal(list, historySelection, row)
                     onClicked: row.clicked()
                 }
                 ColumnLayout {

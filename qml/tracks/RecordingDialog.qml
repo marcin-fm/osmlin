@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Osmlin
 import "TrackDuration.js" as TrackDuration
+import "FocusVisibility.js" as FocusVisibility
 
 QQC.Dialog {
     id: dialog
@@ -317,10 +318,12 @@ QQC.Dialog {
         id: choice
         required property var values
         required property var formatValue
+        required property Item label
         textRole: "label"
         valueRole: "value"
         model: values.map(value => ({value: value, label: choice.formatValue(value)}))
         Layout.fillWidth: true
+        onActiveFocusChanged: FocusVisibility.reveal(settingsScroll, choice, label)
 
         function selectValue(value: int) {
             currentIndex = indexOfValue(value)
@@ -389,46 +392,52 @@ QQC.Dialog {
             id: settingsRows
             parent: settingsScroll.contentItem
             width: settingsScroll.width
-            QQC.Label { text: qsTr("Recording interval") }
+            QQC.Label { id: intervalLabel; text: qsTr("Recording interval") }
             RecordingChoice {
                 id: interval
                 objectName: "recordingInterval"
+                label: intervalLabel
                 Accessible.name: qsTr("Recording interval")
                 values: dialog.intervalValues
                 formatValue: value => dialog.intervalText(value)
             }
-            QQC.Label { text: qsTr("Minimum distance") }
+            QQC.Label { id: distanceLabel; text: qsTr("Minimum distance") }
             RecordingChoice {
                 id: minimumDistance
+                label: distanceLabel
                 Accessible.name: qsTr("Minimum distance")
                 values: [0, 2, 5, 10, 20, 30, 50]
                 formatValue: value => value === 0 ? qsTr("Off") : UnitFormatter.distance(value,
                     dialog.profiles?.distanceUnit ?? UnitFormatter.KilometersMeters)
             }
-            QQC.Label { text: qsTr("Required GPS accuracy") }
+            QQC.Label { id: accuracyLabel; text: qsTr("Required GPS accuracy") }
             RecordingChoice {
                 id: accuracy
+                label: accuracyLabel
                 Accessible.name: qsTr("Required GPS accuracy")
                 values: [0, 1, 2, 5, 10, 15, 20, 50, 100]
                 formatValue: value => value === 0 ? qsTr("Off") : UnitFormatter.distance(value,
                     dialog.profiles?.distanceUnit ?? UnitFormatter.KilometersMeters)
             }
-            QQC.Label { text: qsTr("Minimum speed") }
+            QQC.Label { id: speedLabel; text: qsTr("Minimum speed") }
             RecordingChoice {
                 id: speed
+                label: speedLabel
                 Accessible.name: qsTr("Minimum speed")
                 values: [0, -1, 1, 2, 3, 4, 5, 6, 7]
                 formatValue: value => value === 0 ? qsTr("Off")
                     : value < 0 ? qsTr("When moving") : UnitFormatter.speed(value / 3.6,
                         dialog.profiles?.speedUnit ?? UnitFormatter.KilometersPerHour, true)
             }
-            QQC.Label { text: qsTr("Preselected activity") }
+            QQC.Label { id: activityLabel; text: qsTr("Preselected activity") }
             QQC.Button {
+                id: activityButton
                 objectName: "recordingActivity"
                 Layout.fillWidth: true
                 text: activityPicker.catalog.find(entry => entry.id === options.selectedActivity)?.label
                       ?? qsTr("None")
                 Accessible.name: qsTr("Preselected activity: %1").arg(text)
+                onActiveFocusChanged: FocusVisibility.reveal(settingsScroll, activityButton, activityLabel)
                 onClicked: activityPicker.open()
             }
         }
