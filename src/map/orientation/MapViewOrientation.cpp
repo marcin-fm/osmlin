@@ -2,9 +2,12 @@
 
 #include "map/MapView.h"
 #include "location/MapLocation.h"
+#include "map/LocationRadius.h"
+#include "map/AndroidGeomagneticField.h"
 #include "map/orientation/AutomaticBearingPolicy.h"
 
 #include <QGeoPositionInfo>
+#include <QGuiApplication>
 
 #include <limits>
 #include <optional>
@@ -27,7 +30,7 @@ void MapView::applyOrientation(Orientation orientation, std::optional<float> res
     const bool changed = m_orientation != orientation;
     m_orientation = orientation;
     m_orientationState.northReset.invalidate();
-    m_orientationState.compass.setActive(orientation == CompassDirection || m_orientationState.relativeBearingEnabled);
+    updateCompassActivity();
     if (orientation == NorthUp)
         rotateTo(0);
     else if (orientation == ManualRotation)
@@ -47,9 +50,7 @@ void MapView::setRelativeBearingEnabled(bool enabled)
     if (m_orientationState.relativeBearingEnabled == enabled)
         return;
     m_orientationState.relativeBearingEnabled = enabled;
-    m_orientationState.compass.setActive(m_orientation == CompassDirection || enabled);
-    if (!m_orientationState.compass.isActive())
-        updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
+    updateCompassActivity();
     emit relativeBearingEnabledChanged();
 }
 
@@ -61,6 +62,33 @@ void MapView::updateCompassHeading(double heading)
         return;
     m_orientationState.compassHeading = heading;
     emit compassHeadingChanged();
+    update();
+}
+
+void MapView::updateCompassActivity()
+{
+    const bool coneNeedsCompass = m_viewAngleVisibility != 0 && m_location
+        && m_location->fix().isValid()
+        && LocationRadius::Freshness::isFresh(m_location->fix().timestamp(), QDateTime::currentDateTimeUtc())
+        && isVisible() && QGuiApplication::applicationState() != Qt::ApplicationSuspended;
+    m_orientationState.compass.setActive(m_orientation == CompassDirection
+                                         || m_orientationState.relativeBearingEnabled || coneNeedsCompass);
+    if (!m_orientationState.compass.isActive()) {
+        m_compassFreshnessTimer.stop();
+        updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
+    }
+}
+
+double MapView::trueCompassHeading() const
+{
+    const double magnetic = m_orientationState.compassHeading;
+    if (!std::isfinite(magnetic) || !m_location || !m_location->fix().isValid())
+        return std::numeric_limits<double>::quiet_NaN();
+    const auto coordinate = m_location->fix().coordinate();
+    const auto altitude = coordinate.altitude();
+    const auto field = AndroidGeomagneticField::calculate(float(coordinate.latitude()), float(coordinate.longitude()),
+        std::isfinite(altitude) ? float(altitude) : 0.0f, QDateTime::currentMSecsSinceEpoch());
+    return LocationRadius::trueHeading(magnetic, field.declination());
 }
 
 float MapView::azimuth() const

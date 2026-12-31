@@ -347,6 +347,8 @@ private:
     QGeoCoordinate paletteCoordinate() const override;
     void initializeLinkedRoadSpeed();
     void updateCompassHeading(double heading);
+    double trueCompassHeading() const;
+    void updateCompassActivity();
     friend class MapViewRenderer;
     friend class MapPickController;
     friend class MapViewTest;
@@ -365,6 +367,7 @@ private:
     void stopTunnelEstimate();
     MapTapRuler m_tapRuler;
     QTimer m_radiusFreshnessTimer;
+    QTimer m_compassFreshnessTimer;
     void setRasterLayers(const RasterLayers &layers);
 
     using Input = MapRenderInput;

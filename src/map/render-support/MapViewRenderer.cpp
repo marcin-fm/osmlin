@@ -209,7 +209,11 @@ public:
         m_locationRenderer.synchronize(fix, rawFix, routing, snapped,
                                        LocationRadius::Freshness::isFresh(
                                            rawFix.timestamp(), QDateTime::currentDateTimeUtc()),
-                                       view->m_locationRadiusVisibility);
+                                        view->m_locationRadiusVisibility, view->m_viewAngleVisibility,
+                                        view->m_orientation == MapView::CompassDirection
+                                            && view->m_location && view->m_location->following()
+                                            && !routing,
+                                        view->trueCompassHeading());
         m_routeRenderer.synchronizeEndpoints(view->m_routePlanner.routeStart(),
                                             view->m_routePlanner.accessibilityDestination());
         if (m_routeRenderer.revision() != view->m_routeRevision) {

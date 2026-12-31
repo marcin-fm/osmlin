@@ -216,6 +216,7 @@ void LocationTest::showsLiveLocationWidgets()
     QVERIFY(window && QTest::qWaitForWindowActive(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
+    map->setViewAngleVisibility(0);
     QVERIFY(!factory.backend);
     const QList<QUrl> maps{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))};
     map->restoreMaps(maps, origin, 16);
@@ -356,6 +357,47 @@ void LocationTest::showsLiveLocationWidgets()
         return widget.value(QStringLiteral("panel")) == QStringLiteral("location")
             && widget.value(QStringLiteral("enabled")).toBool();
     }));
+}
+
+void LocationTest::updatesViewAngleCompass()
+{
+    const QByteArray type(QCompass::sensorType);
+    const QByteArray identifier("osmlin-test-view-angle");
+    const auto previousDefault = QSensor::defaultSensorForType(type);
+    TestCompassFactory factory;
+    QSensorManager::registerBackend(type, identifier, &factory);
+    QSensorManager::setDefaultBackend(type, identifier);
+    const auto cleanup = qScopeGuard([&] {
+        QSensorManager::setDefaultBackend(type, previousDefault);
+        QSensorManager::unregisterBackend(type, identifier);
+    });
+    QQuickWindow window;
+    MapView map(window.contentItem());
+    MapLocation location(new TestPositionSource);
+    map.setLocation(&location);
+    QVERIFY(!factory.backend);
+    location.beginSimulation();
+    QGeoPositionInfo fix(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc());
+    location.setSimulatedFix(fix);
+    QVERIFY(factory.backend);
+    QCOMPARE(factory.backend->starts, 1);
+    factory.backend->report(90);
+    QCOMPARE(map.compassHeading(), 90.0);
+    QCOMPARE(map.orientation(), MapView::NorthUp);
+    map.setViewAngleVisibility(0);
+    QCOMPARE(factory.backend->stops, 1);
+    QVERIFY(std::isnan(map.compassHeading()));
+    map.setRelativeBearingEnabled(true);
+    QCOMPARE(factory.backend->starts, 2);
+    map.setViewAngleVisibility(1);
+    map.setRelativeBearingEnabled(false);
+    QCOMPARE(factory.backend->stops, 1);
+    map.setVisible(false);
+    QCOMPARE(factory.backend->stops, 2);
+    QVERIFY(std::isnan(map.compassHeading()));
+    map.setVisible(true);
+    QCOMPARE(factory.backend->starts, 3);
+    location.endSimulation();
 }
 
 void LocationTest::hudStatusAndOverlapTouch_data()

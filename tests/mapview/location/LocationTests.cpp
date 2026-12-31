@@ -55,6 +55,25 @@ void LocationTest::showsRadiusForMovement()
     QVERIFY(!LocationRadius::visible(3, false, false, std::numeric_limits<double>::quiet_NaN()));
 }
 
+void LocationTest::showsViewAngleForMovement()
+{
+    QCOMPARE(LocationRadius::trueHeading(355, 10), 5.0);
+    QCOMPARE(LocationRadius::trueHeading(5, -10), 355.0);
+    QCOMPARE(LocationRadius::trueHeading(350, 10), 0.0);
+    QVERIFY(std::isnan(LocationRadius::trueHeading(std::numeric_limits<double>::quiet_NaN(), 10)));
+    for (bool moving : {false, true}) {
+        for (int option = 0; option <= 3; ++option) {
+            QCOMPARE(LocationRadius::viewAngleVisible(option, moving, false, true, false, 0),
+                     option == 3 || option == (moving ? 2 : 1));
+            QVERIFY(!LocationRadius::viewAngleVisible(option, moving, true, true, false, 90));
+            QVERIFY(!LocationRadius::viewAngleVisible(option, moving, false, false, false, 90));
+            QVERIFY(!LocationRadius::viewAngleVisible(option, moving, false, true, true, 90));
+            QVERIFY(!LocationRadius::viewAngleVisible(option, moving, false, true, false,
+                                                      std::numeric_limits<double>::quiet_NaN()));
+        }
+    }
+}
+
 void LocationTest::resetsCachedDirection()
 {
     QGeoPositionInfo thresholdFix(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc());

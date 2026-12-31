@@ -16,6 +16,8 @@ private slots:
     void followsLocationWithTouch();
     void expiresLocationFix();
     void showsRadiusForMovement();
+    void showsViewAngleForMovement();
+    void updatesViewAngleCompass();
     void resetsCachedDirection();
     void locationRadiusProfile();
     void filtersSpeedsForAutoZoom();

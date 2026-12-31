@@ -4,6 +4,7 @@
 #include <QGeoPositionInfo>
 #include <QTimer>
 #include <cmath>
+#include <limits>
 
 namespace LocationRadius {
 // The option indices match Android MarkerDisplayOption and its exported names.
@@ -43,6 +44,21 @@ inline bool visible(int option, bool moving, bool snapped, double accuracy)
 {
     return !snapped && std::isfinite(accuracy) && accuracy > 0
         && (option == Both || (moving ? option == Navigation : option == Resting));
+}
+
+inline bool viewAngleVisible(int option, bool moving, bool snapped, bool fresh,
+                             bool compassUp, double heading)
+{
+    return fresh && !snapped && !compassUp && std::isfinite(heading)
+        && (option == Both || (moving ? option == Navigation : option == Resting));
+}
+
+inline double trueHeading(double magnetic, double declination)
+{
+    if (!std::isfinite(magnetic) || !std::isfinite(declination))
+        return std::numeric_limits<double>::quiet_NaN();
+    const double result = std::fmod(magnetic + declination, 360.0);
+    return result < 0 ? result + 360.0 : result;
 }
 
 class BearingState {

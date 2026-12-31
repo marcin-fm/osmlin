@@ -178,10 +178,18 @@ MapView::MapView(QQuickItem *parent)
         m_locationSimulation->guidanceRouteChanged();
     });
     initializePalette();
+    m_compassFreshnessTimer.setSingleShot(true);
+    connect(&m_compassFreshnessTimer, &QTimer::timeout, this, [this] {
+        updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
+    });
+    connect(this, &QQuickItem::visibleChanged, this, &MapView::updateCompassActivity);
+    connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this] { updateCompassActivity(); });
     connect(&m_orientationState.compass, &QCompass::readingChanged, this, [this] {
         if (!m_orientationState.compass.reading())
             return;
         const auto angle = m_orientationState.compass.reading()->azimuth();
+        if (std::isfinite(angle))
+            m_compassFreshnessTimer.start(120000);
         updateCompassHeading(angle);
         if (m_orientation != CompassDirection || !automaticRotationAllowed())
             return;
@@ -189,6 +197,7 @@ MapView::MapView(QQuickItem *parent)
             rotateTo(angle);
     });
     connect(&m_orientationState.compass, &QCompass::sensorError, this, [this](int) {
+        m_compassFreshnessTimer.stop();
         updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
     });
     connect(&m_orientationState.compass, &QCompass::activeChanged, this, [this] {
@@ -557,7 +566,10 @@ void MapView::setLocation(MapLocation *location)
     m_radiusFreshnessTimer.stop();
     m_radiusFreshnessTimer.setSingleShot(true);
     disconnect(&m_radiusFreshnessTimer, nullptr, this, nullptr);
-    connect(&m_radiusFreshnessTimer, &QTimer::timeout, this, [this] { update(); });
+    connect(&m_radiusFreshnessTimer, &QTimer::timeout, this, [this] {
+        updateCompassActivity();
+        update();
+    });
     const auto scheduleRadiusExpiry = [this] {
         LocationRadius::Freshness::scheduleExpiry(m_radiusFreshnessTimer, m_location
             ? m_location->fix().timestamp() : QDateTime(), QDateTime::currentDateTimeUtc());
@@ -581,12 +593,14 @@ void MapView::setLocation(MapLocation *location)
         connect(m_location, &MapLocation::suspending, this, &MapView::stopTunnelEstimate);
         connect(m_location, &MapLocation::fixChanged, this, [this, scheduleRadiusExpiry] {
             scheduleRadiusExpiry();
+            updateCompassActivity();
             followBearing();
             followSpeed();
             m_linkedRoadSpeed->refresh();
             update();
         });
         connect(m_location, &MapLocation::followingChanged, this, &MapView::followBearing);
+        connect(m_location, &MapLocation::followingChanged, this, [this] { update(); });
         connect(m_location, &MapLocation::followingChanged, this, [this] {
             m_navigationCamera->followingChanged();
         });
@@ -609,6 +623,7 @@ void MapView::setLocation(MapLocation *location)
             resetAutoZoom();
             m_locationSimulation->locationDestroyed();
             m_linkedRoadSpeed->reset();
+            updateCompassActivity();
             if (effectivePalette() == Automatic)
                 refreshPalette();
             update();
@@ -616,6 +631,7 @@ void MapView::setLocation(MapLocation *location)
         });
     }
     m_linkedRoadSpeed->reset();
+    updateCompassActivity();
     if (effectivePalette() == Automatic)
         refreshPalette();
     update();
@@ -763,6 +779,7 @@ void MapView::setViewAngleVisibility(int option)
     if (option < 0 || option > 3 || m_viewAngleVisibility == option)
         return;
     m_viewAngleVisibility = option;
+    updateCompassActivity();
     emit viewAngleVisibilityChanged();
     update();
 }

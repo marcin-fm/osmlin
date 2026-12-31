@@ -10,7 +10,8 @@ class LocationRenderer
 {
 public:
     void synchronize(const QGeoPositionInfo &fix, const QGeoPositionInfo &rawFix,
-                     bool routing, bool snapped, bool fresh, int radiusOption);
+                     bool routing, bool snapped, bool fresh, int radiusOption,
+                     int viewAngleOption, bool compassUp, double heading);
     void update(OsmAnd::IMapRenderer &renderer, qreal scale);
     const QGeoPositionInfo &fix() const { return m_fix; }
 
@@ -21,6 +22,8 @@ private:
     bool m_snapped = false;
     bool m_moving = false;
     bool m_pending = false;
+    double m_heading = 0;
+    bool m_showHeading = false;
     std::shared_ptr<OsmAnd::MapMarkersCollection> m_markers;
     std::shared_ptr<OsmAnd::MapMarker> m_marker;
 };
