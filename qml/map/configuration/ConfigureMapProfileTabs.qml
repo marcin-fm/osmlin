@@ -21,6 +21,7 @@ ColumnLayout {
         wrapMode: Text.Wrap
     }
     QQC.ScrollView {
+        id: tabScroll
         Layout.fillWidth: true
         Layout.preferredHeight: profileTabs.implicitHeight
         contentWidth: profileTabs.implicitWidth
@@ -38,7 +39,12 @@ ColumnLayout {
                     Accessible.checkable: true
                     Accessible.checked: highlighted
                     Accessible.description: highlighted ? qsTr("Active profile") : ""
-                    onClicked: tabs.profileRequested(modelData.id)
+                    onClicked: {
+                        tabs.profileRequested(modelData.id)
+                        const flick = tabScroll.contentItem
+                        flick.contentX = Math.max(0, Math.min(profileTabs.width - flick.width,
+                            Math.max(x + width - flick.width, Math.min(flick.contentX, x))))
+                    }
                 }
             }
         }

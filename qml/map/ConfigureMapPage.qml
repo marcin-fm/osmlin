@@ -36,14 +36,15 @@ Kirigami.ScrollablePage {
         return categorySettings.value((profiles?.active ?? "default") + "/" + id, true)
     }
 
-    function categoryId(label) {
-        const categories = [
-            [qsTr("Show on map"), "show"], [qsTr("Map source"), "source"],
-            [qsTr("Raster layers"), "raster"], [qsTr("Map appearance"), "appearance"],
-            [qsTr("Terrain"), "terrain"], [qsTr("Map mode"), "mode"],
-            [qsTr("Map rendering"), "rendering"]
-        ]
-        return categories.find(category => category[0] === label)?.[1] ?? ""
+    function categoryLabel(id) {
+        switch (id) {
+        case "show": return qsTr("Show on map")
+        case "source": return qsTr("Map source")
+        case "raster": return qsTr("Raster layers")
+        case "terrain": return qsTr("Terrain")
+        case "rendering": return qsTr("Map rendering")
+        default: return ""
+        }
     }
 
     function toggleCategory(id) {
@@ -269,36 +270,36 @@ Kirigami.ScrollablePage {
             onProfileRequested: id => page.profiles.active = id
         }
         model: [
-            { section: qsTr("Show on map"), coordinateGrid: true },
-            { section: qsTr("Show on map"), name: qsTr("Food and drink"), category: "sustenance" },
-            { section: qsTr("Show on map"), name: qsTr("Shopping"), category: "shop" },
-            { section: qsTr("Show on map"), name: qsTr("Tourism"), category: "tourism" },
-            { section: qsTr("Show on map"), poiCategories: true },
-            { section: qsTr("Show on map"), poiFilters: true },
-            { section: qsTr("Show on map"), poiLabels: true },
-            { section: qsTr("Show on map"), transportMaster: true },
-            { section: qsTr("Show on map"), wikipedia: true },
-            { section: qsTr("Show on map"), name: qsTr("Transport stops"), attribute: "transportStops" },
-            { section: qsTr("Show on map"), name: qsTr("Transport lines"), attributeGroup: "transport" },
-            { section: qsTr("Show on map"), downloadedRegions: true },
-            { section: qsTr("Show on map"), distanceByTap: true },
-            { section: qsTr("Show on map"), routeLayers: true },
-            { section: qsTr("Show on map"), panoramax: true },
-            { section: qsTr("Show on map"), mapillary: true },
-            { section: qsTr("Map source"), name: qsTr("Offline vector maps"), mapSource: MapView.OfflineVector },
-            { section: qsTr("Map source"), name: qsTr("OsmAnd HD (online)"), mapSource: MapView.OsmAndHd },
-            { section: qsTr("Map source"), onlineRaster: true },
-            { section: qsTr("Map source"), localRaster: true },
-            { section: qsTr("Raster layers"), rasterLayers: true },
-            { section: qsTr("Terrain"), contours: true },
-            { section: qsTr("Terrain"), terrainOverlay: true },
-            { section: qsTr("Terrain"), name: qsTr("Depth contours"), attributeGroup: "depth" },
-            { section: qsTr("Map rendering"), appearance: true },
-            { section: qsTr("Map rendering"), mapMode: true },
-            { section: qsTr("Map rendering"), language: true },
-            { section: qsTr("Map rendering"), name: qsTr("Details"), attributeGroup: "details" },
-            { section: qsTr("Map rendering"), name: qsTr("Hide"), attributeGroup: "hide" },
-            { section: qsTr("Map rendering"), name: qsTr("Other map attributes"), attributeGroup: "other" }
+            { section: "show", coordinateGrid: true },
+            { section: "show", name: qsTr("Food and drink"), category: "sustenance" },
+            { section: "show", name: qsTr("Shopping"), category: "shop" },
+            { section: "show", name: qsTr("Tourism"), category: "tourism" },
+            { section: "show", poiCategories: true },
+            { section: "show", poiFilters: true },
+            { section: "show", poiLabels: true },
+            { section: "show", transportMaster: true },
+            { section: "show", wikipedia: true },
+            { section: "show", name: qsTr("Transport stops"), attribute: "transportStops" },
+            { section: "show", name: qsTr("Transport lines"), attributeGroup: "transport" },
+            { section: "show", downloadedRegions: true },
+            { section: "show", distanceByTap: true },
+            { section: "show", routeLayers: true },
+            { section: "show", panoramax: true },
+            { section: "show", mapillary: true },
+            { section: "source", name: qsTr("Offline vector maps"), mapSource: MapView.OfflineVector },
+            { section: "source", name: qsTr("OsmAnd HD (online)"), mapSource: MapView.OsmAndHd },
+            { section: "source", onlineRaster: true },
+            { section: "source", localRaster: true },
+            { section: "raster", rasterLayers: true },
+            { section: "terrain", contours: true },
+            { section: "terrain", terrainOverlay: true },
+            { section: "terrain", name: qsTr("Depth contours"), attributeGroup: "depth" },
+            { section: "rendering", appearance: true },
+            { section: "rendering", mapMode: true },
+            { section: "rendering", language: true },
+            { section: "rendering", name: qsTr("Details"), attributeGroup: "details" },
+            { section: "rendering", name: qsTr("Hide"), attributeGroup: "hide" },
+            { section: "rendering", name: qsTr("Other map attributes"), attributeGroup: "other" }
         ].filter(entry => (!entry.rasterLayers || page.mapView.rasterLayersEnabled)
             && (!entry.wikipedia || page.mapView.wikipediaEnabled)
             && (!entry.downloadedRegions || page.mapView.downloadedRegionsAvailable)
@@ -314,20 +315,20 @@ Kirigami.ScrollablePage {
         section.property: "section"
         section.delegate: QQC.ItemDelegate {
             required property string section
-            objectName: "configureMapCategory-" + page.categoryId(section)
-            text: (page.categoryExpanded(page.categoryId(section)) ? "▾  " : "▸  ") + section
+            objectName: "configureMapCategory-" + section
+            text: (page.categoryExpanded(section) ? "▾  " : "▸  ") + page.categoryLabel(section)
             width: configurationList.width
             leftPadding: configurationList.scrollBarGutter
             rightPadding: configurationList.scrollBarGutter
-            onClicked: page.toggleCategory(page.categoryId(section))
-            Accessible.description: page.categoryExpanded(page.categoryId(section)) ? qsTr("Expanded") : qsTr("Collapsed")
+            onClicked: page.toggleCategory(section)
+            Accessible.description: page.categoryExpanded(section) ? qsTr("Expanded") : qsTr("Collapsed")
         }
         delegate: Loader {
             id: entry
             required property var modelData
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.max(0, configurationList.width - 2 * configurationList.scrollBarGutter)
-            visible: page.categoryExpanded(page.categoryId(modelData.section))
+            visible: page.categoryExpanded(modelData.section)
             height: visible && item ? item.implicitHeight : 0
             sourceComponent: {
                 if (modelData.mapSource !== undefined)
@@ -394,8 +395,8 @@ Kirigami.ScrollablePage {
                     ContrastSwitchDelegate {
                         objectName: "coordinateGridVisibility"
                         Layout.fillWidth: true
-                        text: qsTr("Coordinates grid — %1").arg(page.mapView.coordinateGridEnabled
-                            ? qsTr("On") : qsTr("Off"))
+                        text: qsTr("Coordinates grid")
+                        Accessible.description: checked ? qsTr("On") : qsTr("Off")
                         checked: page.mapView.coordinateGridEnabled
                         onToggled: {
                             if (!page.mapView.setCoordinateGrid(checked, page.mapView.coordinateGridFormat,
@@ -407,7 +408,8 @@ Kirigami.ScrollablePage {
                     }
                     QQC.ToolButton {
                         objectName: "coordinateGrid"
-                        text: qsTr("Settings")
+                        icon.name: "configure"
+                        Layout.minimumWidth: Kirigami.Units.gridUnit * 3
                         Accessible.name: qsTr("Coordinates grid settings")
                         onClicked: coordinateGrid.open()
                     }
