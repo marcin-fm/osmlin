@@ -27,6 +27,8 @@ Kirigami.ScrollablePage {
     property var catalogPosition: null
     property var pendingPosition: null
     property int positionGeneration: 0
+    property var rotationPosition: null
+    property int rotationRevision: 0
     Connections {
         objectName: "helpScrollPositionGuard"
         target: page.contentItem.QQC.ScrollBar.vertical
@@ -74,6 +76,22 @@ Kirigami.ScrollablePage {
     function invalidatePosition() {
         ++positionGeneration
         pendingPosition = null
+        rotationPosition = null
+    }
+    function scheduleRotationRestore(saved) {
+        const generation = positionGeneration
+        const revision = ++rotationRevision
+        Qt.callLater(() => {
+            if (generation !== positionGeneration || pendingPosition !== saved || revision !== rotationRevision)
+                return
+            restorePassage()
+            Qt.callLater(() => {
+                if (generation === positionGeneration && pendingPosition === saved && revision === rotationRevision) {
+                    pendingPosition = null
+                    rotationPosition = null
+                }
+            })
+        })
     }
     function passagePosition(saved, text) {
         if (!saved)
@@ -152,7 +170,8 @@ Kirigami.ScrollablePage {
                 readerUrl = ""
                 errorMessage = indexError
                 const saved = catalogPosition
-                const generation = ++positionGeneration
+                invalidatePosition()
+                const generation = positionGeneration
                 if (saved)
                     Qt.callLater(() => { if (generation === positionGeneration) restoreResult(saved) })
             }
@@ -330,9 +349,20 @@ Kirigami.ScrollablePage {
     ListView {
         id: list
         onMovementStarted: page.invalidatePosition()
+        onWidthChanged: {
+            if (page.readerUrl && page.readerHtml.length && !page.pendingPosition
+                    && !dragging && !flicking) {
+                page.pendingPosition = page.capturePassage()
+                page.rotationPosition = page.pendingPosition
+            }
+            if (page.pendingPosition && page.pendingPosition === page.rotationPosition)
+                page.scheduleRotationRestore(page.rotationPosition)
+        }
         onContentHeightChanged: {
             const generation = page.positionGeneration
-            if (page.pendingPosition)
+            if (page.pendingPosition && page.pendingPosition === page.rotationPosition)
+                page.scheduleRotationRestore(page.rotationPosition)
+            else if (page.pendingPosition)
                 Qt.callLater(() => {
                     if (generation === page.positionGeneration && page.pendingPosition)
                         page.restorePassage()
