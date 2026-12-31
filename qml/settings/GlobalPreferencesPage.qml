@@ -2,13 +2,14 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls as QQC
+import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Osmlin
 
 Kirigami.ScrollablePage {
     id: page
     objectName: "globalPreferencesPage"
-    title: qsTr("osmlin settings")
+    title: qsTr("Application settings")
 
     required property ApplicationProfiles profiles
     required property bool storageAvailable
@@ -22,18 +23,34 @@ Kirigami.ScrollablePage {
         onTriggered: page.closeRequested()
     }
 
-    Kirigami.FormLayout {
+    ColumnLayout {
+        spacing: Kirigami.Units.largeSpacing
+
+        QQC.Label {
+            objectName: "globalSettingsScope"
+            Layout.fillWidth: true
+            text: qsTr("These settings apply to all profiles.")
+            wrapMode: Text.WordWrap
+        }
+
+        Kirigami.Heading {
+            level: 2
+            text: qsTr("Startup")
+        }
         ContrastSwitchDelegate {
             objectName: "globalSettingsRememberProfile"
-            Kirigami.FormData.label: qsTr("Startup:")
+            Layout.fillWidth: true
             visible: page.profiles !== null
             text: qsTr("Use last profile")
             checked: page.profiles?.rememberLast ?? false
             onToggled: page.profiles.rememberLast = checked
         }
+        QQC.Label {
+            text: qsTr("Default profile")
+        }
         QQC.ComboBox {
             objectName: "globalSettingsStartupProfile"
-            Kirigami.FormData.label: qsTr("Default profile:")
+            Accessible.name: qsTr("Default profile")
             implicitWidth: Kirigami.Units.gridUnit * 10
             visible: page.profiles !== null
             enabled: !(page.profiles?.rememberLast ?? false)
@@ -43,11 +60,20 @@ Kirigami.ScrollablePage {
             currentValue: page.profiles?.startup ?? ""
             onActivated: page.profiles.startup = currentValue
         }
+        Kirigami.Heading {
+            level: 2
+            text: qsTr("Language")
+        }
         QQC.Button {
             objectName: "globalSettingsLanguage"
             text: qsTr("Display language")
             icon.name: "preferences-desktop-locale"
             onClicked: page.languageRequested()
+        }
+        Kirigami.Heading {
+            level: 2
+            visible: page.storageAvailable
+            text: qsTr("Storage")
         }
         QQC.Button {
             objectName: "globalSettingsStorage"
