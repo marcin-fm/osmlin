@@ -16,6 +16,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QMap>
+#include <QProcess>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QQmlApplicationEngine>
@@ -36,6 +37,20 @@ using namespace MapViewTestSupport;
 
 void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
 {
+    const auto coldRoot = qEnvironmentVariable("OSMLIN_SYNTHETIC_INTERVAL_COLD_ROOT");
+    if (!coldRoot.isEmpty()) {
+        QSettings settings(coldRoot + QStringLiteral("/settings.ini"), QSettings::IniFormat);
+        ApplicationProfiles profiles(settings);
+        Tracks tracks(coldRoot + QStringLiteral("/tracks"));
+        auto *source = new TestPositionSource;
+        MapLocation location(source);
+        TrackRecorder recorder(tracks, location, coldRoot + QStringLiteral("/cold.sqlite"), &settings, &profiles);
+        profiles.setActive(QStringLiteral("car_1"));
+        QCOMPARE(recorder.interval(), 30);
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(recorder.interval(), 10);
+        return;
+    }
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto archive = directory.filePath(QStringLiteral("synthetic.osf"));
@@ -103,10 +118,6 @@ void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
     QCOMPARE(recorder.pointCount(), 2);
     source->report(point, 92);
     QCOMPARE(recorder.pointCount(), 3);
-    profiles.setActive(QStringLiteral("default"));
-    QCOMPARE(recorder.interval(), 10);
-    profiles.setActive(QStringLiteral("car_1"));
-    QCOMPARE(recorder.interval(), 60);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("recordingOptions")));
     tap(QStringLiteral("recordingOptions"));
@@ -131,8 +142,22 @@ void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
     QCOMPARE(source->epoch.msecsTo(positions[1].timestamp()), qint64(31000));
     QCOMPARE(source->epoch.msecsTo(positions[2].timestamp()), qint64(92000));
     QCOMPARE(source->epoch.msecsTo(positions[3].timestamp()), qint64(123000));
+    profiles.setActive(QStringLiteral("default"));
+    QCOMPARE(recorder.interval(), 10);
+    profiles.setActive(QStringLiteral("car_1"));
+    QCOMPARE(recorder.interval(), 30);
     recorder.discard();
     settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+    QProcess cold;
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_COLD_ROOT"), directory.path());
+    cold.setProcessEnvironment(environment);
+    cold.start(QCoreApplication::applicationFilePath(),
+               {QStringLiteral("importedRecordingIntervalControlsSyntheticSampling")});
+    QVERIFY(cold.waitForFinished(30000));
+    QVERIFY2(cold.exitStatus() == QProcess::NormalExit && cold.exitCode() == 0,
+             cold.readAllStandardOutput().constData());
     QSettings reopenedSettings(settings.fileName(), QSettings::IniFormat);
     ApplicationProfiles reopenedProfiles(reopenedSettings);
     reopenedProfiles.setActive(QStringLiteral("car_1"));
