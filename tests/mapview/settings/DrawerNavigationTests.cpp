@@ -174,15 +174,35 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     };
     QTRY_VERIFY(item("configureScreenPage") && item("configureScreenPage")->isVisible());
     auto *hub = item("configureScreenPage");
+    auto *pageStack = window->property("pageStack").value<QObject *>();
+    QVERIFY(pageStack);
+    auto *layers = pageStack->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    QTRY_VERIFY(!layers->property("busy").toBool()
+                && layers->property("currentItem").value<QQuickItem *>() == hub);
     QVERIFY(item("configureScreenProfile")->property("text").toString().contains(
         profiles.profiles().first().toMap().value(QStringLiteral("label")).toString()));
     auto *widgets = item("configureScreenWidgets");
-    QVERIFY(widgets && CheckedTouch::tapControl(window, touch, widgets));
+    QVERIFY(widgets);
+    QSignalSpy widgetsPressed(widgets, SIGNAL(pressed()));
+    QSignalSpy widgetsClicked(widgets, SIGNAL(clicked()));
+    QVERIFY(CheckedTouch::tapControl(window, touch, widgets));
+    QTRY_COMPARE(widgetsPressed.count(), 1);
+    QTRY_COMPARE(widgetsClicked.count(), 1);
     QTRY_VERIFY(item("widgetsPage") && item("widgetsPage")->isVisible());
+    QTRY_VERIFY(!layers->property("busy").toBool()
+                && layers->property("currentItem").value<QQuickItem *>() == item("widgetsPage"));
     QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
     QTRY_VERIFY(hub->isVisible());
+    QTRY_VERIFY(!layers->property("busy").toBool()
+                && layers->property("currentItem").value<QQuickItem *>() == hub);
     auto *distance = item("configureScreenDistanceByTap");
-    QVERIFY(distance && CheckedTouch::tapControl(window, touch, distance));
+    QVERIFY(distance);
+    QSignalSpy distancePressed(distance, SIGNAL(pressed()));
+    QSignalSpy distanceClicked(distance, SIGNAL(clicked()));
+    QVERIFY(CheckedTouch::tapControl(window, touch, distance));
+    QTRY_COMPARE(distancePressed.count(), 1);
+    QTRY_COMPARE(distanceClicked.count(), 1);
     auto *dialog = window->findChild<QObject *>(QStringLiteral("distanceByTapDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
