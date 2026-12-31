@@ -18,6 +18,7 @@ Kirigami.ScrollablePage {
     property bool externalSensorsAvailable: false
     property bool developmentAvailable: false
     property string selectedPanel: initialPanel
+    readonly property var activeProfile: profiles.profiles.find(profile => profile.id === profiles.active)
     readonly property var panels: WidgetPanels.panels()
     // The catalog is an explicit dependency so compiled QML reevaluates after edits.
     readonly property var orderedWidgets: ordered(profiles.widgets, layout)
@@ -52,6 +53,12 @@ Kirigami.ScrollablePage {
         }
         standardButtons: QQC.Dialog.Close
         contentItem: ColumnLayout {
+            QQC.Label {
+                objectName: "widgetCatalogProfile"
+                Layout.fillWidth: true
+                text: qsTr("Profile: %1").arg(page.activeProfile?.label ?? "")
+                wrapMode: Text.Wrap
+            }
             RowLayout {
                 Layout.fillWidth: true
                 QQC.TextField {
@@ -70,6 +77,7 @@ Kirigami.ScrollablePage {
                 }
             }
             QQC.Label {
+                objectName: "widgetCatalogEmpty"
                 Layout.fillWidth: true
                 visible: catalogList.count === 0
                 text: catalogSearch.text.trim().length ? qsTr("No matching widgets") : qsTr("No widgets available")
@@ -77,6 +85,7 @@ Kirigami.ScrollablePage {
             }
             ListView {
                 id: catalogList
+                objectName: "widgetCatalogList"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
@@ -121,6 +130,12 @@ Kirigami.ScrollablePage {
 
     ColumnLayout {
         width: page.availableWidth
+        QQC.Label {
+            objectName: "widgetPanelProfile"
+            Layout.fillWidth: true
+            text: qsTr("Profile: %1").arg(page.activeProfile?.label ?? "")
+            wrapMode: Text.Wrap
+        }
         QQC.TabBar {
             Layout.fillWidth: true
             currentIndex: page.panels.findIndex(panel => panel.id === page.selectedPanel)
