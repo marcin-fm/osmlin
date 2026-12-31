@@ -168,6 +168,13 @@ void PreferencesTest::opensSettingsLanding()
     QVERIFY(item("globalSettingsScope"));
     QVERIFY(item("globalSettingsHistory"));
     QVERIFY(!item("globalSettingsHistory")->isVisible());
+    QVERIFY(activate(item("globalSettingsStartupEditor")));
+    auto *startupSheet = window->findChild<QObject *>(QStringLiteral("profileStartupSheet"));
+    QVERIFY(startupSheet);
+    QTRY_VERIFY(startupSheet->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!startupSheet->property("opened").toBool());
+    QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
     profiles.setStartup(QStringLiteral("bicycle"));
     QTRY_COMPARE(startup->property("currentValue").toString(), QStringLiteral("bicycle"));
     const bool remembered = profiles.rememberLast();
