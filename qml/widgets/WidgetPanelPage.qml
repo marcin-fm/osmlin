@@ -47,23 +47,50 @@ Kirigami.ScrollablePage {
         title: qsTr("Add widget")
         modal: true
         standardButtons: QQC.Dialog.Close
-        contentItem: ListView {
-            clip: true
-            model: page.profiles.widgets.filter(widget => widget.placement !== undefined && !widget.enabled
-                && WidgetPanels.available(widget.panel, page.recordingAvailable, page.vehicleMetricsAvailable,
-                                          page.externalSensorsAvailable, page.developmentAvailable))
-            delegate: QQC.ItemDelegate {
-                required property var modelData
-                width: ListView.view.width
-                text: modelData.label
-                objectName: "addPanelWidget-" + modelData.id
-                onClicked: {
-                    page.profiles.setWidgetPlacement(modelData.id, page.selectedPanel)
-                    page.profiles.setWidgetVisible(modelData.id, true)
-                    addDialog.close()
-                }
+        contentItem: ColumnLayout {
+            QQC.TextField {
+                id: catalogSearch
+                objectName: "widgetCatalogSearch"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Search widgets")
             }
-            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: WidgetPanels.categories()
+                delegate: Column {
+                    required property var modelData
+                    width: ListView.view.width
+                    readonly property var matches: page.profiles.widgets.filter(widget =>
+                        widget.panel === modelData.key && widget.placement !== undefined && !widget.enabled
+                        && WidgetPanels.available(widget.panel, page.recordingAvailable, page.vehicleMetricsAvailable,
+                                                  page.externalSensorsAvailable, page.developmentAvailable)
+                        && widget.label.toLocaleLowerCase().includes(catalogSearch.text.trim().toLocaleLowerCase()))
+                    visible: matches.length > 0
+                    Kirigami.Heading {
+                        width: parent.width
+                        level: 3
+                        text: parent.modelData.title
+                        visible: parent.visible
+                    }
+                    Repeater {
+                        model: parent.matches
+                        QQC.ItemDelegate {
+                            required property var modelData
+                            width: parent.width
+                            text: modelData.label
+                            objectName: "addPanelWidget-" + modelData.id
+                            onClicked: {
+                                page.profiles.setWidgetPlacement(modelData.id, page.selectedPanel)
+                                page.profiles.setWidgetVisible(modelData.id, true)
+                                addDialog.close()
+                            }
+                        }
+                    }
+                }
+                QQC.ScrollBar.vertical: QQC.ScrollBar {}
+            }
         }
     }
 
