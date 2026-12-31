@@ -320,6 +320,34 @@ void ProfileArchiveGuiTest::importsAndroidProfiles()
             QCOMPARE(restarted.value(optionsKey).toMap().value("interval").toInt(), 30);
             QCOMPARE(restarted.value(optionsKey).toMap().value("distance").toInt(), 7);
         }
+        for (const bool fresh : {true, false}) {
+            const auto file = directory.filePath(QStringLiteral("supported-%1.ini").arg(fresh));
+            QSettings supported(file, QSettings::IniFormat);
+            const QJsonObject supportedRaw{{"save_track_interval", "12000"}, {"save_global_track_interval", "30000"}};
+            const auto profile = QStringLiteral("car");
+            const auto key = QStringLiteral("recording/options/") + profile;
+            supported.setValue(QStringLiteral("profiles/androidPreferences/") + profile,
+                               QJsonDocument(supportedRaw).toJson(QJsonDocument::Compact));
+            if (!fresh)
+                supported.setValue(key, QVariantMap{{"interval", 30}});
+            AndroidProfilePreferences::restore(supported, profile, supportedRaw, !fresh);
+            {
+                ApplicationProfiles profiles(supported);
+                profiles.setActive(profile);
+                Tracks tracks(directory.filePath(QStringLiteral("supported-tracks-%1").arg(fresh)));
+                MapLocation location(new MapViewTestSupport::TestPositionSource);
+                TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("supported-%1.sqlite").arg(fresh)),
+                                       &supported, &profiles);
+                QCOMPARE(recorder.interval(), 30);
+                QVERIFY(recorder.setOptions(45, recorder.minimumDistance(), recorder.maximumAccuracy(), recorder.minimumSpeed()));
+            }
+            supported.sync();
+            QSettings restarted(file, QSettings::IniFormat);
+            ApplicationProfiles reopened(restarted);
+            const auto result = AndroidProfilePreferences::exportPreferences(restarted, profile);
+            QCOMPARE(result.value("save_track_interval").toString(), QStringLiteral("12000"));
+            QCOMPARE(result.value("save_global_track_interval").toString(), QStringLiteral("45000"));
+        }
     }
     const auto path = directory.filePath(QStringLiteral("reference.osf"));
     QVERIFY(writeProfiles(path));
