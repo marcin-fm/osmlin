@@ -282,8 +282,11 @@ debugger or test probe to verify:
 
 If a style falls back or a check is missing, record the failure, correct the
 environment and repeat both runs before using screenshots or making design
-decisions. Verify test fixtures separately from the app. Keep tests of portal
-and automatic palette handling in their required environments.
+decisions. Verify test fixtures separately from the app. If an app diagnostic
+exits after capturing a screenshot, remove the capture and exit steps before
+using it in QtTest. Check the live test window and let QtTest finish every
+case, report failures and exit normally. Keep tests of portal and automatic
+palette handling in their required environments.
 
 For the contour and offline Wikipedia integration tests, set `OSMLIN_TEST_MONACO` to the standard Monaco OBF and `OSMLIN_TEST_CONTOURS` and `OSMLIN_TEST_WIKIPEDIA` to its downloaded contour and Wikipedia OBFs.
 
