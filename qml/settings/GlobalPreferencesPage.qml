@@ -2,13 +2,14 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls as QQC
+import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Osmlin
 
 Kirigami.ScrollablePage {
     id: page
     objectName: "globalPreferencesPage"
-    title: qsTr("osmlin settings")
+    title: qsTr("Application settings")
 
     required property ApplicationProfiles profiles
     required property bool storageAvailable
@@ -16,38 +17,61 @@ Kirigami.ScrollablePage {
     signal languageRequested
     signal storageRequested
 
+    ProfileStartupSheet {
+        id: startupSheet
+        profiles: page.profiles
+        availableProfileOptions: page.profiles ? page.profiles.profiles.filter(profile => profile.available) : []
+        selectionColor: Kirigami.Theme.highlightColor
+    }
+
     actions: Kirigami.Action {
         text: qsTr("Back")
         icon.name: "go-previous"
         onTriggered: page.closeRequested()
     }
 
-    Kirigami.FormLayout {
-        ContrastSwitchDelegate {
-            objectName: "globalSettingsRememberProfile"
-            Kirigami.FormData.label: qsTr("Startup:")
-            visible: page.profiles !== null
-            text: qsTr("Use last profile")
-            checked: page.profiles?.rememberLast ?? false
-            onToggled: page.profiles.rememberLast = checked
+    ColumnLayout {
+        spacing: Kirigami.Units.largeSpacing
+
+        QQC.Label {
+            objectName: "globalSettingsScope"
+            Layout.fillWidth: true
+            text: qsTr("These settings apply to all profiles.")
+            wrapMode: Text.WordWrap
         }
-        QQC.ComboBox {
-            objectName: "globalSettingsStartupProfile"
-            Kirigami.FormData.label: qsTr("Default profile:")
-            implicitWidth: Kirigami.Units.gridUnit * 10
-            visible: page.profiles !== null
-            enabled: !(page.profiles?.rememberLast ?? false)
-            model: page.profiles?.profiles.filter(profile => profile.available) ?? []
-            textRole: "label"
-            valueRole: "id"
-            currentValue: page.profiles?.startup ?? ""
-            onActivated: page.profiles.startup = currentValue
+
+        Kirigami.Heading {
+            level: 2
+            visible: !!page.profiles
+            text: qsTr("Startup")
+        }
+        QQC.Label {
+            visible: !!page.profiles
+            text: qsTr("Default profile")
+        }
+        ProfileStartupButton {
+            objectName: "globalSettingsStartupEditor"
+            visible: !!page.profiles
+            Layout.fillWidth: true
+            profiles: page.profiles
+            lastUsedText: qsTr("Last used")
+            accessibleFormat: qsTr("Default profile, all profiles: %1")
+            onClicked: startupSheet.open()
+        }
+        Kirigami.Heading {
+            level: 2
+            text: qsTr("Language")
         }
         QQC.Button {
             objectName: "globalSettingsLanguage"
             text: qsTr("Display language")
             icon.name: "preferences-desktop-locale"
             onClicked: page.languageRequested()
+        }
+        Kirigami.Heading {
+            level: 2
+            visible: page.storageAvailable
+            text: qsTr("Storage")
         }
         QQC.Button {
             objectName: "globalSettingsStorage"

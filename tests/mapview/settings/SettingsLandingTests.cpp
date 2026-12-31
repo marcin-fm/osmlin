@@ -11,13 +11,62 @@
 #include "tracks/Tracks.h"
 
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <memory>
+
 using namespace MapViewTestSupport;
+
+void PreferencesTest::globalSettingsWithoutProfiles()
+{
+    QQmlApplicationEngine engine;
+    QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+    QVERIFY(warnings.isValid());
+    QQmlComponent component(&engine);
+    component.setData(R"(
+import QtQuick
+import QtQuick.Controls
+import Osmlin
+ApplicationWindow {
+    width: 390
+    height: 720
+    visible: true
+    GlobalPreferencesPage {
+        objectName: "page"
+        anchors.fill: parent
+        profiles: null
+        storageAvailable: true
+    }
+}
+)", QUrl(QStringLiteral("qrc:/nullProfilesFixture.qml")));
+    std::unique_ptr<QObject> window(component.create());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    auto *page = window->findChild<QObject *>(QStringLiteral("page"));
+    QVERIFY(page);
+    auto *startup = page->findChild<QObject *>(QStringLiteral("globalSettingsStartupEditor"));
+    auto *language = page->findChild<QObject *>(QStringLiteral("globalSettingsLanguage"));
+    auto *storage = page->findChild<QObject *>(QStringLiteral("globalSettingsStorage"));
+    auto *sheet = page->findChild<QObject *>(QStringLiteral("profileStartupSheet"));
+    QVERIFY(startup && language && storage && sheet);
+    QVERIFY(!startup->property("visible").toBool());
+    QVERIFY(!sheet->property("visible").toBool());
+    QVERIFY(language->property("visible").toBool());
+    QVERIFY(storage->property("visible").toBool());
+    QSignalSpy languageRequested(page, SIGNAL(languageRequested()));
+    QSignalSpy storageRequested(page, SIGNAL(storageRequested()));
+    QVERIFY(QMetaObject::invokeMethod(language, "clicked"));
+    QVERIFY(QMetaObject::invokeMethod(storage, "clicked"));
+    QCOMPARE(languageRequested.count(), 1);
+    QCOMPARE(storageRequested.count(), 1);
+    QTest::qWait(100);
+    QCOMPARE(warnings.count(), 0);
+}
 
 void PreferencesTest::opensSettingsLanding_data()
 {
@@ -161,20 +210,49 @@ void PreferencesTest::opensSettingsLanding()
     QVERIFY(profileLayersReady(window));
     saveScreenshot(window, compact ? QStringLiteral("settings-global-phone.png")
                                    : QStringLiteral("settings-global-desktop.png"));
-    auto *remember = item("globalSettingsRememberProfile");
-    auto *startup = item("globalSettingsStartupProfile");
-    QVERIFY(remember && startup && item("globalSettingsStorage")
+    QVERIFY(item("globalSettingsStorage")
             && item("globalSettingsLanguage"));
+    QVERIFY(item("globalSettingsScope"));
     profiles.setStartup(QStringLiteral("bicycle"));
-    QTRY_COMPARE(startup->property("currentValue").toString(), QStringLiteral("bicycle"));
-    const bool remembered = profiles.rememberLast();
-    QTRY_COMPARE(startup->isEnabled(), !remembered);
-    QVERIFY(activate(remember));
-    QTRY_COMPARE(profiles.rememberLast(), !remembered);
-    QTRY_COMPARE(startup->isEnabled(), remembered);
-    QVERIFY(activate(remember));
-    QTRY_COMPARE(profiles.rememberLast(), remembered);
-    QTRY_COMPARE(startup->isEnabled(), !remembered);
+    profiles.setRememberLast(false);
+    QVERIFY(activate(item("globalSettingsStartupEditor")));
+    auto *startupSheet = window->findChild<QObject *>(QStringLiteral("profileStartupSheet"));
+    QVERIFY(startupSheet);
+    QTRY_VERIFY(startupSheet->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!startupSheet->property("opened").toBool());
+    QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
+    QCOMPARE(profiles.startup(), QStringLiteral("bicycle"));
+    QVERIFY(!profiles.rememberLast());
+    QVERIFY(activate(item("globalSettingsStartupEditor")));
+    QTRY_VERIFY(startupSheet->property("opened").toBool());
+    auto *choices = qvariant_cast<QQuickItem *>(startupSheet->property("contentItem"));
+    QVERIFY(choices);
+    auto *car = sceneItem(choices, QStringLiteral("profileStartupChoice-car"));
+    QVERIFY(activate(car));
+    QTRY_VERIFY(!startupSheet->property("opened").toBool());
+    QCOMPARE(profiles.startup(), QStringLiteral("car"));
+    QVERIFY(!profiles.rememberLast());
+    QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
+    QVERIFY(activate(item("globalSettingsStartupEditor")));
+    QTRY_VERIFY(startupSheet->property("opened").toBool());
+    car = sceneItem(choices, QStringLiteral("profileStartupChoice-car"));
+    QVERIFY(car && car->property("checked").toBool());
+    QVERIFY(activate(sceneItem(choices, QStringLiteral("profileStartupLastUsed"))));
+    QTRY_VERIFY(!startupSheet->property("opened").toBool());
+    QVERIFY(profiles.rememberLast());
+    QCOMPARE(profiles.startup(), QStringLiteral("car"));
+    QVERIFY(activate(item("globalSettingsStartupEditor")));
+    QTRY_VERIFY(startupSheet->property("opened").toBool());
+    QVERIFY(activate(sceneItem(choices, QStringLiteral("profileStartupChoice-car"))));
+    QTRY_VERIFY(!startupSheet->property("opened").toBool());
+    settings.sync();
+    {
+        QSettings reopenedSettings(settings.fileName(), QSettings::IniFormat);
+        ApplicationProfiles reopened(reopenedSettings);
+        QCOMPARE(reopened.startup(), QStringLiteral("car"));
+        QVERIFY(!reopened.rememberLast());
+    }
     QVERIFY(activate(item("globalSettingsLanguage")));
     auto *language = window->findChild<QObject *>(QStringLiteral("displayLanguageDialog"));
     QVERIFY(language);

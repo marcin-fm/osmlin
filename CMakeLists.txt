@@ -722,6 +722,7 @@ set(osmlin_qml_files
     qml/settings/ProfileBackupDialogs.qml
     qml/settings/ProfileUnitSheet.qml
     qml/settings/ProfileStartupSheet.qml
+    qml/settings/ProfileStartupButton.qml
     qml/settings/ProfilesPage.qml
     qml/profiles/ApplicationProfileWorkflow.qml
     qml/settings/QuickActionsPage.qml
