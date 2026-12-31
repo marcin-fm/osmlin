@@ -240,6 +240,28 @@ void MapViewTest::opensConfigureScreenFromDrawer()
                 && layers->property("currentItem").value<QQuickItem *>() == item("widgetPanelPage"));
     QCOMPARE(item("widgetPanelPage")->property("selectedPanel").toString(), QStringLiteral("right"));
     QCOMPARE(item("widgetPanelPage")->property("layout").toString(), layout);
+    const auto profileA = profiles.createProfile(QStringLiteral("default"),
+        QStringLiteral("A very long synthetic profile with a shared prefix ending alpha"));
+    const auto profileB = profiles.createProfile(QStringLiteral("default"),
+        QStringLiteral("A very long synthetic profile with a shared prefix ending bravo"));
+    QVERIFY(!profileA.isEmpty());
+    QVERIFY(!profileB.isEmpty());
+    for (const auto &profileId : {profileA, profileB}) {
+        profiles.setActive(profileId);
+        auto *profileButton = item("widgetPanelProfile");
+        QVERIFY(profileButton);
+        QTRY_VERIFY(profileButton->property("text").toString().contains(
+            profileId == profileA ? QStringLiteral("alpha") : QStringLiteral("bravo")));
+        QVERIFY(CheckedTouch::tapControl(window, touch, profileButton));
+        auto *nameDialog = window->findChild<QObject *>(QStringLiteral("widgetProfileNameDialog"));
+        QVERIFY(nameDialog);
+        QTRY_VERIFY(nameDialog->property("opened").toBool());
+        QVERIFY(item("widgetProfileFullName")->property("text").toString().endsWith(
+            profileId == profileA ? QStringLiteral("alpha") : QStringLiteral("bravo")));
+        QVERIFY(QMetaObject::invokeMethod(nameDialog, "close"));
+        QTRY_VERIFY(!nameDialog->property("visible").toBool());
+    }
+    profiles.setActive(QStringLiteral("default"));
     auto *firstUp = item("panelEditorMoveUp-trueBearing");
     auto *lastDown = item("panelEditorMoveDown-relative_bearing");
     QVERIFY(firstUp && !firstUp->isEnabled());
@@ -262,8 +284,24 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     }
     window->resize(originalSize);
     QVERIFY(!item("addPanelWidget-trip_recording_max_speed"));
+    auto *search = item("widgetCatalogSearch");
+    QVERIFY(search);
+    QVERIFY(search->setProperty("text", QStringLiteral("current TIME")));
+    QTRY_VERIFY(item("addPanelWidget-plain_time") && item("addPanelWidget-plain_time")->isVisible());
+    QTRY_VERIFY(!item("addPanelWidget-battery") || !item("addPanelWidget-battery")->isVisible());
+    QVERIFY(search->setProperty("text", QStringLiteral("device information")));
+    QTRY_VERIFY(item("addPanelWidget-plain_time") && item("addPanelWidget-plain_time")->isVisible());
+    QTRY_VERIFY(item("addPanelWidget-battery") && item("addPanelWidget-battery")->isVisible());
+    QVERIFY(search->setProperty("text", QStringLiteral("no such widget")));
+    QTRY_VERIFY(!item("addPanelWidget-plain_time") || !item("addPanelWidget-plain_time")->isVisible());
+    auto *clear = item("widgetCatalogClear");
+    QVERIFY(clear && CheckedTouch::tapControl(window, touch, clear));
+    QTRY_COMPARE(search->property("text").toString(), QString());
+    QTRY_VERIFY(item("addPanelWidget-plain_time") && item("addPanelWidget-plain_time")->isVisible());
+    const auto beforeCancel = profiles.widgets();
     QVERIFY(QMetaObject::invokeMethod(addDialog, "close"));
     QTRY_VERIFY(!addDialog->property("opened").toBool());
+    QCOMPARE(profiles.widgets(), beforeCancel);
     auto ids = [&profiles](const QString &orientation) {
         QStringList result;
         for (const auto &widget : profiles.widgetsForLayout(orientation))
