@@ -3,12 +3,14 @@
 #include "mapview/CheckedTouch.h"
 #include "mapview/FramePresentation.h"
 #include "ProfilesTestSupport.h"
+#include "widgets/AverageSpeed.h"
 
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QLocale>
 #include <QPointer>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSettings>
@@ -17,6 +19,7 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <cmath>
 
 using namespace MapViewTestSupport;
 
@@ -168,8 +171,33 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     settings.setValue(QStringLiteral("widgets/default/panelOrder/portrait"),
                       QStringList{QStringLiteral("trueBearing"), QStringLiteral("future_widget")});
     ApplicationProfiles profiles(settings);
+    const auto otherProfile = profiles.createProfile(QStringLiteral("default"), QStringLiteral("Other"));
+    QVERIFY(!otherProfile.isEmpty());
+    const auto otherStopsKey = QStringLiteral("widgets/%1/averageSpeed/skipStops").arg(otherProfile);
+    settings.setValue(otherStopsKey, false);
     QQmlApplicationEngine engine;
-    auto *window = loadPhoneProfilesWindow(engine, profiles);
+    QQmlComponent relay(&engine);
+    relay.setData(R"(import QtQml
+        Connections { function onActiveChanged() { objectName = target.active } })", QUrl());
+    QScopedPointer<QObject> observer(relay.createWithInitialProperties(
+        {{QStringLiteral("target"), QVariant::fromValue(&profiles)}}));
+    QVERIFY2(observer, qPrintable(relay.errorString()));
+    std::function<void()> earlyAction;
+    QStringList activationOrder;
+    QObject::connect(observer.data(), &QObject::objectNameChanged, &engine, [&] {
+        activationOrder << profiles.active();
+        qInfo() << "RELAY_EVENT" << activationOrder.size() << profiles.active()
+                << observer->objectName() << bool(earlyAction);
+        if (earlyAction && profiles.active() == otherProfile) {
+            profiles.setActive(QStringLiteral("default"));
+        } else if (earlyAction && profiles.active() == QLatin1String("default")) {
+            earlyAction();
+        }
+    });
+    AverageSpeed speed;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+        {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+        {QStringLiteral("averageSpeed"), QVariant::fromValue(&speed)}});
     QVERIFY(window);
     auto *action = window->findChild<QObject *>(QStringLiteral("configureScreenAction"));
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
@@ -417,6 +445,111 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QTRY_VERIFY(item("widgetsPage") && item("widgetsPage")->isVisible());
     QTRY_VERIFY(!layers->property("busy").toBool()
                 && layers->property("currentItem").value<QQuickItem *>() == item("widgetsPage"));
+    auto *settingsButton = item("widgetAverageSpeedSettings-average_speed");
+    QVERIFY(settingsButton);
+    revealControl(settingsButton);
+    QVERIFY(QTest::qWaitFor([&] { QPointF center; return CheckedTouch::centerVisibleThroughClips(settingsButton, center); }));
+    QVERIFY(CheckedTouch::tapControl(window, touch, settingsButton));
+    auto *editorSpeedDialog = window->findChild<QObject *>(QStringLiteral("averageSpeedSettingsDialog"));
+    QVERIFY(editorSpeedDialog);
+    QTRY_VERIFY(editorSpeedDialog->property("opened").toBool());
+    auto *reset = item("resetAverageSpeed");
+    QVERIFY(reset && reset->isVisible() && reset->isEnabled());
+    QCOMPARE(editorSpeedDialog->property("averageSpeed").value<AverageSpeed *>(), &speed);
+    QGeoPositionInfo sample(QGeoCoordinate(1, 2), QDateTime::currentDateTimeUtc());
+    sample.setAttribute(QGeoPositionInfo::GroundSpeed, 5.0);
+    speed.addFix(sample, QDateTime::currentMSecsSinceEpoch());
+    QVERIFY(std::isfinite(speed.value()) && speed.value() > 0);
+    QVERIFY(CheckedTouch::tapControl(window, touch, reset));
+    QTRY_VERIFY(!std::isfinite(speed.value()));
+    speed.addFix(sample, QDateTime::currentMSecsSinceEpoch() + 2);
+    QTRY_VERIFY(std::isfinite(speed.value()) && speed.value() > 0);
+    const auto editorBeforeCancel = profiles.widgets();
+    auto *stops = item("averageSpeedTakeStops");
+    QVERIFY(stops && CheckedTouch::tapControl(window, touch, stops));
+    QVERIFY(QMetaObject::invokeMethod(editorSpeedDialog, "reject"));
+    QTRY_VERIFY(!editorSpeedDialog->property("visible").toBool());
+    QCOMPARE(profiles.widgets(), editorBeforeCancel);
+    QVERIFY(CheckedTouch::tapControl(window, touch, settingsButton));
+    QTRY_VERIFY(editorSpeedDialog->property("opened").toBool());
+    // Settled A -> B -> A, with no synthetic action.
+    activationOrder.clear();
+    earlyAction = [] {};
+    profiles.setActive(otherProfile);
+    earlyAction = {};
+    qInfo() << "NESTED_NO_ACTION" << activationOrder << editorSpeedDialog->property("visible")
+            << editorSpeedDialog->property("editValid");
+    QTRY_VERIFY(!editorSpeedDialog->property("visible").toBool());
+    QCOMPARE(activationOrder, QStringList({otherProfile, QStringLiteral("default")}));
+    QCOMPARE(profiles.widgets(), editorBeforeCancel);
+    QVERIFY(std::isfinite(speed.value()) && speed.value() > 0);
+
+    QVERIFY(CheckedTouch::tapControl(window, touch, settingsButton));
+    QTRY_VERIFY(editorSpeedDialog->property("opened").toBool());
+    auto *earlyReset = item("resetAverageSpeed");
+    QVERIFY(earlyReset);
+    bool injected = false;
+    double beforeEarlyReset = 0;
+    double afterEarlyReset = 0;
+    activationOrder.clear();
+    const int resetGeneration = editorSpeedDialog->property("editGeneration").toInt();
+    earlyAction = [&] {
+        qInfo() << "INNER_A_RESET" << profiles.active() << editorSpeedDialog->property("editGeneration")
+                << editorSpeedDialog->property("editValid") << editorSpeedDialog->property("visible") << speed.value();
+        QCOMPARE(editorSpeedDialog->property("editGeneration").toInt(), resetGeneration);
+        beforeEarlyReset = speed.value();
+        injected = QMetaObject::invokeMethod(earlyReset, "clicked");
+        afterEarlyReset = speed.value();
+        qInfo() << "RESET_IMMEDIATE_VALUES" << beforeEarlyReset << afterEarlyReset;
+    };
+    profiles.setActive(otherProfile);
+    earlyAction = {};
+    qInfo() << "RESET_UNWOUND_VALUES" << beforeEarlyReset << afterEarlyReset << speed.value()
+            << "ORDER" << activationOrder;
+    QVERIFY(injected);
+    QCOMPARE(activationOrder, QStringList({otherProfile, QStringLiteral("default")}));
+    QCOMPARE(profiles.active(), QStringLiteral("default"));
+    QTRY_VERIFY(!editorSpeedDialog->property("visible").toBool());
+    QCOMPARE(profiles.widgets(), editorBeforeCancel);
+    QVERIFY(std::isfinite(speed.value()) && speed.value() > 0);
+
+    QVERIFY(CheckedTouch::tapControl(window, touch, settingsButton));
+    QTRY_VERIFY(editorSpeedDialog->property("opened").toBool());
+    stops = item("averageSpeedTakeStops");
+    QVERIFY(stops);
+    const bool savedSkipStops = settings.value(QStringLiteral("widgets/default/averageSpeed/skipStops"), true).toBool();
+    QVERIFY(CheckedTouch::tapControl(window, touch, stops));
+    QCOMPARE(stops->property("checked").toBool(), savedSkipStops);
+    QSignalSpy applied(editorSpeedDialog, SIGNAL(optionsApplied(QString,int)));
+    QSignalSpy changes(&profiles, SIGNAL(widgetsChanged()));
+    activationOrder.clear();
+    const int acceptGeneration = editorSpeedDialog->property("editGeneration").toInt();
+    injected = false;
+    earlyAction = [&] {
+        qInfo() << "INNER_A_ACCEPT" << profiles.active() << editorSpeedDialog->property("editGeneration")
+                << editorSpeedDialog->property("editValid") << editorSpeedDialog->property("visible")
+                << stops->property("checked");
+        QCOMPARE(editorSpeedDialog->property("editGeneration").toInt(), acceptGeneration);
+        injected = QMetaObject::invokeMethod(editorSpeedDialog, "accept");
+    };
+    profiles.setActive(otherProfile);
+    earlyAction = {};
+    QVERIFY(injected);
+    QCOMPARE(activationOrder, QStringList({otherProfile, QStringLiteral("default")}));
+    QTRY_VERIFY(!editorSpeedDialog->property("visible").toBool());
+    QCOMPARE(settings.value(QStringLiteral("widgets/default/averageSpeed/skipStops"), true).toBool(), savedSkipStops);
+    QCOMPARE(settings.value(otherStopsKey).toBool(), false);
+    QCOMPARE(applied.count(), 0);
+
+    // Positive control: a fresh editor really can apply a changed value.
+    QVERIFY(CheckedTouch::tapControl(window, touch, settingsButton));
+    QTRY_VERIFY(editorSpeedDialog->property("opened").toBool());
+    stops = item("averageSpeedTakeStops");
+    QVERIFY(stops && CheckedTouch::tapControl(window, touch, stops));
+    QVERIFY(QMetaObject::invokeMethod(editorSpeedDialog, "accept"));
+    QTRY_COMPARE(applied.count(), 1);
+    QCOMPARE(settings.value(QStringLiteral("widgets/default/averageSpeed/skipStops"), true).toBool(), !savedSkipStops);
+    QCOMPARE(settings.value(otherStopsKey).toBool(), false);
     for (const bool expected : {true, false}) {
         QPointer<QQuickItem> checkbox;
         const auto ready = [&] {

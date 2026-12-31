@@ -10,6 +10,7 @@ QQC.Dialog {
     property AverageSpeed averageSpeed
     property string editingProfile: ""
     property string editingProfileName: ""
+    property string editingToken: ""
     property int editGeneration: 0
     property bool allowReset: false
     property bool editValid: false
@@ -26,6 +27,7 @@ QQC.Dialog {
 
     function openFor(widget) {
         editingProfile = profiles.active
+        editingToken = profiles.activeToken()
         editingProfileName = profiles.profiles.find(profile => profile.id === editingProfile)?.label ?? ""
         ++editGeneration
         editValid = true
@@ -35,13 +37,14 @@ QQC.Dialog {
     }
 
     onAccepted: {
-        if (!editValid || editingProfile !== profiles.active)
+        if (!editValid || editingProfile !== profiles.active || editingToken !== profiles.activeToken())
             return
         const profile = editingProfile
         const generation = editGeneration
         editValid = false
         if (profiles.setAverageSpeedOptions(averageSlider.seconds, !takeStops.checked)
-                && profiles.active === profile && editGeneration === generation)
+                && profiles.active === profile && editGeneration === generation
+                && editingToken === profiles.activeToken())
             optionsApplied(profile, generation)
     }
     onRejected: editValid = false
@@ -49,7 +52,7 @@ QQC.Dialog {
         target: dialog.profiles
         function onActiveChanged() {
             ++dialog.editGeneration
-            if (dialog.visible && dialog.editingProfile !== dialog.profiles.active)
+            if (dialog.visible && dialog.editingToken !== dialog.profiles.activeToken())
                 dialog.reject()
         }
     }
@@ -88,7 +91,8 @@ QQC.Dialog {
             visible: dialog.allowReset
             text: qsTranslate("WidgetsPage", "Reset average speed")
             onClicked: {
-                if (dialog.editValid && dialog.visible && dialog.editingProfile === dialog.profiles.active)
+                if (dialog.editValid && dialog.visible && dialog.editingProfile === dialog.profiles.active
+                        && dialog.editingToken === dialog.profiles.activeToken())
                     dialog.averageSpeed?.reset()
             }
         }

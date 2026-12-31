@@ -77,11 +77,13 @@ Kirigami.ScrollablePage {
         profiles: page.profiles
         averageSpeed: page.averageSpeed
         onOptionsApplied: (profile, generation) => {
-            if (page.profiles.active !== profile || averageDialog.editGeneration !== generation)
+            if (page.profiles.active !== profile || averageDialog.editGeneration !== generation
+                    || averageDialog.editingToken !== page.profiles.activeToken())
                 return
             if (!page.profiles.setWidgetPlacement("average_speed", page.selectedPanel))
                 return
-            if (page.profiles.active !== profile || averageDialog.editGeneration !== generation)
+            if (page.profiles.active !== profile || averageDialog.editGeneration !== generation
+                    || averageDialog.editingToken !== page.profiles.activeToken())
                 return
             page.profiles.setWidgetVisible("average_speed", true)
             addDialog.close()
