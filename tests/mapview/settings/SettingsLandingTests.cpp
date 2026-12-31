@@ -173,6 +173,35 @@ void PreferencesTest::opensSettingsLanding()
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!startupSheet->property("opened").toBool());
     QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
+    QVERIFY(activate(item("globalSettingsStartupEditor")));
+    QTRY_VERIFY(startupSheet->property("opened").toBool());
+    auto *choices = qvariant_cast<QQuickItem *>(startupSheet->property("contentItem"));
+    QVERIFY(choices);
+    auto *car = sceneItem(choices, QStringLiteral("profileStartupChoice-car"));
+    QVERIFY(activate(car));
+    QTRY_VERIFY(!startupSheet->property("opened").toBool());
+    QCOMPARE(profiles.startup(), QStringLiteral("car"));
+    QVERIFY(!profiles.rememberLast());
+    QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
+    QVERIFY(activate(item("globalSettingsStartupEditor")));
+    QTRY_VERIFY(startupSheet->property("opened").toBool());
+    car = sceneItem(choices, QStringLiteral("profileStartupChoice-car"));
+    QVERIFY(car && car->property("checked").toBool());
+    QVERIFY(activate(sceneItem(choices, QStringLiteral("profileStartupLastUsed"))));
+    QTRY_VERIFY(!startupSheet->property("opened").toBool());
+    QVERIFY(profiles.rememberLast());
+    QCOMPARE(profiles.startup(), QStringLiteral("car"));
+    QVERIFY(activate(item("globalSettingsStartupEditor")));
+    QTRY_VERIFY(startupSheet->property("opened").toBool());
+    QVERIFY(activate(sceneItem(choices, QStringLiteral("profileStartupChoice-car"))));
+    QTRY_VERIFY(!startupSheet->property("opened").toBool());
+    settings.sync();
+    {
+        QSettings reopenedSettings(settings.fileName(), QSettings::IniFormat);
+        ApplicationProfiles reopened(reopenedSettings);
+        QCOMPARE(reopened.startup(), QStringLiteral("car"));
+        QVERIFY(!reopened.rememberLast());
+    }
     QVERIFY(activate(item("globalSettingsLanguage")));
     auto *language = window->findChild<QObject *>(QStringLiteral("displayLanguageDialog"));
     QVERIFY(language);
