@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QLocale>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -320,6 +321,27 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QTRY_VERIFY(item("widgetsPage") && item("widgetsPage")->isVisible());
     QTRY_VERIFY(!layers->property("busy").toBool()
                 && layers->property("currentItem").value<QQuickItem *>() == item("widgetsPage"));
+    for (const bool expected : {true, false}) {
+        QPointer<QQuickItem> checkbox;
+        const auto ready = [&] {
+            checkbox = item("showWidget-trueBearing");
+            if (!checkbox)
+                return false;
+            revealControl(checkbox);
+            if (!waitForFramePresentation(window) || !checkbox || checkbox != item("showWidget-trueBearing"))
+                return false;
+            const auto bounds = checkbox->mapRectToScene(checkbox->boundingRect());
+            QPointF center;
+            return waitForFramePresentation(window) && checkbox && checkbox == item("showWidget-trueBearing")
+                && checkbox->mapRectToScene(checkbox->boundingRect()) == bounds
+                && CheckedTouch::centerVisibleThroughClips(checkbox, center);
+        };
+        QVERIFY(QTest::qWaitFor(ready));
+        QCOMPARE(checkbox->property("checked").toBool(), !expected);
+        QVERIFY(CheckedTouch::tapControl(window, touch, checkbox));
+        QTRY_VERIFY(item("showWidget-trueBearing")
+                    && item("showWidget-trueBearing")->property("checked").toBool() == expected);
+    }
     QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
     QTRY_VERIFY(hub->isVisible());
     QTRY_VERIFY(!layers->property("busy").toBool()
