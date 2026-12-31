@@ -31,11 +31,13 @@ Item {
     required property bool localBackupAvailable
     required property bool cloudAvailable
     required property bool storageAvailable
+    property bool historyAvailable: false
     required property var languageAction
     required property var storageAction
     required property var placeBackupAction
     required property var cloudBackupAction
     signal notificationRequested(string message)
+    signal historyRequested()
 
     readonly property alias settingsAction: settingsActionObject
     readonly property alias profilesAction: profilesActionObject
@@ -122,9 +124,11 @@ Item {
         GlobalPreferencesPage {
             profiles: navigation.profiles
             storageAvailable: navigation.storageAvailable
+            historyAvailable: navigation.historyAvailable
             onCloseRequested: navigation.popPage()
             onLanguageRequested: navigation.languageAction.trigger()
             onStorageRequested: navigation.storageAction.trigger()
+            onHistoryRequested: navigation.historyRequested()
         }
     }
 

@@ -436,6 +436,18 @@ Kirigami.ApplicationWindow {
         routePlanner: map.routePlanner
     }
 
+    Loader {
+        id: globalHistoryWorkflow
+        active: !!root.searchHistory && !!map && !!map.search
+        sourceComponent: Component {
+            SearchHistorySettingsWorkflow {
+                history: root.searchHistory
+                search: map.search
+                dialogWidth: Math.max(0, Math.min(root.width - 32, 500))
+            }
+        }
+    }
+
     SettingsNavigation {
         id: settingsNavigation
         pageStack: root.pageStack.layers
@@ -460,11 +472,16 @@ Kirigami.ApplicationWindow {
         localBackupAvailable: backupNavigation.placeBackupAction.visible
         cloudAvailable: backupNavigation.cloudBackupAction.visible
         storageAvailable: storageLocationWorkflow.action.visible
+        historyAvailable: globalHistoryWorkflow.active
         languageAction: displayLanguageWorkflow.action
         storageAction: storageLocationWorkflow.action
         placeBackupAction: backupNavigation.placeBackupAction
         cloudBackupAction: backupNavigation.cloudBackupAction
         onNotificationRequested: message => root.showPassiveNotification(message)
+        onHistoryRequested: {
+            if (globalHistoryWorkflow.item)
+                globalHistoryWorkflow.item.open()
+        }
     }
 
     function startMeasurement(location) {
