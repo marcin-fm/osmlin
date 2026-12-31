@@ -40,6 +40,7 @@ private slots:
     void midFileCancellationCleanup();
     void replacementAtBoundaries_data();
     void replacementAtBoundaries();
+    void manySiblingDirectoriesAndFinalSwap();
 
 };
 
@@ -51,6 +52,33 @@ static void writeFile(const QString &path, const QByteArray &contents)
 }
 
 static QMap<QString, QByteArray> copyTree(const QString &root);
+
+void StorageCopyTest::manySiblingDirectoriesAndFinalSwap()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QDir d(root.path());
+    QVERIFY(d.mkdir("from"));
+    QVERIFY(d.mkdir("to"));
+    for (int i = 0; i < 512; ++i)
+        QVERIFY(d.mkdir(QStringLiteral("from/d%1").arg(i, 3, 10, QLatin1Char('0'))));
+    bool swapped = false;
+    const auto result = StorageCopy::copy(root.filePath("from"), root.filePath("to"), {},
+        [&] {
+            if (!swapped && QDir(root.filePath("to")).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size() == 512) {
+                if (!d.rename("to/d000", "to/detached") || !d.mkdir("to/d000"))
+                    return false;
+                swapped = true;
+            }
+            return true;
+        });
+    QVERIFY(swapped);
+    QVERIFY(!result.success);
+    QVERIFY(!result.cancelled);
+    QVERIFY(result.error.contains(QStringLiteral("Destination directory changed")));
+    QVERIFY(QDir(root.filePath("to/detached")).isEmpty());
+    QVERIFY(QDir(root.filePath("to/d000")).isEmpty());
+}
 
 void StorageCopyTest::midFileCancellationCleanup()
 {
@@ -344,6 +372,8 @@ void StorageCopyTest::replacementAtBoundaries()
     QString error;
     QMap<QString, QByteArray> detachedBefore, replacementBefore;
     bool swapped = false, probesValid = false;
+    int detachedWatch = -1;
+    QByteArray openTemporary;
     auto replace = [&]() {
         const QString original = phase == "pre-mkdir" ? "to" : "to/nested";
         const QString detached = phase == "pre-mkdir" ? "detached" : "to/detached";
@@ -351,9 +381,16 @@ void StorageCopyTest::replacementAtBoundaries()
             return false;
         const auto oldPath = root.filePath(detached);
         const auto newPath = root.filePath(original);
+        if (phase == "empty-open") {
+            const auto names = QDir(oldPath).entryList({QStringLiteral(".osmlin-copy-*")}, QDir::Files | QDir::Hidden);
+            if (names.size() != 1)
+                return false;
+            openTemporary = QFile::encodeName(names.first());
+        }
         writeFile(newPath + "/sentinel", "safe");
         const int oldWatch = watch.add(oldPath);
         const int newWatch = watch.add(newPath);
+        detachedWatch = oldWatch;
         if (oldWatch < 0 || newWatch < 0)
             return false;
         for (const auto &path : {oldPath, newPath}) {
@@ -407,17 +444,26 @@ void StorageCopyTest::replacementAtBoundaries()
         QVERIFY2(drained, qPrintable(error));
         for (const auto &event : events)
             qInfo() << "post-swap" << event.watch << event.name << Qt::hex << event.mask << event.cookie;
-        for (const auto &event : events)
-            QVERIFY2(phase == "empty-open" && event.watch == 1
-                     && event.name.startsWith(".osmlin-copy-") && event.mask == IN_DELETE,
-                     "unexpected filesystem activity after replacement");
+        if (phase == "empty-open") {
+            QCOMPARE(events.size(), 2);
+            QCOMPARE(events[0].watch, detachedWatch);
+            QCOMPARE(events[0].name, openTemporary);
+            QCOMPARE(events[0].mask, quint32(IN_CLOSE_WRITE));
+            QCOMPARE(events[0].cookie, quint32(0));
+            QCOMPARE(events[1].watch, detachedWatch);
+            QCOMPARE(events[1].name, openTemporary);
+            QCOMPARE(events[1].mask, quint32(IN_DELETE));
+            QCOMPARE(events[1].cookie, quint32(0));
+        } else {
+            QVERIFY2(events.isEmpty(), "unexpected filesystem activity after replacement");
+        }
     } else {
         QStringList differences;
         if (copyTree(root.filePath("from")) != sourceBefore)
             differences << "source changed";
         if (phase == "empty-open") {
             for (auto it = detachedBefore.begin(); it != detachedBefore.end();) {
-                if (it.key().contains(".osmlin-copy-"))
+                if (it.key() == QString::fromLocal8Bit(openTemporary))
                     it = detachedBefore.erase(it);
                 else
                     ++it;

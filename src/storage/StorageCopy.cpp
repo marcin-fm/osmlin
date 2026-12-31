@@ -109,17 +109,17 @@ struct CopySession {
     QList<Entry> files;
     struct Directory { QString relative; struct stat snapshot; };
     QList<Directory> directories;
-    QList<Directory> createdDirectories;
+    QHash<QString, struct stat> createdDirectories;
     qint64 total = 0;
     qint64 copied = 0;
 
     StorageCopy::Result inventory();
     StorageCopy::Result publishFile(const Entry &entry);
     StorageCopy::Result revalidate() const;
-    bool destinationsIntact() const;
+    QString directoryProblem(const QString &relative = {}, bool all = false) const;
 };
 
-bool CopySession::destinationsIntact() const
+QString CopySession::directoryProblem(const QString &relative, bool all) const
 {
     const auto sameIdentity = [](const struct stat &a, const struct stat &b) {
         return S_ISDIR(a.st_mode) && S_ISDIR(b.st_mode)
@@ -129,20 +129,37 @@ bool CopySession::destinationsIntact() const
     ScopedFd namedDestination(::open(QFile::encodeName(to).constData(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
     struct stat pinned {}, named {};
     if (namedSource.get() < 0 || ::fstat(sourceRoot.get(), &pinned) != 0
-        || ::fstat(namedSource.get(), &named) != 0 || !sameIdentity(pinned, named)
-        || namedDestination.get() < 0 || ::fstat(destinationRoot.get(), &pinned) != 0
+        || ::fstat(namedSource.get(), &named) != 0 || !sameIdentity(pinned, named))
+        return QStringLiteral("Source directory changed during copy.");
+    if (namedDestination.get() < 0 || ::fstat(destinationRoot.get(), &pinned) != 0
         || ::fstat(namedDestination.get(), &named) != 0 || !sameIdentity(pinned, named))
-        return false;
-    for (const auto &entry : createdDirectories) {
-        ScopedFd parent(openParent(destinationRoot.get(), entry.relative));
+        return QStringLiteral("Destination directory changed during copy.");
+    const auto check = [&](const QString &path, const struct stat &identity) -> QString {
+        ScopedFd parent(openParent(destinationRoot.get(), path));
         if (parent.get() < 0)
-            return false;
-        ScopedFd current(::openat(parent.get(), QFile::encodeName(QFileInfo(entry.relative).fileName()).constData(),
+            return QStringLiteral("Destination directory changed: %1").arg(path);
+        ScopedFd current(::openat(parent.get(), QFile::encodeName(QFileInfo(path).fileName()).constData(),
                                   O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
-        if (current.get() < 0 || ::fstat(current.get(), &named) != 0 || !sameIdentity(entry.snapshot, named))
-            return false;
+        if (current.get() < 0 || ::fstat(current.get(), &named) != 0 || !sameIdentity(identity, named))
+            return QStringLiteral("Destination directory changed: %1").arg(path);
+        return {};
+    };
+    if (all) {
+        for (auto it = createdDirectories.cbegin(); it != createdDirectories.cend(); ++it)
+            if (const auto problem = check(it.key(), it.value()); !problem.isEmpty())
+                return problem;
+    } else {
+        QString path = QFileInfo(relative).path();
+        while (!path.isEmpty() && path != QStringLiteral(".")) {
+            const auto it = createdDirectories.constFind(path);
+            if (it == createdDirectories.cend())
+                return QStringLiteral("Destination directory changed: %1").arg(path);
+            if (const auto problem = check(path, it.value()); !problem.isEmpty())
+                return problem;
+            path = QFileInfo(path).path();
+        }
     }
-    return true;
+    return {};
 }
 
 StorageCopy::Result CopySession::inventory()
@@ -190,8 +207,8 @@ StorageCopy::Result CopySession::publishFile(const Entry &entry)
 {
     if (shouldContinue && !shouldContinue())
         return {false, true, {}};
-    if (!destinationsIntact())
-        return {false, false, QStringLiteral("Copy directory changed.")};
+    if (const auto problem = directoryProblem(entry.relative); !problem.isEmpty())
+        return {false, false, problem};
     QFile input(QDir(from).filePath(entry.relative));
     ScopedFd parent(openParent(destinationRoot.get(), entry.relative));
     if (parent.get() < 0)
@@ -222,8 +239,8 @@ StorageCopy::Result CopySession::publishFile(const Entry &entry)
     while (!input.atEnd()) {
         if (shouldContinue && !shouldContinue())
             return {false, true, {}};
-        if (!destinationsIntact())
-            return {false, false, QStringLiteral("Copy directory changed.")};
+        if (const auto problem = directoryProblem(entry.relative); !problem.isEmpty())
+            return {false, false, problem};
         const auto buffer = input.read(1024 * 1024);
         if (buffer.isEmpty() || output.write(buffer) != buffer.size())
             return {false, false, QStringLiteral("Error copying file: %1").arg(entry.relative)};
@@ -234,8 +251,8 @@ StorageCopy::Result CopySession::publishFile(const Entry &entry)
     }
     if (shouldContinue && !shouldContinue())
         return {false, true, {}};
-    if (!destinationsIntact())
-        return {false, false, QStringLiteral("Copy directory changed.")};
+    if (const auto problem = directoryProblem(entry.relative); !problem.isEmpty())
+        return {false, false, problem};
     struct stat sourceAfter {};
     if (input.error() != QFileDevice::NoError || fileBytes != entry.size
         || ::fstat(input.handle(), &sourceAfter) != 0
@@ -245,8 +262,8 @@ StorageCopy::Result CopySession::publishFile(const Entry &entry)
     output.close();
     if (output.error() != QFileDevice::NoError)
         return {false, false, QStringLiteral("Error completing file: %1").arg(entry.relative)};
-    if (!destinationsIntact())
-        return {false, false, QStringLiteral("Copy directory changed.")};
+    if (const auto problem = directoryProblem(entry.relative); !problem.isEmpty())
+        return {false, false, problem};
     ScopedFd currentParent(openParent(destinationRoot.get(), entry.relative));
     struct stat originalParent {}, currentParentStat {};
     if (currentParent.get() < 0 || ::fstat(parent.get(), &originalParent) != 0
@@ -270,13 +287,13 @@ StorageCopy::Result CopySession::revalidate() const
 {
     if (shouldContinue && !shouldContinue())
         return {false, true, {}};
-    if (!destinationsIntact())
-        return {false, false, QStringLiteral("Copy directory changed.")};
+    if (const auto problem = directoryProblem(); !problem.isEmpty())
+        return {false, false, problem};
     for (const auto &entry : files) {
         if (shouldContinue && !shouldContinue())
             return {false, true, {}};
-        if (!destinationsIntact())
-            return {false, false, QStringLiteral("Copy directory changed.")};
+        if (const auto problem = directoryProblem(); !problem.isEmpty())
+            return {false, false, problem};
         ScopedFd current(openSourceFile(sourceRoot.get(), entry.relative));
         struct stat snapshot {};
         if (current.get() < 0 || ::fstat(current.get(), &snapshot) != 0
@@ -319,6 +336,8 @@ StorageCopy::Result CopySession::revalidate() const
         || ::fstat(currentRoot.get(), &finalRoot) != 0
         || originalRoot.st_dev != finalRoot.st_dev || originalRoot.st_ino != finalRoot.st_ino)
         return {false, false, QStringLiteral("Destination directory changed during copy.")};
+    if (const auto problem = directoryProblem({}, true); !problem.isEmpty())
+        return {false, false, problem};
     return {true, false, {}};
 }
 }
@@ -364,8 +383,8 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
     for (const auto &entry : session.directories) {
         if (shouldContinue && !shouldContinue())
             return {false, true, {}};
-        if (!session.destinationsIntact())
-            return {false, false, QStringLiteral("Copy directory changed.")};
+        if (const auto problem = session.directoryProblem(entry.relative); !problem.isEmpty())
+            return {false, false, problem};
         const auto &directory = entry.relative;
         ScopedFd parent(openParent(destinationRoot.get(), directory));
         const QByteArray name = QFile::encodeName(QFileInfo(directory).fileName());
@@ -374,7 +393,7 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
         struct stat created {};
         if (::fstatat(parent.get(), name.constData(), &created, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISDIR(created.st_mode))
             return {false, false, QStringLiteral("Cannot inspect directory: %1").arg(directory)};
-        session.createdDirectories.append({directory, created});
+        session.createdDirectories.insert(directory, created);
     }
     for (const auto &entry : session.files) {
         const auto result = session.publishFile(entry);
