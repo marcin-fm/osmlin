@@ -80,10 +80,31 @@ Item {
             onCloseRequested: navigation.popPage()
             onGlobalRequested: navigation.pageStack.push(globalPreferencesPage)
             onConfigureRequested: navigation.openProfiles(true)
+            onEditProfileRequested: profileId => {
+                if (navigation.profiles.profiles.some(profile => profile.id === profileId))
+                    navigation.pageStack.push(profileHub, {profileId})
+            }
             onImportRequested: profileBackupDialogs.openImport()
             onExportRequested: profileBackupDialogs.openExport()
             onLocalBackupRequested: navigation.placeBackupAction.trigger()
             onCloudRequested: navigation.cloudBackupAction.trigger()
+        }
+    }
+
+    Component {
+        id: profileHub
+        ProfileTargetPage {
+            profiles: navigation.profiles
+            onCloseRequested: navigation.popPage()
+            onGeneralRequested: profileId => navigation.pageStack.push(profileGeneral, {profileId})
+        }
+    }
+
+    Component {
+        id: profileGeneral
+        ProfileTargetGeneralPage {
+            profiles: navigation.profiles
+            onCloseRequested: navigation.popPage()
         }
     }
 

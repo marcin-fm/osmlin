@@ -69,6 +69,7 @@ QQC.Popup {
         }
     }
     property int initialUnit: 0
+    property string scopeName: ""
     property int selectedUnit: initialUnit
     readonly property bool darkSurface: Kirigami.Theme.backgroundColor.hslLightness < 0.5
     readonly property color actionColor: darkSurface ? "#e09a38" : "#965900"
@@ -91,7 +92,9 @@ QQC.Popup {
         spacing: 0
 
         QQC.Label {
-            text: distanceSheet.unitTitle
+            text: distanceSheet.scopeName.length
+                ? qsTr("%1 — %2").arg(distanceSheet.scopeName).arg(distanceSheet.unitTitle)
+                : distanceSheet.unitTitle
             font.bold: true
             font.pixelSize: 16
             Accessible.role: Accessible.Heading
