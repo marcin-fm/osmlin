@@ -137,8 +137,15 @@ void AndroidProfilePreferences::restore(QSettings &settings, const QString &id, 
         && std::fmod(intervalMs, 1000.0) == 0) {
         const auto key = QStringLiteral("recording/options/%1").arg(id);
         auto options = settings.value(key).toMap();
-        if (!onlyMissing || !options.contains(QStringLiteral("interval")))
+        if (onlyMissing && options.contains(QStringLiteral("interval"))
+            && !options.contains(QStringLiteral("_archiveIntervalBaseline"))
+            && options.value(QStringLiteral("interval")).toInt() != int(intervalMs / 1000)) {
+            // An older import and a later deliberate edit are indistinguishable.
+            options.insert(QStringLiteral("_archiveIntervalBaseline"),
+                           QVariantMap{{QStringLiteral("value"), qBound(0, options.value(QStringLiteral("interval")).toInt(), 300)}});
+        } else if (!onlyMissing || !options.contains(QStringLiteral("interval"))) {
             options.insert(QStringLiteral("interval"), int(intervalMs / 1000));
+        }
         if (!onlyMissing)
             options.remove(QStringLiteral("_archiveIntervalBaseline"));
         settings.setValue(key, options);

@@ -269,6 +269,45 @@ void ProfileArchiveGuiTest::importsAndroidProfiles()
         AndroidProfilePreferences::restore(neither, id, {});
         QVERIFY(!neither.contains(optionsKey));
         QVERIFY(AndroidProfilePreferences::exportPreferences(neither, id).value("save_global_track_interval").isUndefined());
+        for (const int existing : {12, 45}) {
+            const auto file = directory.filePath(QStringLiteral("upgrade-%1.ini").arg(existing));
+            QSettings upgrade(file, QSettings::IniFormat);
+            const QJsonObject oldRaw{{"save_track_interval", "12000"},
+                                     {"save_global_track_interval", "30000"},
+                                     {"unknown", "keep"}};
+            upgrade.setValue(rawKey, QJsonDocument(oldRaw).toJson(QJsonDocument::Compact));
+            upgrade.setValue(optionsKey, QVariantMap{{"interval", existing}, {"distance", 7}});
+            AndroidProfilePreferences::restore(upgrade, id, oldRaw, true);
+            QCOMPARE(upgrade.value(optionsKey).toMap().value("interval").toInt(), existing);
+            QCOMPARE(AndroidProfilePreferences::exportPreferences(upgrade, id).value("save_global_track_interval"),
+                     oldRaw.value("save_global_track_interval"));
+            upgrade.sync();
+            QSettings restarted(file, QSettings::IniFormat);
+            AndroidProfilePreferences::restore(restarted, id, oldRaw, true);
+            const auto preserved = AndroidProfilePreferences::exportPreferences(restarted, id);
+            QCOMPARE(preserved.value("save_track_interval"), oldRaw.value("save_track_interval"));
+            QCOMPARE(preserved.value("save_global_track_interval"), oldRaw.value("save_global_track_interval"));
+            QCOMPARE(preserved.value("unknown"), oldRaw.value("unknown"));
+            const auto active = QStringLiteral("car");
+            const auto activeOptionsKey = QStringLiteral("recording/options/") + active;
+            const auto activeRawKey = QStringLiteral("profiles/androidPreferences/") + active;
+            restarted.setValue(activeOptionsKey, restarted.value(optionsKey));
+            restarted.setValue(activeRawKey, restarted.value(rawKey));
+            ApplicationProfiles upgradeProfiles(restarted);
+            upgradeProfiles.setActive(active);
+            QCOMPARE(upgradeProfiles.active(), active);
+            Tracks upgradeTracks(directory.filePath(QStringLiteral("upgrade-tracks-%1").arg(existing)));
+            MapLocation upgradeLocation(new MapViewTestSupport::TestPositionSource);
+            TrackRecorder upgradeRecorder(upgradeTracks, upgradeLocation,
+                                          directory.filePath(QStringLiteral("upgrade-%1.sqlite").arg(existing)),
+                                          &restarted, &upgradeProfiles);
+            QVERIFY(upgradeRecorder.setOptions(60, 7, 50, 0));
+            QCOMPARE(AndroidProfilePreferences::exportPreferences(restarted, active)
+                         .value("save_global_track_interval").toString(), QStringLiteral("60000"));
+            AndroidProfilePreferences::restore(restarted, id, oldRaw);
+            QCOMPARE(restarted.value(optionsKey).toMap().value("interval").toInt(), 30);
+            QCOMPARE(restarted.value(optionsKey).toMap().value("distance").toInt(), 7);
+        }
     }
     const auto path = directory.filePath(QStringLiteral("reference.osf"));
     QVERIFY(writeProfiles(path));
