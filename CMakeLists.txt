@@ -1580,6 +1580,7 @@ if(BUILD_TESTING)
         tests/mapview/routing/measurement/MeasurementModelTests.cpp
         tests/mapview/routing/measurement/MeasurementProviderTests.cpp
         tests/mapview/media/MediaNotesTest.h
+        src/desktop/DesktopActivation.cpp
         tests/mapview/media/MediaNotesTests.cpp
         tests/mapview/media/MediaLibraryInteractionTests.cpp
         tests/mapview/media/MediaNotesLifecycleTests.cpp

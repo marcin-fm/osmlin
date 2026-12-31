@@ -8,6 +8,7 @@
 #include <QUrl>
 #include <QVariantList>
 
+#include <functional>
 #include <optional>
 
 class ApplicationProfiles;
@@ -43,7 +44,9 @@ public:
         QPointF location;
     };
 
-    MediaNotes(const QString &directory, QSettings &settings, ApplicationProfiles &profiles);
+    using DirectoryCheck = std::function<bool(const QString &)>;
+    MediaNotes(const QString &directory, QSettings &settings, ApplicationProfiles &profiles,
+               DirectoryCheck check = {});
     QVariantList notes() const;
     QList<Pin> pins() const;
     bool showOnMap() const { return m_showOnMap; }
@@ -119,6 +122,7 @@ private:
     void finishDuration(qint64 milliseconds, bool known = false);
 
     QString m_directory;
+    DirectoryCheck m_check;
     QSettings &m_settings;
     Favorites *m_favorites = nullptr;
     ApplicationProfiles &m_profiles;
