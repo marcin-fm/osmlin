@@ -4,6 +4,7 @@
 #include "map/elevation/ElevationGeoTiff.h"
 #include "map/TerrainPaletteFiles.h"
 #include "map/MapSession.h"
+#include "settings/ApplicationProfiles.h"
 #include <QScopedValueRollback>
 #include <limits>
 
@@ -65,6 +66,11 @@ int MapTerrainView::beginTerrainPreview()
 bool MapTerrainView::terrainPreviewActive(int token) const
 {
     return token && token == m_preview && !m_finishing && (!m_session || m_session->terrainReady());
+}
+
+bool MapTerrainView::terrainPreviewForProfile(int token, QObject *profiles) const
+{
+    return profiles && m_session && m_session->m_profiles == profiles && terrainPreviewActive(token);
 }
 
 void MapTerrainView::invalidateTerrainPreview()

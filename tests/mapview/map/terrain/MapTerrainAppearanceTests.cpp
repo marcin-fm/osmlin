@@ -231,6 +231,81 @@ void MapViewTest::terrainPreviewOwnership()
     QCOMPARE(settings.value(opacity).toInt(), 61);
 }
 
+void MapViewTest::terrainPreviewZoomPersistence()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto prefix = QStringLiteral("map/appearance/default/terrainZoom/1/");
+    const auto lo = prefix + QStringLiteral("minimum");
+    const auto hi = prefix + QStringLiteral("maximum");
+    int number = 0;
+    for (bool editMinimum : {true, false}) {
+        for (bool direct : {true, false}) {
+            for (const auto &seed : {QStringLiteral("reversed"), QStringLiteral("malformed"), QStringLiteral("absent")}) {
+                const auto path = directory.filePath(QString::number(++number) + QStringLiteral(".ini"));
+                const int minimum = editMinimum ? 5 : 4;
+                const int maximum = editMinimum ? 17 : 16;
+                {
+                    QSettings settings(path, QSettings::IniFormat);
+                    settings.setValue(QStringLiteral("map/terrainMode"), int(MapView::Hillshade));
+                    if (seed == QStringLiteral("reversed")) {
+                        settings.setValue(lo, 18);
+                        settings.setValue(hi, 6);
+                    } else if (seed == QStringLiteral("malformed")) {
+                        settings.setValue(editMinimum ? hi : lo, QStringLiteral("bad"));
+                    }
+                    ApplicationProfiles profiles(settings);
+                    MapView map;
+                    MapSession session(map, settings, &profiles);
+                    QCOMPARE(map.terrainMinimumZoom(), 4);
+                    QCOMPARE(map.terrainMaximumZoom(), 17);
+                    const auto oldLo = settings.value(lo);
+                    const auto oldHi = settings.value(hi);
+                    const bool hadLo = settings.contains(lo);
+                    const bool hadHi = settings.contains(hi);
+                    const auto unchanged = [&] {
+                        QCOMPARE(settings.contains(lo), hadLo);
+                        QCOMPARE(settings.contains(hi), hadHi);
+                        QCOMPARE(settings.value(lo), oldLo);
+                        QCOMPARE(settings.value(hi), oldHi);
+                    };
+                    QVERIFY(map.finishTerrainPreview(map.beginTerrainPreview(), true));
+                    unchanged();
+                    const int cancel = map.beginTerrainPreview();
+                    map.setTerrainZoomRange(7, 15);
+                    QVERIFY(map.finishTerrainPreview(cancel, false));
+                    unchanged();
+                    const int opacity = map.beginTerrainPreview();
+                    map.setTerrainOpacity(43);
+                    QVERIFY(map.finishTerrainPreview(opacity, true));
+                    unchanged();
+                    const int token = direct ? 0 : map.beginTerrainPreview();
+                    if (editMinimum)
+                        map.setTerrainMinimumZoom(minimum);
+                    else
+                        map.setTerrainMaximumZoom(maximum);
+                    if (!direct)
+                        QVERIFY(map.finishTerrainPreview(token, true));
+                    if (seed == QStringLiteral("absent"))
+                        QVERIFY(!settings.contains(editMinimum ? hi : lo));
+                    profiles.setActive(QStringLiteral("bicycle"));
+                    profiles.setActive(QStringLiteral("default"));
+                    QCOMPARE(map.terrainMinimumZoom(), minimum);
+                    QCOMPARE(map.terrainMaximumZoom(), maximum);
+                    settings.sync();
+                    QCOMPARE(settings.status(), QSettings::NoError);
+                }
+                QSettings reopened(path, QSettings::IniFormat);
+                ApplicationProfiles profiles(reopened);
+                MapView map;
+                MapSession session(map, reopened, &profiles);
+                QCOMPARE(map.terrainMinimumZoom(), minimum);
+                QCOMPARE(map.terrainMaximumZoom(), maximum);
+            }
+        }
+    }
+}
+
 void MapViewTest::terrainModeReentrantRestoration()
 {
     MapView map;

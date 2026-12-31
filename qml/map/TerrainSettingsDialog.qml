@@ -21,7 +21,7 @@ QQC.Dialog {
         return terrainSettings.mapView.terrainPreviewActive(terrainAppearance.token)
     }
     onAboutToHide: {
-        terrainPicker.close()
+        finishPicker(terrainPickerDialog, true)
         terrainAppearance.reject()
     }
     Connections {
@@ -65,8 +65,15 @@ QQC.Dialog {
         }
         RowLayout {
             QQC.Button {
+                objectName: "chooseTerrainFiles"
                 text: qsTranslate("ConfigureMapPage", "Choose files")
-                onClicked: terrainPicker.open()
+                onClicked: {
+                    if (!terrainSettings.opened || terrainSettings.terrainPickerDialog)
+                        return
+                    const picker = terrainPicker.createObject(terrainSettings)
+                    terrainSettings.terrainPickerDialog = picker
+                    picker.open()
+                }
             }
             QQC.Button {
                 text: qsTranslate("ConfigureMapPage", "Remove files")
@@ -117,13 +124,29 @@ QQC.Dialog {
       }
     }
 
-    property FileDialog terrainPickerDialog: FileDialog {
+    property FileDialog terrainPickerDialog: null
+    function acceptFiles(picker, files) {
+        if (finishPicker(picker, false) && opened)
+            invalidFiles = !mapView.setTerrainFiles(files)
+    }
+    function finishPicker(picker, cancel) {
+        if (!picker || picker !== terrainPickerDialog)
+            return false
+        terrainPickerDialog = null
+        if (cancel)
+            picker.close()
+        picker.destroy()
+        return true
+    }
+    Component {
         id: terrainPicker
-        title: qsTranslate("ConfigureMapPage", "Choose elevation GeoTIFFs")
-        fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTranslate("ConfigureMapPage", "GeoTIFF files (*.tif *.tiff)")]
-        onAccepted: {
-            terrainSettings.invalidFiles = !terrainSettings.mapView.setTerrainFiles(selectedFiles)
+        FileDialog {
+            id: request
+            title: qsTranslate("ConfigureMapPage", "Choose elevation GeoTIFFs")
+            fileMode: FileDialog.OpenFiles
+            nameFilters: [qsTranslate("ConfigureMapPage", "GeoTIFF files (*.tif *.tiff)")]
+            onRejected: terrainSettings.finishPicker(request, false)
+            onAccepted: terrainSettings.acceptFiles(request, selectedFiles)
         }
     }
 

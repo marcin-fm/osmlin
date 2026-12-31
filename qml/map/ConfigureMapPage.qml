@@ -71,7 +71,7 @@ Kirigami.ScrollablePage {
             wikipediaLanguages.reject()
             // A nested profile switch can finish restoring and reopen the
             // editor before the outer activeChanged reaches this page.
-            if (!terrainSettings.currentPreview())
+            if (!page.mapView.terrainPreviewForProfile(terrainSettings.terrainAppearanceDialog.token, page.profiles))
                 terrainSettings.reject()
             mapillarySettings.reject()
             panoramaxSettings.reject()

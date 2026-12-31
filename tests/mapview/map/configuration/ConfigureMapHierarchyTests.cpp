@@ -2,6 +2,8 @@
 #include "mapview/MainWindow.h"
 #include "mapview/CheckedTouch.h"
 #include "mapview/TestSupport.h"
+#include "mapview/TerrainGeoTiffFixture.h"
+#include <QQmlExpression>
 #include "map/MapView.h"
 #include "map/MapSession.h"
 #include "settings/ApplicationProfiles.h"
@@ -68,6 +70,235 @@ void MapViewTest::terrainAppearanceProfileSwitch()
     QCOMPARE(map->terrainOpacity(), 63);
     profiles.setActive(QStringLiteral("bicycle"));
     QCOMPARE(map->terrainOpacity(), 81);
+}
+
+void MapViewTest::terrainNestedProfileDialog()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("preview.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    std::function<void()> nested;
+    connect(&profiles, &ApplicationProfiles::activeChanged, window, [&] {
+        if (nested && profiles.active() == QStringLiteral("bicycle"))
+            nested();
+    });
+    MapSession session(*map, settings, &profiles);
+    map->setTopographyEnabled(true);
+    map->setTerrainMode(MapView::Hillshade);
+    auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(layersReady(window));
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *page = item("configureMapPage");
+    QVERIFY(page);
+    QCOMPARE(page->property("profiles").value<ApplicationProfiles *>(), &profiles);
+    auto *parent = window->findChild<QObject *>(QStringLiteral("terrainSettings"));
+    auto *editor = window->findChild<QObject *>(QStringLiteral("terrainAppearanceDialog"));
+    QVERIFY(parent && editor);
+    const auto open = [&] {
+        QVERIFY(QMetaObject::invokeMethod(parent, "open"));
+        QTRY_VERIFY(parent->property("opened").toBool());
+        QVERIFY(CheckedTouch::tapControl(window, touch, item("terrainAppearance")));
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QVERIFY(map->terrainPreviewForProfile(editor->property("token").toInt(), &profiles));
+    };
+    open();
+    const auto old = editor->property("token").toInt();
+    map->setTerrainOpacity(49);
+    profiles.setActive(QStringLiteral("bicycle"));
+    QTRY_VERIFY(!editor->property("visible").toBool());
+    QTRY_VERIFY(!parent->property("visible").toBool());
+    QVERIFY(!map->finishTerrainPreview(old, true));
+    QVERIFY(!map->finishTerrainPreview(old, false));
+    profiles.setActive(QStringLiteral("default"));
+    open();
+    const auto stale = editor->property("token").toInt();
+    int innerRevision = -1;
+    nested = [&] {
+        profiles.setActive(QStringLiteral("default"));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QTRY_VERIFY(!parent->property("visible").toBool());
+        open();
+        innerRevision = page->property("expansionRevision").toInt();
+    };
+    profiles.setActive(QStringLiteral("bicycle"));
+    nested = {};
+    QVERIFY(innerRevision >= 0);
+    QCOMPARE(page->property("expansionRevision").toInt(), innerRevision + 1);
+    QTest::qWait(500);
+    QVERIFY(parent->property("opened").toBool());
+    QVERIFY(editor->property("opened").toBool());
+    QVERIFY(!map->finishTerrainPreview(stale, false));
+    QVERIFY(!map->finishTerrainPreview(stale, true));
+    auto *spin = item("terrainMinimumZoom");
+    QVERIFY(spin);
+    auto *up = spin->property("up").value<QObject *>();
+    QVERIFY(up);
+    auto *indicator = up->property("indicator").value<QQuickItem *>();
+    QVERIFY(indicator && indicator->isEnabled() && indicator->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, indicator));
+    QTRY_COMPARE(map->terrainMinimumZoom(), 5);
+    const auto key = QStringLiteral("map/appearance/default/terrainZoom/1/minimum");
+    QVERIFY(!settings.contains(key));
+    QQmlExpression apply(QQmlEngine::contextForObject(editor), editor, QStringLiteral("standardButton(QQC.Dialog.Apply)"));
+    auto *button = apply.evaluate().value<QQuickItem *>();
+    QVERIFY2(button, qPrintable(apply.error().toString()));
+    QSignalSpy applied(editor, SIGNAL(applied()));
+    QSignalSpy closed(editor, SIGNAL(closed()));
+    QVERIFY(CheckedTouch::tapControl(window, touch, button));
+    QTRY_COMPARE(applied.size(), 1);
+    QTRY_COMPARE(closed.size(), 1);
+    QCOMPARE(settings.value(key).toInt(), 5);
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("terrainAppearance")));
+    QTRY_VERIFY(editor->property("opened").toBool());
+    QCOMPARE(item("terrainMinimumZoom")->property("value").toInt(), 5);
+    map->setTerrainMinimumZoom(7);
+    QVERIFY(QMetaObject::invokeMethod(parent, "close"));
+    QTRY_VERIFY(!editor->property("visible").toBool());
+    QCOMPARE(map->terrainMinimumZoom(), 5);
+    QCOMPARE(settings.value(key).toInt(), 5);
+}
+
+void MapViewTest::terrainUnboundProfileDialog()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("unbound.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    // No MapSession: an active token alone cannot identify the incoming profile.
+    map->setTopographyEnabled(true);
+    map->setTerrainMode(MapView::Hillshade);
+    map->setTerrainOpacity(63);
+    auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(layersReady(window));
+    auto *parent = window->findChild<QObject *>(QStringLiteral("terrainSettings"));
+    auto *editor = window->findChild<QObject *>(QStringLiteral("terrainAppearanceDialog"));
+    QVERIFY(parent && editor);
+    QVERIFY(QMetaObject::invokeMethod(parent, "open"));
+    QTRY_VERIFY(parent->property("opened").toBool());
+    auto *button = sceneItem(window->contentItem(), QStringLiteral("terrainAppearance"));
+    QVERIFY(button && CheckedTouch::tapControl(window, QTest::createTouchDevice(), button));
+    QTRY_VERIFY(editor->property("opened").toBool());
+    const auto token = editor->property("token").toInt();
+    QVERIFY(map->terrainPreviewActive(token));
+    QVERIFY(!map->terrainPreviewForProfile(token, &profiles));
+    map->setTerrainOpacity(49);
+    profiles.setActive(QStringLiteral("bicycle"));
+    QTRY_VERIFY(!parent->property("visible").toBool());
+    QTRY_VERIFY(!editor->property("visible").toBool());
+    QVERIFY(!map->terrainPreviewActive(token));
+    QCOMPARE(map->terrainOpacity(), 63);
+}
+
+void MapViewTest::terrainFileRequestLifetime()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("files.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                           {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}},
+                                  MainWindowReady::Exposed);
+    QVERIFY(window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    MapSession session(*map, settings, &profiles);
+    map->setTopographyEnabled(true);
+    map->setTerrainMode(MapView::Hillshade);
+    auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(layersReady(window));
+    auto *parent = window->findChild<QObject *>(QStringLiteral("terrainSettings"));
+    QVERIFY(parent);
+    GDALAllRegister();
+    double transform[] = {-1024, 16, 0, 1024, 0, -16};
+    const auto path = directory.filePath(QStringLiteral("sample.tif"));
+    writeTerrainGeoTiff(path, 128, transform);
+    const QList<QUrl> valid{QUrl::fromLocalFile(path)};
+    const QList<QUrl> invalid{QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.tif")))};
+    const auto active = [&] { return parent->property("terrainPickerDialog").value<QObject *>(); };
+    auto *touch = QTest::createTouchDevice();
+    const auto choose = [&] {
+        QVERIFY(QMetaObject::invokeMethod(parent, "open"));
+        QTRY_VERIFY(parent->property("opened").toBool());
+        auto *button = sceneItem(window->contentItem(), QStringLiteral("chooseTerrainFiles"));
+        QVERIFY(button && CheckedTouch::tapControl(window, touch, button));
+        QTRY_VERIFY(active());
+    };
+    // Simulate delayed delivery to the same handler used by FileDialog.accepted.
+    const auto deliver = [&](QObject *request, const QList<QUrl> &files) {
+        return QMetaObject::invokeMethod(parent, "acceptFiles", Q_ARG(QVariant, QVariant::fromValue(request)),
+                                         Q_ARG(QVariant, QVariant::fromValue(files)));
+    };
+    QSignalSpy changes(map, &MapView::terrainChanged);
+    for (bool changeProfile : {false, true}) {
+        choose();
+        QPointer<QObject> old = active();
+        QVERIFY(old);
+        if (changeProfile)
+            profiles.setActive(QStringLiteral("bicycle"));
+        else
+            QVERIFY(QMetaObject::invokeMethod(parent, "close"));
+        QVERIFY(deliver(old, valid));
+        QVERIFY(deliver(old, invalid));
+        QTRY_VERIFY(!parent->property("visible").toBool());
+        QVERIFY(!active());
+        QVERIFY(map->terrainFiles().isEmpty());
+        QVERIFY(!parent->property("invalidFiles").toBool());
+        QTRY_VERIFY(!old);
+    }
+    profiles.setActive(QStringLiteral("default"));
+    choose();
+    QPointer<QObject> retired = active();
+    QVERIFY(retired);
+    QVERIFY(QMetaObject::invokeMethod(retired, "close"));
+    QVERIFY(QMetaObject::invokeMethod(retired, "rejected"));
+    QVERIFY(!active());
+    auto *chooseButton = sceneItem(window->contentItem(), QStringLiteral("chooseTerrainFiles"));
+    QVERIFY(chooseButton && QMetaObject::invokeMethod(chooseButton, "clicked"));
+    auto *fresh = active();
+    QVERIFY(fresh);
+    QVERIFY(retired && retired != fresh);
+    QVERIFY(deliver(retired, invalid));
+    QVERIFY(deliver(retired, valid));
+    QVERIFY(deliver(nullptr, invalid));
+    QCOMPARE(active(), fresh);
+    QVERIFY(!parent->property("invalidFiles").toBool());
+    QVERIFY(map->terrainFiles().isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(fresh, "close"));
+    QVERIFY(!fresh->property("visible").toBool());
+    QCOMPARE(active(), fresh);
+    changes.clear();
+    QVERIFY(deliver(fresh, valid));
+    QCOMPARE(map->terrainFiles(), valid);
+    QCOMPARE(changes.size(), 1);
+    QVERIFY(!active());
+    QVERIFY(deliver(fresh, invalid));
+    QVERIFY(deliver(fresh, {}));
+    QCOMPARE(map->terrainFiles(), valid);
+    QVERIFY(!parent->property("invalidFiles").toBool());
+    QCOMPARE(changes.size(), 1);
+    QCOMPARE(settings.value(QStringLiteral("map/terrainFiles")).toStringList(), QStringList{path});
 }
 
 void MapViewTest::configureMapProfileTabsAndSections()

@@ -54,6 +54,7 @@ public:
     Q_INVOKABLE bool setTerrainFiles(const QList<QUrl> &files);
     Q_INVOKABLE int beginTerrainPreview();
     Q_INVOKABLE bool terrainPreviewActive(int token) const;
+    Q_INVOKABLE bool terrainPreviewForProfile(int token, QObject *profiles) const;
     Q_INVOKABLE bool finishTerrainPreview(int token, bool apply);
 signals:
     void terrainPreviewInvalidated();
