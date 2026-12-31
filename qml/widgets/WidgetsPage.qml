@@ -13,6 +13,8 @@ Kirigami.ScrollablePage {
     required property ApplicationProfiles profiles
     property AverageSpeed averageSpeed
     property bool compactLayout: false
+    property string initialPanel: ""
+    property string initialLayout: "portrait"
     property bool vehicleMetricsAvailable: false
     property bool externalSensorsAvailable: false
     property bool developmentAvailable: false
@@ -135,6 +137,7 @@ Kirigami.ScrollablePage {
             objectName: "editWidgetPanelOrder"
             text: checked ? qsTr("Close panel order") : qsTr("Edit panel order")
             checkable: true
+            checked: page.initialPanel !== ""
         }
         QQC.ComboBox {
             id: layoutChoice
@@ -142,14 +145,18 @@ Kirigami.ScrollablePage {
             objectName: "widgetLayoutChoice"
             textRole: "title"
             valueRole: "id"
+            currentIndex: page.initialLayout === "landscape" ? 1 : 0
             model: [{id: "portrait", title: qsTr("Portrait")},
                     {id: "landscape", title: qsTr("Landscape")}]
         }
         QQC.TabBar {
             id: panelTabs
-            visible: page.compactLayout && panelOrderToggle.checked
+            visible: (page.compactLayout || page.initialPanel !== "") && panelOrderToggle.checked
             Layout.fillWidth: true
-            currentIndex: 1
+            currentIndex: {
+                const index = page.panels.findIndex(panel => panel.id === page.initialPanel)
+                return index < 0 ? 1 : index
+            }
 
             Repeater {
                 model: page.panels
@@ -190,7 +197,8 @@ Kirigami.ScrollablePage {
                 required property var modelData
                 required property int index
                 Layout.fillWidth: true
-                visible: panelOrderToggle.checked && (!page.compactLayout || index === panelTabs.currentIndex)
+                visible: panelOrderToggle.checked && ((!page.compactLayout && page.initialPanel === "")
+                         || index === panelTabs.currentIndex)
                 readonly property var orderedWidgets: page.orderedWidgetsForLayout
                     .filter(widget => widget.placement === modelData.id)
                 Kirigami.Heading { text: panelSection.modelData.title; level: 3 }

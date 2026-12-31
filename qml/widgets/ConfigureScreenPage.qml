@@ -14,9 +14,14 @@ Kirigami.ScrollablePage {
     required property MapView mapView
     signal closeRequested
     signal widgetsRequested
+    signal panelRequested(string panel)
     signal quickActionsRequested
 
     readonly property var activeProfile: profiles.profiles.find(profile => profile.id === profiles.active)
+    readonly property var currentWidgets: {
+        const revision = profiles.widgets
+        return profiles.widgetsForLayout(mapView.width > mapView.height ? "landscape" : "portrait")
+    }
     title: qsTr("Configure screen")
     actions: Kirigami.Action {
         text: qsTr("Back")
@@ -49,6 +54,22 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             text: qsTr("Configure widgets")
             onClicked: page.widgetsRequested()
+        }
+        Repeater {
+            model: [
+                {id: "left", title: qsTr("Left panel")},
+                {id: "right", title: qsTr("Right panel")},
+                {id: "top", title: qsTr("Top panel")},
+                {id: "bottom", title: qsTr("Bottom panel")}
+            ]
+            delegate: QQC.ItemDelegate {
+                required property var modelData
+                objectName: "configureScreenPanel-" + modelData.id
+                Layout.fillWidth: true
+                text: qsTr("%1: %2").arg(modelData.title).arg(page.currentWidgets.filter(
+                    widget => widget.placement === modelData.id && widget.enabled).length)
+                onClicked: page.panelRequested(modelData.id)
+            }
         }
         Kirigami.Heading {
             level: 2
