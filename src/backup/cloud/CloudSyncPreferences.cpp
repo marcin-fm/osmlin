@@ -17,7 +17,8 @@ QString CloudSyncPreferences::key() const
 
 bool CloudSyncPreferences::autoSync() const
 {
-    return m_settings.value(key() + "/enabled", false).toBool();
+    const auto setting = key() + "/enabled";
+    return !m_pending.contains(setting) && m_settings.value(setting, false).toBool();
 }
 
 bool CloudSyncPreferences::supportedCategory(const QString &type)
@@ -27,13 +28,54 @@ bool CloudSyncPreferences::supportedCategory(const QString &type)
 
 bool CloudSyncPreferences::categoryEnabled(const QString &type) const
 {
-    return supportedCategory(type) && m_settings.value(key() + "/categories/" + type, false).toBool();
+    const auto setting = key() + "/categories/" + type;
+    return supportedCategory(type) && !m_pending.contains(setting) && m_settings.value(setting, false).toBool();
+}
+
+QString CloudSyncPreferences::settingFor(const QString &type) const
+{
+    if (type.isEmpty())
+        return key() + "/enabled";
+    return supportedCategory(type) ? key() + "/categories/" + type : QString();
+}
+
+void CloudSyncPreferences::accountChanged()
+{
+    m_actionToken = QUuid::createUuid().toString();
+    m_error.clear();
+}
+
+QString CloudSyncPreferences::pendingToken(const QString &type) const
+{
+    const auto request = m_pending.value(settingFor(type));
+    return request.isEmpty() ? QString() : m_actionToken + request;
+}
+
+bool CloudSyncPreferences::retryOff(const QString &type, const QString &token)
+{
+    if (token.isEmpty() || token != pendingToken(type))
+        return false;
+    const auto setting = settingFor(type);
+    // Never use the cached value as confirmation. Another settings handle
+    // may already have flushed the failed write, or may still see it only in memory.
+    QSettings writer(m_settings.fileName(), m_settings.format());
+    writer.setFallbacksEnabled(false);
+    writer.setValue(setting, false);
+    writer.sync();
+    if (writer.status() != QSettings::NoError || token != pendingToken(type)
+        || setting != settingFor(type))
+        return false;
+    m_pending.remove(setting);
+    m_actionToken = QUuid::createUuid().toString();
+    m_error.clear();
+    return true;
 }
 
 void CloudSyncPreferences::save(const QString &setting, bool enabled, const QString &errorMessage)
 {
     // QSettings retains its first error. A fresh handle permits retry.
     QSettings settings(m_settings.fileName(), m_settings.format());
+    settings.setFallbacksEnabled(false);
     const auto previous = settings.value(setting);
     settings.setValue(setting, enabled);
     settings.sync();
@@ -47,6 +89,8 @@ void CloudSyncPreferences::save(const QString &setting, bool enabled, const QStr
             settings.setValue(setting, previous);
         else
             settings.remove(setting);
+    } else {
+        m_pending.insert(setting, QUuid::createUuid().toString());
     }
     m_error = errorMessage;
 }
@@ -54,7 +98,7 @@ void CloudSyncPreferences::save(const QString &setting, bool enabled, const QStr
 bool CloudSyncPreferences::setCategory(const QString &type, bool enabled, bool uploading,
                                        const QString &uploadType, const QString &errorMessage)
 {
-    if (!supportedCategory(type))
+    if (!supportedCategory(type) || !pendingToken(type).isEmpty())
         return false;
     save(key() + "/categories/" + type, enabled, errorMessage);
     if (!enabled) {
@@ -69,6 +113,8 @@ bool CloudSyncPreferences::setCategory(const QString &type, bool enabled, bool u
 void CloudSyncPreferences::setAutoSync(bool enabled, bool uploading, bool conflictUploadStarted,
                                        const QString &errorMessage)
 {
+    if (!pendingToken({}).isEmpty())
+        return;
     save(key() + "/enabled", enabled, errorMessage);
     if (!autoSync()) {
         ++m_consent;

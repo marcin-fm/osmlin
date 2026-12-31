@@ -17,6 +17,28 @@ bool CloudBackup::syncCategoryEnabled(const QString &type) const
     return m_syncPreferences.categoryEnabled(type);
 }
 
+QVariantMap CloudBackup::pendingOptOuts() const
+{
+    QVariantMap result;
+    if (m_state == SignedIn) {
+        for (const auto &type : QStringList{"", "GPX", "FAVOURITES", "SEARCH_HISTORY", "NAVIGATION_HISTORY"}) {
+            const auto token = m_syncPreferences.pendingToken(type);
+            if (!token.isEmpty())
+                result.insert(type, token);
+        }
+    }
+    return result;
+}
+
+void CloudBackup::retryOptOut(const QString &type, const QString &token)
+{
+    if (m_state != SignedIn || token.isEmpty() || token != m_syncPreferences.pendingToken(type))
+        return;
+    // Saving a revocation never schedules a backup or retries an upload.
+    m_syncPreferences.retryOff(type, token);
+    emit changed();
+}
+
 void CloudBackup::setSyncCategoryEnabled(const QString &type, bool enabled)
 {
     if (m_state != SignedIn)
@@ -32,13 +54,14 @@ void CloudBackup::setSyncCategoryEnabled(const QString &type, bool enabled)
         if (!m_conflictUploadStarted)
             m_resolvingConflict = false;
     }
-    scheduleSync();
+    if (m_syncPreferences.pendingToken(type).isEmpty())
+        scheduleSync();
     emit changed();
 }
 
 void CloudBackup::setAutoSync(bool enabled)
 {
-    if (m_state != SignedIn)
+    if (m_state != SignedIn || !m_syncPreferences.pendingToken({}).isEmpty())
         return;
     m_syncPreferences.setAutoSync(enabled, m_syncing && !m_uploading.name.isEmpty(), m_conflictUploadStarted,
                                   tr("Could not save the automatic cloud backup setting. Check storage before restarting."));
