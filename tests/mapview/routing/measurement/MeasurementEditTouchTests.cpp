@@ -584,7 +584,7 @@ void MapViewTest::splitsMeasurementWithTouch()
     QVERIFY(applyRouting && cancelRouting);
     QPointF applyCenter, cancelCenter;
     QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(applyRouting, applyCenter));
-    QVERIFY(CheckedTouch::centerVisibleThroughClips(cancelRouting, cancelCenter));
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(cancelRouting, cancelCenter));
     QVERIFY(!applyRouting->mapRectToScene(applyRouting->boundingRect()).intersects(
         cancelRouting->mapRectToScene(cancelRouting->boundingRect())));
     QVERIFY(layersReady(window));

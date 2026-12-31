@@ -306,12 +306,18 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     tap(left);
     QTRY_COMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
     QTRY_VERIFY(!item("searchTrackActivities") || !item("searchTrackActivities")->isVisible());
+    revealControl(item("editTrackActivity"));
+    QPointF activityCenter;
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(item("editTrackActivity"), activityCenter));
     tap(sceneCenter(item("editTrackActivity")));
     QTRY_VERIFY(item("trackActivity-car") && item("trackActivity-car")->isVisible());
     car = item("trackActivity-car");
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(car, carCenter));
     const QPoint right = car->mapToScene(QPointF(car->width() - 8, car->height() / 2)).toPoint();
     tap(right);
     QTRY_VERIFY(!item("searchTrackActivities") || !item("searchTrackActivities")->isVisible());
+    revealControl(item("editTrackActivity"));
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(item("editTrackActivity"), activityCenter));
     tap(sceneCenter(item("editTrackActivity")));
     QTRY_VERIFY(item("compactActivityCancel") && item("compactActivityCancel")->isVisible());
     QVERIFY(CheckedTouch::tapControl(window, touch, item("compactActivityCancel")));
@@ -319,6 +325,8 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
     window->resize(390, 720);
     QTRY_COMPARE(window->height(), 720);
+    revealControl(item("editTrackActivity"));
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(item("editTrackActivity"), activityCenter));
     tap(sceneCenter(item("editTrackActivity")));
     QTRY_VERIFY(item("searchTrackActivities") && item("searchTrackActivities")->isVisible());
     QTRY_VERIFY(item("searchTrackActivities")->hasActiveFocus());
