@@ -71,6 +71,70 @@ void StartupSearchScenariosTest::activatesHistoryAcrossSynchronousReset()
     QCOMPARE(reopened.count(), 1);
 }
 
+void StartupSearchScenariosTest::revealsHistorySelectionKeyboardFocus()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SearchHistory history(directory.filePath(QStringLiteral("search.json")));
+    for (int i = 0; i < 6; ++i)
+        QVERIFY(history.record(QStringLiteral("Trail %1").arg(i), QStringLiteral("Sample trailhead"),
+                               QPointF(i * 0.001, i * 0.001)));
+    SearchMapWindow fixture;
+    fixture.initialize({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                        {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = fixture.window;
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    QQuickItem *page = nullptr;
+    QTRY_VERIFY((page = sceneItem(window->contentItem(), QStringLiteral("searchPage"))));
+    QQuickItem *select = nullptr;
+    QTRY_VERIFY((select = sceneItem(page, QStringLiteral("selectSearchHistory"))) && select->isVisible());
+    window->resize(320, 530);
+    QVERIFY(QMetaObject::invokeMethod(select, "clicked"));
+    auto *selectAll = sceneItem(page, QStringLiteral("selectAllSearchHistory"));
+    QVERIFY(selectAll);
+    selectAll->forceActiveFocus(Qt::TabFocusReason);
+
+    auto verifyFocus = [&] {
+        auto *focus = window->activeFocusItem();
+        if (!focus || focus->objectName() != QLatin1String("selectSearchHistoryEntry"))
+            return false;
+        auto *row = focus->parentItem();
+        while (row && row->objectName() != QLatin1String("searchHistoryEntry"))
+            row = row->parentItem();
+        if (!row)
+            return false;
+        const auto bounds = row->mapRectToScene(row->boundingRect());
+        for (auto *parent = row->parentItem(); parent; parent = parent->parentItem()) {
+            if (parent->clip() &&
+                !parent->mapRectToScene(parent->boundingRect()).adjusted(-1, -1, 1, 1).contains(bounds))
+                return false;
+        }
+        return window->contentItem()->boundingRect().adjusted(-1, -1, 1, 1).contains(bounds);
+    };
+    int forward = 0;
+    for (int i = 0; i < 20 && forward < 6; ++i) {
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTest::qWait(120);
+        if (window->activeFocusItem() &&
+            window->activeFocusItem()->objectName() == QLatin1String("selectSearchHistoryEntry")) {
+            QVERIFY2(verifyFocus(), "Forward-focused history row is clipped");
+            ++forward;
+        }
+    }
+    QCOMPARE(forward, 6);
+    int reverse = 0;
+    for (int i = 0; i < 5; ++i) {
+        QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+        QTest::qWait(120);
+        QVERIFY2(verifyFocus(), "Reverse-focused history row is clipped");
+        ++reverse;
+    }
+    QCOMPARE(reverse, 5);
+    QCOMPARE(history.count(), 6);
+}
+
 void StartupSearchScenariosTest::cancelsAndDeletesMixedHistorySelection()
 {
     const QTemporaryDir directory;

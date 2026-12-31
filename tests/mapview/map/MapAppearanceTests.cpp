@@ -396,6 +396,27 @@ void MapViewTest::switchesMapModeWithTouch()
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
         QVERIFY(layersReady(window));
         auto *touch = QTest::createTouchDevice();
+        {
+            const auto tap = MapComboTouch::makeTap(window, touch);
+            QVERIFY(tap(QStringLiteral("openMapMode")));
+            auto *dialog = window->findChild<QObject *>(QStringLiteral("mapModeDialog"));
+            QVERIFY(dialog);
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            window->resize(580, 272);
+            QTest::qWait(300);
+            auto *control = sceneItem(window->contentItem(), QStringLiteral("mapMode4"));
+            auto *scroll = sceneItem(window->contentItem(), QStringLiteral("mapModeSettings"));
+            QVERIFY(control && scroll && scroll->isVisible());
+            control->forceActiveFocus(Qt::TabFocusReason);
+            QTest::qWait(300);
+            QVERIFY2(scroll->mapRectToScene(scroll->boundingRect()).adjusted(-1, -1, 1, 1)
+                         .contains(control->mapRectToScene(control->boundingRect())),
+                     "Keyboard-focused map mode is clipped");
+            QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+            QTRY_VERIFY(!dialog->property("opened").toBool());
+            window->resize(390, 720);
+            QTest::qWait(300);
+        }
         chooseNightPalette(window, map, profiles, nightChanges, touch);
         if (QTest::currentTestFailed())
             return;
