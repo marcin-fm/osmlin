@@ -335,6 +335,7 @@ private slots:
     void snapToRoadProjection();
     void recordsTrackWithTouch();
     void revealsRecordingKeyboardFocus();
+    void importedRecordingIntervalControlsSyntheticSampling();
     void opensRecordingFromDrawerWithTouch();
     void sendsLiveMonitoringSamples();
     void admitsFirstLiveMonitoringSampleAfterInterval();
