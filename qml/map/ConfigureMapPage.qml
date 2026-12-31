@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtCore
 import QtQuick.Controls as QQC
 import QtQuick.Dialogs
 import QtQuick.Layouts
@@ -22,6 +23,54 @@ Kirigami.ScrollablePage {
     readonly property real standardDialogWidth:
         Math.min(width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
     signal closeRequested
+    readonly property var activeProfile: profiles?.profiles.find(profile => profile.id === profiles.active)
+    property int expansionRevision: 0
+
+    Settings {
+        id: categorySettings
+        category: "configureMap/categories"
+    }
+
+    function categoryExpanded(id) {
+        // Reading the revision makes changes immediately visible to delegates.
+        const revision = expansionRevision
+        return categorySettings.value((profiles?.active ?? "default") + "/" + id, true)
+    }
+
+    function categoryId(label) {
+        const categories = [
+            [qsTr("Show on map"), "show"], [qsTr("Map source"), "source"],
+            [qsTr("Raster layers"), "raster"], [qsTr("Map appearance"), "appearance"],
+            [qsTr("Terrain"), "terrain"], [qsTr("Map mode"), "mode"],
+            [qsTr("Map rendering"), "rendering"]
+        ]
+        return categories.find(category => category[0] === label)?.[1] ?? ""
+    }
+
+    function toggleCategory(id) {
+        categorySettings.setValue((profiles?.active ?? "default") + "/" + id, !categoryExpanded(id))
+        expansionRevision++
+    }
+
+    Connections {
+        target: page.profiles
+        function onActiveChanged() {
+            coordinateGrid.reject()
+            appearance.reject()
+            mapMode.reject()
+            mapLanguage.reject()
+            routeLayers.reject()
+            renderAttributes.reject()
+            poiFiltersDialog.reject()
+            poiCategoriesDialog.reject()
+            wikipediaLanguages.reject()
+            terrainSettings.reject()
+            mapillarySettings.reject()
+            panoramaxSettings.reject()
+            distanceByTap.reject()
+            page.expansionRevision++
+        }
+    }
 
     // Keep the native indicators and hit targets, adding an outline only
     // where Breeze's unchecked dark indicator blends into the background.
@@ -165,6 +214,7 @@ Kirigami.ScrollablePage {
                 }
             }
             QQC.Label {
+                objectName: "configureMapProfileScope"
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 text: qsTr("Tap the map to measure from your location, or tap with two fingers to measure between them.")
@@ -213,18 +263,39 @@ Kirigami.ScrollablePage {
         objectName: "mapConfigurationList"
         // Kirigami's overlay scrollbar can be on either side of the list.
         readonly property real scrollBarGutter: Kirigami.Units.largeSpacing * 2
+        header: ColumnLayout {
+            width: configurationList.width
+            QQC.Label {
+                Layout.fillWidth: true
+                Layout.leftMargin: configurationList.scrollBarGutter
+                Layout.rightMargin: configurationList.scrollBarGutter
+                text: qsTr("Active profile: %1").arg(page.activeProfile?.label ?? "")
+                wrapMode: Text.Wrap
+            }
+            QQC.ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: profileTabs.implicitHeight
+                contentWidth: profileTabs.implicitWidth
+                contentHeight: profileTabs.implicitHeight
+                QQC.ScrollBar.vertical.policy: QQC.ScrollBar.AlwaysOff
+                Row {
+                    id: profileTabs
+                    Repeater {
+                        model: page.profiles ? page.profiles.profiles.filter(profile => profile.available) : []
+                        QQC.Button {
+                            required property var modelData
+                            objectName: "configureMapProfile-" + modelData.id
+                            text: modelData.label
+                            checkable: true
+                            checked: page.profiles.active === modelData.id
+                            onClicked: page.profiles.active = modelData.id
+                        }
+                    }
+                }
+            }
+        }
         model: [
-            { section: qsTr("Map source"), name: qsTr("Offline vector maps"), mapSource: MapView.OfflineVector },
-            { section: qsTr("Map source"), name: qsTr("OsmAnd HD (online)"), mapSource: MapView.OsmAndHd },
-            { section: qsTr("Map source"), onlineRaster: true },
-            { section: qsTr("Map source"), localRaster: true },
-            { section: qsTr("Raster layers"), rasterLayers: true },
-            { section: qsTr("Map appearance"), appearance: true },
-            { section: qsTr("Terrain"), contours: true },
-            { section: qsTr("Terrain"), terrainOverlay: true },
-            { section: qsTr("Terrain"), name: qsTr("Depth contours"), attributeGroup: "depth" },
-            { section: qsTr("Map mode"), mapMode: true },
-            { section: qsTr("Map appearance"), language: true },
+            { section: qsTr("Show on map"), coordinateGrid: true },
             { section: qsTr("Show on map"), name: qsTr("Food and drink"), category: "sustenance" },
             { section: qsTr("Show on map"), name: qsTr("Shopping"), category: "shop" },
             { section: qsTr("Show on map"), name: qsTr("Tourism"), category: "tourism" },
@@ -236,11 +307,21 @@ Kirigami.ScrollablePage {
             { section: qsTr("Show on map"), name: qsTr("Transport stops"), attribute: "transportStops" },
             { section: qsTr("Show on map"), name: qsTr("Transport lines"), attributeGroup: "transport" },
             { section: qsTr("Show on map"), downloadedRegions: true },
-            { section: qsTr("Show on map"), coordinateGrid: true },
             { section: qsTr("Show on map"), distanceByTap: true },
             { section: qsTr("Show on map"), routeLayers: true },
             { section: qsTr("Show on map"), panoramax: true },
             { section: qsTr("Show on map"), mapillary: true },
+            { section: qsTr("Map source"), name: qsTr("Offline vector maps"), mapSource: MapView.OfflineVector },
+            { section: qsTr("Map source"), name: qsTr("OsmAnd HD (online)"), mapSource: MapView.OsmAndHd },
+            { section: qsTr("Map source"), onlineRaster: true },
+            { section: qsTr("Map source"), localRaster: true },
+            { section: qsTr("Raster layers"), rasterLayers: true },
+            { section: qsTr("Terrain"), contours: true },
+            { section: qsTr("Terrain"), terrainOverlay: true },
+            { section: qsTr("Terrain"), name: qsTr("Depth contours"), attributeGroup: "depth" },
+            { section: qsTr("Map rendering"), appearance: true },
+            { section: qsTr("Map rendering"), mapMode: true },
+            { section: qsTr("Map rendering"), language: true },
             { section: qsTr("Map rendering"), name: qsTr("Details"), attributeGroup: "details" },
             { section: qsTr("Map rendering"), name: qsTr("Hide"), attributeGroup: "hide" },
             { section: qsTr("Map rendering"), name: qsTr("Other map attributes"), attributeGroup: "other" }
@@ -257,19 +338,23 @@ Kirigami.ScrollablePage {
                         attribute => attribute.id === "depthContours" && attribute.boolean)))
                        )
         section.property: "section"
-        section.delegate: Kirigami.Heading {
+        section.delegate: QQC.ItemDelegate {
             required property string section
-            level: 2
-            text: section
-            padding: Kirigami.Units.smallSpacing
-            leftPadding: padding + configurationList.scrollBarGutter
-            rightPadding: leftPadding
+            objectName: "configureMapCategory-" + page.categoryId(section)
+            text: (page.categoryExpanded(page.categoryId(section)) ? "▾  " : "▸  ") + section
+            width: configurationList.width
+            leftPadding: configurationList.scrollBarGutter
+            rightPadding: configurationList.scrollBarGutter
+            onClicked: page.toggleCategory(page.categoryId(section))
+            Accessible.description: page.categoryExpanded(page.categoryId(section)) ? qsTr("Expanded") : qsTr("Collapsed")
         }
         delegate: Loader {
             id: entry
             required property var modelData
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.max(0, configurationList.width - 2 * configurationList.scrollBarGutter)
+            visible: page.categoryExpanded(page.categoryId(modelData.section))
+            height: visible && item ? item.implicitHeight : 0
             sourceComponent: {
                 if (modelData.mapSource !== undefined)
                     return mapSourceEntry
@@ -335,7 +420,8 @@ Kirigami.ScrollablePage {
                     ContrastSwitchDelegate {
                         objectName: "coordinateGridVisibility"
                         Layout.fillWidth: true
-                        text: qsTr("Coordinates grid")
+                        text: qsTr("Coordinates grid — %1").arg(page.mapView.coordinateGridEnabled
+                            ? qsTr("On") : qsTr("Off"))
                         checked: page.mapView.coordinateGridEnabled
                         onToggled: {
                             if (!page.mapView.setCoordinateGrid(checked, page.mapView.coordinateGridFormat,
