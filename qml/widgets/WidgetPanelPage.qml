@@ -64,6 +64,62 @@ Kirigami.ScrollablePage {
 
     QQC.Dialog {
         id: addDialog
+        property string selectedCategory: ""
+        property real parentContentY: 0
+        property bool searching: false
+        property int navigationGeneration: 0
+        readonly property var eligible: page.profiles.widgets.filter(widget =>
+            widget.placement !== undefined && !widget.enabled
+            && WidgetPanels.available(widget.panel, page.recordingAvailable, page.vehicleMetricsAvailable,
+                                      page.externalSensorsAvailable, page.developmentAvailable))
+        readonly property var groups: WidgetPanels.catalogGroups()
+        readonly property string query: catalogSearch.text.trim().toLocaleLowerCase()
+        function catalogRows() {
+            const rows = []
+            if (selectedCategory.length) {
+                const group = groups.find(g => g.key === selectedCategory)
+                return group ? eligible.filter(w => group.ids.includes(w.id))
+                    .sort((a, b) => a.label.localeCompare(b.label))
+                    .map(w => ({kind: "widget", widget: w})) : []
+            }
+            for (const group of groups) {
+                const members = eligible.filter(w => group.ids.includes(w.id))
+                if (members.length && (!query.length || group.title.toLocaleLowerCase().includes(query)))
+                    rows.push({kind: "group", group: group, count: members.length})
+            }
+            for (const widget of eligible) {
+                const grouped = groups.some(g => g.ids.includes(widget.id))
+                if ((searching || !grouped)
+                        && (!query.length || widget.label.toLocaleLowerCase().includes(query)))
+                    rows.push({kind: "widget", widget: widget})
+            }
+            return rows.sort((a, b) => (a.kind === "group" ? a.group.title : a.widget.label)
+                .localeCompare(b.kind === "group" ? b.group.title : b.widget.label))
+        }
+        function returnToCatalog() {
+            selectedCategory = ""
+            const generation = ++navigationGeneration
+            Qt.callLater(() => {
+                if (!opened || selectedCategory.length || generation !== navigationGeneration)
+                    return
+                catalogList.forceLayout()
+                catalogList.contentY = Math.max(catalogList.originY,
+                    Math.min(parentContentY, catalogList.originY + Math.max(0, catalogList.contentHeight - catalogList.height)))
+                if (searching)
+                    catalogSearch.forceActiveFocus()
+            })
+        }
+        function navigateBack() {
+            if (selectedCategory.length) {
+                returnToCatalog()
+            } else if (searching) {
+                catalogSearch.clear()
+                searching = false
+                catalogSearch.focus = false
+            } else {
+                close()
+            }
+        }
         objectName: "addPanelWidgetDialog"
         parent: QQC.Overlay.overlay
         margins: Kirigami.Units.largeSpacing
@@ -74,11 +130,19 @@ Kirigami.ScrollablePage {
         title: qsTr("Add widget — %1").arg(page.title)
         modal: true
         onAboutToShow: {
+            ++navigationGeneration
+            selectedCategory = ""
+            searching = false
             catalogSearch.clear()
             catalogList.positionViewAtBeginning()
         }
         standardButtons: QQC.Dialog.Close
         contentItem: ColumnLayout {
+            Keys.priority: Keys.BeforeItem
+            Keys.onEscapePressed: event => {
+                addDialog.navigateBack()
+                event.accepted = true
+            }
             QQC.Button {
                 objectName: "widgetCatalogProfile"
                 Layout.fillWidth: true
@@ -92,20 +156,39 @@ Kirigami.ScrollablePage {
             }
             RowLayout {
                 Layout.fillWidth: true
+                QQC.ToolButton {
+                    id: groupBack
+                    objectName: "widgetCatalogGroupBack"
+                    visible: addDialog.selectedCategory.length > 0 || addDialog.searching
+                    icon.name: "go-previous"
+                    Accessible.name: qsTr("All widget groups")
+                    onClicked: addDialog.navigateBack()
+                }
                 QQC.TextField {
                     id: catalogSearch
                     objectName: "widgetCatalogSearch"
                     Layout.fillWidth: true
+                    visible: !addDialog.selectedCategory.length
                     placeholderText: qsTr("Search widgets")
-                    onTextChanged: catalogList.positionViewAtBeginning()
+                    onActiveFocusChanged: if (activeFocus) addDialog.searching = true
+                    onTextChanged: {
+                        ++addDialog.navigationGeneration
+                        catalogList.positionViewAtBeginning()
+                    }
                 }
                 QQC.ToolButton {
                     objectName: "widgetCatalogClear"
+                    visible: !addDialog.selectedCategory.length
                     icon.name: "edit-clear"
                     Accessible.name: qsTr("Clear search")
                     enabled: catalogSearch.length > 0
                     onClicked: catalogSearch.clear()
                 }
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                visible: addDialog.selectedCategory.length > 0
+                text: addDialog.groups.find(group => group.key === addDialog.selectedCategory)?.title ?? ""
             }
             QQC.Label {
                 objectName: "widgetCatalogEmpty"
@@ -120,37 +203,25 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                model: WidgetPanels.categories().map(category => ({
-                    key: category.key, title: category.title,
-                    matches: page.profiles.widgets.filter(widget =>
-                        widget.panel === category.key && widget.placement !== undefined && !widget.enabled
-                        && WidgetPanels.available(widget.panel, page.recordingAvailable, page.vehicleMetricsAvailable,
-                                                  page.externalSensorsAvailable, page.developmentAvailable)
-                        && (!catalogSearch.text.trim().length
-                            || widget.label.toLocaleLowerCase().includes(catalogSearch.text.trim().toLocaleLowerCase())
-                            || category.title.toLocaleLowerCase().includes(catalogSearch.text.trim().toLocaleLowerCase())))
-                })).filter(category => category.matches.length)
-                delegate: Column {
+                model: addDialog.catalogRows()
+                delegate: QQC.ItemDelegate {
                     required property var modelData
                     width: ListView.view.width
-                    Kirigami.Heading {
-                        width: parent.width
-                        level: 3
-                        text: parent.modelData.title
-                    }
-                    Repeater {
-                        model: parent.modelData.matches
-                        QQC.ItemDelegate {
-                            required property var modelData
-                            width: parent ? parent.width : 0
-                            text: modelData.label
-                            objectName: "addPanelWidget-" + modelData.id
-                            onClicked: {
-                                const id = modelData.id
-                                page.profiles.setWidgetPlacement(id, page.selectedPanel)
-                                page.profiles.setWidgetVisible(id, true)
-                                addDialog.close()
-                            }
+                    objectName: modelData.kind === "group" ? "widgetCatalogGroup-" + modelData.group.key
+                                                          : "addPanelWidget-" + modelData.widget.id
+                    text: modelData.kind === "group" ? qsTr("%1 (%2)").arg(modelData.group.title).arg(modelData.count)
+                                                      : modelData.widget.label
+                    onClicked: {
+                        if (modelData.kind === "group") {
+                            addDialog.parentContentY = catalogList.contentY
+                            addDialog.selectedCategory = modelData.group.key
+                            catalogList.positionViewAtBeginning()
+                            groupBack.forceActiveFocus()
+                        } else {
+                            const id = modelData.widget.id
+                            page.profiles.setWidgetPlacement(id, page.selectedPanel)
+                            page.profiles.setWidgetVisible(id, true)
+                            addDialog.close()
                         }
                     }
                 }
