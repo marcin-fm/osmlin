@@ -394,6 +394,47 @@ private slots:
         }
     }
 
+    void changedBeforeSwitch()
+    {
+        for (const auto kind : {QByteArray("owner"), QByteArray("active"), QByteArray("retired"),
+                                QByteArray("scratch"), QByteArray("proposal"), QByteArray("parent")}) {
+            Fixture f;
+            f.prepare(true);
+            const auto parent = f.root.filePath("destination");
+            QVERIFY(QDir().mkdir(parent));
+            DesktopActivation owner(f.dir);
+            QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+            FirstSetup setup(owner, f.dir);
+            QMap<QString, QByteArray> before;
+            const auto mutate = [&](SyntheticMove::Step step) {
+                if (step != SyntheticMove::Step::Prepared)
+                    return true;
+                const auto pending = QJsonDocument::fromJson(read(f.record)).object();
+                const auto proposal = f.dir + "/" + name(pending.value("generation").toString());
+                if (kind == "owner") {
+                    owner.release();
+                    if (owner.startForSetup(false, false, {}, {}, {}) != DesktopActivation::StartResult::Owner)
+                        return false;
+                } else if (kind == "parent") {
+                    if (!QDir().rename(parent, parent + "-offline") || !QDir().mkdir(parent))
+                        return false;
+                } else if (kind == "scratch") {
+                    write(f.dir + "/setup-v1.next", "unexpected");
+                } else {
+                    const auto path = kind == "active" ? f.file : kind == "retired" ? f.old : proposal;
+                    write(path, read(path) + "\n; external edit\n");
+                }
+                before = snapshot(f.root.path());
+                return true;
+            };
+            QVERIFY(!SyntheticMove(setup).move(inspectRecoverySelection(parent), false, mutate));
+            QVERIFY(!before.isEmpty());
+            QCOMPARE(snapshot(f.root.path()), before);
+            QCOMPARE(QJsonDocument::fromJson(read(f.record)).object().value("state").toString(), "pending");
+            QVERIFY(SetupSelector::selected(FirstSetup(owner, f.dir)).isEmpty());
+        }
+    }
+
     void interruptMove()
     {
         const auto root = qEnvironmentVariable("OSMLIN_MOVE_FIXTURE");
@@ -403,12 +444,58 @@ private slots:
         DesktopActivation owner(root + "/config");
         QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
         FirstSetup setup(owner, root + "/config");
-        SyntheticMove(setup).move(inspectRecoverySelection(root + "/destination"), false, [](auto step) {
-            if (step == SyntheticMove::Step::Prepared)
+        const bool stage = qEnvironmentVariable("OSMLIN_MOVE_STEP") == "stage";
+        SyntheticMove(setup).move(inspectRecoverySelection(root + "/destination"), false, [stage](auto step) {
+            if (step == (stage ? SyntheticMove::Step::Staged : SyntheticMove::Step::Prepared))
                 ::_exit(74);
             return true;
         });
         QFAIL("Missing interruption");
+    }
+
+    void scratchLifetime()
+    {
+        for (const bool crash : {false, true}) {
+            Fixture f;
+            f.prepare(true);
+            const auto parent = f.root.filePath("destination");
+            QVERIFY(QDir().mkdir(parent));
+            const auto prior = read(f.file);
+            const auto stages = [&] {
+                return QDir(f.root.path()).entryList({"move-stage-*"}, QDir::Dirs);
+            };
+            if (crash) {
+                QProcess child;
+                auto env = QProcessEnvironment::systemEnvironment();
+                env.insert("OSMLIN_MOVE_FIXTURE", f.root.path());
+                env.insert("OSMLIN_MOVE_STEP", "stage");
+                child.setProcessEnvironment(env);
+                child.start(QCoreApplication::applicationFilePath(), {"interruptMove"});
+                QVERIFY(child.waitForFinished(15000));
+                QCOMPARE(child.exitStatus(), QProcess::NormalExit);
+                QCOMPARE(child.exitCode(), 74);
+                QCOMPARE(stages().size(), 1);
+                const auto scratch = f.root.filePath(stages().first());
+                QVERIFY(!(QFileInfo(scratch).permissions() & (QFile::ReadGroup | QFile::ReadOther)));
+                QVERIFY(!read(scratch + "/stage.ini").isEmpty());
+            } else {
+                DesktopActivation owner(f.dir);
+                QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+                FirstSetup setup(owner, f.dir);
+                bool sawStage = false;
+                QVERIFY(!SyntheticMove(setup).move(inspectRecoverySelection(parent), false, [&](auto step) {
+                    if (step != SyntheticMove::Step::Staged)
+                        return true;
+                    sawStage = stages().size() == 1;
+                    return false;
+                }));
+                QVERIFY(sawStage);
+                QVERIFY(stages().isEmpty());
+            }
+            QCOMPARE(read(f.file), prior);
+            QCOMPARE(QJsonDocument::fromJson(read(f.record)).object().value("state").toString(), "pending");
+            f.cold("refuse");
+        }
     }
 
     void keepAndRetry()
@@ -421,11 +508,13 @@ private slots:
         QProcess child;
         auto env = QProcessEnvironment::systemEnvironment();
         env.insert("OSMLIN_MOVE_FIXTURE", f.root.path());
+        env.insert("OSMLIN_MOVE_STEP", "prepared");
         child.setProcessEnvironment(env);
         child.start(QCoreApplication::applicationFilePath(), {"interruptMove"});
         QVERIFY(child.waitForFinished(15000));
         QCOMPARE(child.exitStatus(), QProcess::NormalExit);
         QCOMPARE(child.exitCode(), 74);
+        QVERIFY(QDir(f.root.path()).entryList({"move-stage-*"}, QDir::Dirs).isEmpty());
         const auto pending = read(f.record);
         const auto gen = QJsonDocument::fromJson(pending).object().value("generation").toString();
         const auto proposed = f.dir + "/" + name(gen);

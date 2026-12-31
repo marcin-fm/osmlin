@@ -13,7 +13,7 @@ class SyntheticMove
     using Selection = StorageRecoverySelection;
     using Json = QJsonObject;
 public:
-    enum class Step { Pending, Copied, Prepared, Switched };
+    enum class Step { Pending, Copied, Staged, Prepared, Switched };
     using Checkpoint = std::function<bool(Step)>;
     explicit SyntheticMove(const FirstSetup &setup) : s(setup), root(setup.m_root) {}
 
@@ -72,7 +72,8 @@ public:
         const auto file = root.filePath(proposed);
         // Qt encodes this fixture in a private scratch directory. Publish
         // only a complete bounded file under the final, never-reused name.
-        QTemporaryDir scratch;
+        // Keep even interrupted staging inside the synthetic fixture.
+        QTemporaryDir scratch(root.absoluteFilePath("../move-stage-XXXXXX"));
         if (!scratch.isValid())
             return false;
         const auto stage = scratch.filePath("stage.ini");
@@ -87,6 +88,8 @@ public:
             if (in.status() != QSettings::NoError || out.status() != QSettings::NoError)
                 return false;
         }
+        if (!checkpoint(Step::Staged) || !unchanged() || !valid())
+            return false;
         QFile input(stage);
         if (!input.open(QFile::ReadOnly) || input.size() <= 0 || input.size() > 16 * 1024 * 1024)
             return false;
