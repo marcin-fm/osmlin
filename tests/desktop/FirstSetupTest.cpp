@@ -408,6 +408,104 @@ private slots:
         }
     }
 
+    void coldScheduledMoveRequiresOriginalMedia()
+    {
+        const auto stage = qEnvironmentVariable("OSMLIN_MOVE_TEST_STAGE");
+        if (!stage.isEmpty()) {
+            QFile input;
+            QVERIFY(input.open(stdin, QIODevice::ReadOnly));
+            const auto root = QString::fromUtf8(input.readAll());
+            QVERIFY(QFileInfo(root).canonicalFilePath() == root && !root.isEmpty());
+            QVERIFY(QFileInfo(root).fileName().startsWith("osmlin-move-test-"));
+            const auto dir = root + "/config";
+            const auto data = root + "/data/osmlin";
+            const auto library = data + "/avnotes";
+            DesktopActivation owner(dir);
+            QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+            const bool media = stage.endsWith("-media");
+            const bool schedule = stage.startsWith("schedule-");
+            FirstSetup transaction(owner, dir);
+            if (schedule) {
+                QCOMPARE(transaction.createDefaults(data, [](auto, auto) { return true; },
+                                                     [](Step, int) { return true; }), Result::Completed);
+                QFile note(library + "/keep.jpg");
+                QVERIFY(note.open(QIODevice::NewOnly | QIODevice::WriteOnly));
+                QCOMPARE(note.write("keep"), 4);
+            }
+            const auto record = QJsonDocument::fromJson(bytes(dir + "/setup-v1.json")).object();
+            const auto original = [&](const QString &key) {
+                const auto item = record.value(key).toObject();
+                return StorageRecoverySelection{{item.value("path").toString(),
+                    QByteArray::fromBase64(item.value("device").toString().toLatin1()), {}},
+                    item.value("dev").toString().toULongLong(), item.value("ino").toString().toULongLong()};
+            };
+            const auto oldData = original("data"), oldMedia = original("media");
+            QSettings settings(dir + "/settings-v1.ini", QSettings::IniFormat);
+            StorageLocation location(settings, data, [&](const QString &current, const QString &notes) {
+                return recoverySelectionUnchanged(oldData, inspectRecoverySelection(current))
+                    && recoverySelectionUnchanged(oldMedia, inspectRecoverySelection(notes));
+            });
+            if (schedule) {
+                QVERIFY(location.schedule(QUrl::fromLocalFile(root + "/media"), media));
+                QVERIFY(location.pending());
+            } else {
+                QVERIFY(location.pending());
+                QCOMPARE(settings.value("storage/pendingMedia").toBool(), media);
+                QCOMPARE(transaction.reopen(data), Result::Recovery);
+                if (stage.startsWith("refuse-")) {
+                    QVERIFY(!location.available());
+                    QVERIFY(!location.migrate());
+                    QVERIFY(location.pending());
+                    QVERIFY(!location.error().isEmpty());
+                } else {
+                    QVERIFY(stage.startsWith("retry-"));
+                    QVERIFY(location.available());
+                    QVERIFY2(location.migrate(), qPrintable(location.error()));
+                    QVERIFY(!location.pending());
+                    QVERIFY(location.mediaPath().startsWith(root + "/media/osmlin-"));
+                    QCOMPARE(bytes(location.mediaPath() + "/keep.jpg"), QByteArray("keep"));
+                    QCOMPARE(bytes(library + "/keep.jpg"), QByteArray("keep"));
+                    // This isolated legacy copy does not commit a new setup generation.
+                    QCOMPARE(transaction.reopen(data), Result::Recovery);
+                }
+            }
+            qInfo().noquote() << "MOVE_CHECKED" << stage;
+            return;
+        }
+        for (const QString &kind : {QStringLiteral("data"), QStringLiteral("media")}) {
+            QTemporaryDir root(QDir::tempPath() + "/osmlin-move-test-XXXXXX");
+            QVERIFY(prepare(root.path()));
+            const auto run = [&](QString operation) {
+                const auto name = operation + "-" + kind;
+                QProcess child;
+                auto env = QProcessEnvironment::systemEnvironment();
+                env.insert("OSMLIN_MOVE_TEST_STAGE", name);
+                child.setProcessEnvironment(env);
+                child.setProcessChannelMode(QProcess::MergedChannels);
+                child.start(QCoreApplication::applicationFilePath(), {"coldScheduledMoveRequiresOriginalMedia"});
+                child.write(root.path().toUtf8());
+                child.closeWriteChannel();
+                QVERIFY(child.waitForFinished(15000));
+                const auto log = child.readAll();
+                QVERIFY2(child.exitStatus() == QProcess::NormalExit && !child.exitCode()
+                    && log.contains("MOVE_CHECKED " + name.toUtf8()), log.constData());
+            };
+            run("schedule");
+            if (QTest::currentTestFailed()) return;
+            const auto library = root.filePath("data/osmlin/avnotes");
+            const auto saved = root.filePath("original");
+            QVERIFY(QDir().rename(library, saved));
+            const auto before = snapshot(root.path());
+            run("refuse");
+            QCOMPARE(snapshot(root.path()), before);
+            QVERIFY(!QFileInfo::exists(library));
+            QVERIFY(QDir().rename(saved, library));
+            run("retry");
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(bytes(library + "/keep.jpg"), QByteArray("keep"));
+        }
+    }
+
     void unexpectedSiblingsBlockProgress()
     {
         for (auto boundary : {Step::Pending, Step::DataCreated, Step::MediaCreated, Step::Preferences, Step::Completed}) {
