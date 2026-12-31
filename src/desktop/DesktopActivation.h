@@ -27,6 +27,7 @@ public:
     // Advisory only; this does not authorize setup or storage access.
     SetupInventory inspectOwnedSetup() const;
     bool ownsSetupDirectory(const QString &root) const;
+    quint64 setupGeneration() const { return m_identityCaptured ? m_generation : 0; }
 
 private:
     friend class ActivationLifetimeTest;
@@ -38,4 +39,5 @@ private:
     QLocalServer m_server;
     quint64 m_rootDevice = 0, m_rootInode = 0, m_lockDevice = 0, m_lockInode = 0;
     bool m_identityCaptured = false;
+    quint64 m_generation = 0;
 };

@@ -1,6 +1,8 @@
 #include "settings/FirstSetup.h"
 
+#include <QDirIterator>
 #include <QtTest>
+#include <cstring>
 
 class FirstSetupTest : public QObject
 {
@@ -39,10 +41,94 @@ class FirstSetupTest : public QObject
         return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
     }
 
+    static QMap<QString, QByteArray> snapshot(const QString &root)
+    {
+        QMap<QString, QByteArray> result;
+        QDirIterator entries(root, QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot,
+                             QDirIterator::Subdirectories);
+        while (entries.hasNext()) {
+            const auto path = entries.next();
+            result.insert(path, entries.fileInfo().isDir() ? QByteArray("dir") : "file:" + bytes(path));
+        }
+        return result;
+    }
+
 private slots:
+    void rejectOverlappingSelections()
+    {
+        QTemporaryDir root;
+        QVERIFY(prepare(root.path()));
+        const auto dir = root.filePath("config");
+        DesktopActivation owner(dir);
+        QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+        const auto child = dir + "/child";
+        QTemporaryDir external;
+        QVERIFY(external.isValid());
+        const auto outside = external.path();
+        const auto nested = external.filePath("nested");
+        QVERIFY(QDir(outside).mkdir("nested"));
+        QFile keep(external.filePath("nested/keep"));
+        QVERIFY(keep.open(QFile::WriteOnly));
+        QCOMPARE(keep.write("untouched"), 9);
+        keep.close();
+        for (const auto &bad : {dir, root.path(), child, outside, nested}) {
+            if (bad == child)
+                QVERIFY(QDir(dir).mkdir("child"));
+            for (const bool reverse : {true, false}) {
+                const auto data = inspectRecoverySelection(reverse ? outside : bad);
+                const auto media = inspectRecoverySelection(reverse ? bad : outside);
+                QVERIFY(data.candidate.error.isEmpty());
+                QVERIFY(media.candidate.error.isEmpty());
+                StorageRecoveryReview review;
+                review.select(Location::Data, data);
+                review.select(Location::Media, media);
+                QVERIFY(review.confirm(Location::Data, data));
+                QVERIFY(review.confirm(Location::Media, media));
+                QCOMPARE(review.review(data, media), bad != outside && bad != nested);
+                const auto beforeRoot = snapshot(root.path());
+                const auto beforeExternal = snapshot(external.path());
+                const auto result = FirstSetup(owner, dir).create(review, data, media,
+                    [](auto, auto) { qFatal("Unexpected confirmation"); return false; },
+                    [](Step, int) { qFatal("Unexpected publication"); return false; });
+                QCOMPARE(result, Result::Conflict);
+                QVERIFY(!review.reviewed());
+                QCOMPARE(snapshot(root.path()), beforeRoot);
+                QCOMPARE(snapshot(external.path()), beforeExternal);
+            }
+            if (bad == child)
+                QVERIFY(QDir(dir).rmdir("child"));
+        }
+        owner.release();
+        QVERIFY(QDir(dir).isEmpty());
+    }
+
+    void disjointLocationsRemainUntouched()
+    {
+        QTemporaryDir root;
+        QVERIFY(prepare(root.path()));
+        for (const auto &name : {"data/keep", "media/keep"}) {
+            QFile file(root.filePath(name));
+            QVERIFY(file.open(QFile::WriteOnly));
+            QCOMPARE(file.write(name), qint64(std::strlen(name)));
+        }
+        const auto data = snapshot(root.filePath("data"));
+        const auto media = snapshot(root.filePath("media"));
+        const auto dir = root.filePath("config");
+        DesktopActivation owner(dir);
+        QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+        const auto before = snapshot(root.path());
+        QCOMPARE(setup(root.path(), owner, [](auto, auto) { return false; },
+                       [](Step, int) { return true; }), Result::Cancelled);
+        QCOMPARE(snapshot(root.path()), before);
+        QCOMPARE(setup(root.path(), owner, [](auto, auto) { return true; },
+                       [](Step, int) { return true; }), Result::Completed);
+        QCOMPARE(snapshot(root.filePath("data")), data);
+        QCOMPARE(snapshot(root.filePath("media")), media);
+    }
+
     void noWritesBeforeConfirmation()
     {
-        for (const auto mode : {"cancel", "move", "release", "conflict"}) {
+        for (const auto mode : {"cancel", "move", "media", "release", "reacquire", "replace", "conflict"}) {
             QTemporaryDir root;
             QVERIFY(prepare(root.path()));
             const auto dir = root.filePath("config");
@@ -53,8 +139,18 @@ private slots:
                 asked = true;
                 if (mode == QByteArray("move"))
                     return QDir(root.path()).rename("data", "saved") && QDir(root.path()).mkdir("data");
+                if (mode == QByteArray("media"))
+                    return QDir(root.path()).rename("media", "saved") && QDir(root.path()).mkdir("media");
                 if (mode == QByteArray("release"))
                     owner.release();
+                if (mode == QByteArray("reacquire") || mode == QByteArray("replace")) {
+                    owner.release();
+                    if (mode == QByteArray("replace")
+                        && (!QDir(root.path()).rename("config", "original")
+                            || !QDir(root.path()).mkdir("config", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)))
+                        return false;
+                    return owner.startForSetup(false, false, {}, {}, {}) == DesktopActivation::StartResult::Owner;
+                }
                 if (mode == QByteArray("conflict")) {
                     QFile file(dir + "/settings-v1.ini");
                     return file.open(QIODevice::NewOnly | QIODevice::WriteOnly) && file.write("keep") == 4;
@@ -64,6 +160,8 @@ private slots:
             QVERIFY(asked);
             QCOMPARE(result, mode == QByteArray("cancel") ? Result::Cancelled : Result::Conflict);
             owner.release();
+            if (mode == QByteArray("replace"))
+                QVERIFY(QDir(root.filePath("original")).isEmpty());
             const auto entries = QDir(dir).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
             if (mode == QByteArray("conflict")) {
                 QCOMPARE(entries, QStringList{"settings-v1.ini"});
@@ -71,6 +169,78 @@ private slots:
             } else {
                 QVERIFY(entries.isEmpty());
             }
+        }
+    }
+
+    void withdrawnConsent()
+    {
+        for (bool afterPending : {false, true}) {
+            QTemporaryDir root;
+            QVERIFY(prepare(root.path()));
+            const auto dir = root.filePath("config");
+            DesktopActivation owner(dir);
+            QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+            const auto data = inspectRecoverySelection(root.filePath("data"));
+            const auto media = inspectRecoverySelection(root.filePath("media"));
+            StorageRecoveryReview review;
+            review.select(Location::Data, data);
+            review.select(Location::Media, media);
+            QVERIFY(review.confirm(Location::Data, data));
+            QVERIFY(review.confirm(Location::Media, media));
+            QVERIFY(review.review(data, media));
+            const auto before = snapshot(root.path());
+            const auto result = FirstSetup(owner, dir).create(review, data, media, [&](auto, auto) {
+                if (!afterPending)
+                    review.cancel();
+                return true;
+            }, [&](Step, int) {
+                review.cancel();
+                return true;
+            });
+            QVERIFY(!review.reviewed());
+            QCOMPARE(result, afterPending ? Result::Recovery : Result::Conflict);
+            if (afterPending) {
+                QVERIFY(bytes(dir + "/setup-v1.json").contains("\"pending\""));
+                QVERIFY(!QFileInfo::exists(dir + "/settings-v1.ini"));
+            } else {
+                QCOMPARE(snapshot(root.path()), before);
+            }
+        }
+    }
+
+    void conflictAfterPending()
+    {
+        for (const QByteArray mode : {"reacquire", "record", "config"}) {
+            QTemporaryDir root;
+            QVERIFY(prepare(root.path()));
+            const auto dir = root.filePath("config");
+            DesktopActivation owner(dir);
+            QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+            const auto record = dir + "/setup-v1.json";
+            const auto config = dir + "/settings-v1.ini";
+            bool injected = false;
+            const auto result = setup(root.path(), owner, [](auto, auto) { return true; }, [&](Step step, int) {
+                if (step != Step::Pending)
+                    return false;
+                if (mode == "reacquire") {
+                    owner.release();
+                    injected = owner.startForSetup(false, false, {}, {}, {}) == DesktopActivation::StartResult::Owner;
+                } else {
+                    QFile file(mode == "record" ? record : config);
+                    injected = file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write("foreign") == 7;
+                }
+                return injected;
+            });
+            QVERIFY(injected);
+            QCOMPARE(result, Result::Recovery);
+            if (mode == "record")
+                QCOMPARE(bytes(record), QByteArray("foreign"));
+            else
+                QVERIFY(bytes(record).contains("\"pending\""));
+            if (mode == "config")
+                QCOMPARE(bytes(config), QByteArray("foreign"));
+            else
+                QVERIFY(!QFileInfo::exists(config));
         }
     }
 

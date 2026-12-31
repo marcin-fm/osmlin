@@ -22,14 +22,14 @@ public:
     using Sync = std::function<bool(Step, int)>;
 
     FirstSetup(const DesktopActivation &owner, const QString &root)
-        : m_owner(owner), m_root(root) {}
+        : m_owner(owner), m_generation(owner.setupGeneration()), m_root(root) {}
 
     Result create(StorageRecoveryReview &review, Selection data, Selection media,
                   const Confirm &confirm, const Sync &syncDirectory) const
     {
         const auto reset = qScopeGuard([&] { review.cancel(); });
         const auto fresh = [&] {
-            return m_owner.inspectOwnedSetup() == SetupInventory::Empty && valid(data, media)
+            return valid(data, media) && m_owner.inspectOwnedSetup() == SetupInventory::Empty
                 && review.reviewed() && review.review(data, media);
         };
         if (!fresh())
@@ -50,7 +50,8 @@ public:
         if (!syncDirectory(Step::Pending, dir) || ::fsync(dir))
             return Result::DurabilityUnknown;
         const auto stillPending = [&] {
-            return valid(data, media) && readRecord() == pending;
+            return valid(data, media) && review.reviewed() && review.review(data, media)
+                && readRecord() == pending;
         };
         if (!stillPending())
             return Result::Recovery;
@@ -76,7 +77,7 @@ public:
         if (!stillPending() || !matches(id, data, media)
             || !publish(dir, record(id, data, media, true), true))
             return Result::Recovery;
-        if (!syncDirectory(Step::Completed, dir) || ::fsync(dir))
+        if (!syncDirectory(Step::Completed, dir) || !owned() || ::fsync(dir))
             return Result::DurabilityUnknown;
         return reopen();
     }
@@ -108,13 +109,15 @@ private:
     static constexpr auto config = "settings-v1.ini";
     static constexpr auto state = "setup-v1.json";
     const DesktopActivation &m_owner;
+    const quint64 m_generation;
     QString m_root;
     QString path(const char *name) const { return QDir(m_root).filePath(QString::fromLatin1(name)); }
 
     bool owned() const
     {
         struct stat info {};
-        return m_owner.ownsSetupDirectory(m_root) && QFileInfo(m_root).canonicalFilePath() == m_root
+        return m_generation && m_owner.setupGeneration() == m_generation
+            && m_owner.ownsSetupDirectory(m_root) && QFileInfo(m_root).canonicalFilePath() == m_root
             && ::lstat(QFile::encodeName(m_root).constData(), &info) == 0
             && info.st_uid == ::geteuid() && !(info.st_mode & 0077);
     }

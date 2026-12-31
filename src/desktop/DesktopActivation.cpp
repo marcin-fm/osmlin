@@ -77,6 +77,8 @@ DesktopActivation::StartResult DesktopActivation::startForSetup(
     m_identityCaptured = result == StartResult::Owner
         && identity(QFile::encodeName(m_configDir), true, m_rootDevice, m_rootInode)
         && identity(QFile::encodeName(m_lock.fileName()), false, m_lockDevice, m_lockInode);
+    if (m_identityCaptured)
+        ++m_generation;
     return result;
 }
 
