@@ -85,7 +85,7 @@ QQC.Popup {
                 StartupChoice {
                     objectName: "profileStartupLastUsed"
                     text: qsTranslate("ProfilesPage", "Last used")
-                    checked: sheet.profiles.rememberLast
+                    checked: !!sheet.profiles && sheet.profiles.rememberLast
                     Layout.fillWidth: true
                     onClicked: {
                         sheet.profiles.rememberLast = true
