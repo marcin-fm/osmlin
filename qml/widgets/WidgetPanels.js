@@ -6,3 +6,11 @@ function panels() {
         {id: "bottom", title: qsTranslate("WidgetsPage", "Bottom panel")}
     ]
 }
+
+function available(panel, recording, vehicle, sensors, development) {
+    if (panel === "recording") return recording
+    if (panel === "obd") return vehicle
+    if (panel === "sensors") return sensors
+    if (panel === "development") return development
+    return true
+}
