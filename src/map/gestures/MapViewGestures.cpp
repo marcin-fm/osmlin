@@ -8,6 +8,7 @@
 #include <QQuickWindow>
 #include <QTouchEvent>
 #include <QScreen>
+#include <QSet>
 
 namespace {
 class TouchCancelObserver : public QObject
@@ -23,6 +24,8 @@ private:
     void watch(QQuickWindow *window)
     {
         ++m_touchGeneration;
+        m_freshContacts.clear();
+        m_requireFreshContacts = true;
         if (m_window)
             m_window->removeEventFilter(this);
         m_window = window;
@@ -33,10 +36,20 @@ private:
     {
         if (watched == m_window && event->type() == QEvent::TouchCancel) {
             ++m_touchGeneration;
+            m_freshContacts.clear();
+            m_requireFreshContacts = true;
             emit m_map->windowTouchCanceled();
         }
         if (watched == m_window && (event->type() == QEvent::TouchBegin || event->type() == QEvent::TouchUpdate || event->type() == QEvent::TouchEnd)) {
             auto *touch = static_cast<QTouchEvent *>(event);
+            if (m_requireFreshContacts) {
+                for (const auto &point : touch->points()) {
+                    if (point.state() == QEventPoint::State::Pressed)
+                        m_freshContacts.insert(point.id());
+                    else if (point.state() == QEventPoint::State::Released)
+                        m_freshContacts.remove(point.id());
+                }
+            }
             if (event->type() == QEvent::TouchBegin || event->type() == QEvent::TouchEnd
                     || std::any_of(touch->points().cbegin(), touch->points().cend(),
                                    [](const QEventPoint &point) { return point.state() == QEventPoint::State::Pressed; }))
@@ -46,7 +59,8 @@ private:
                 if (point.state() != QEventPoint::State::Released)
                     active.append(point);
             emit m_map->windowTouchContactsChanged(active.size(), active.size() == 1 ? active.first().id() : -1);
-            if (active.size() == 2) {
+            if (active.size() == 2 && (!m_requireFreshContacts
+                    || (m_freshContacts.contains(active[0].id()) && m_freshContacts.contains(active[1].id())))) {
                 const auto a = active[0];
                 const auto b = active[1];
                 const auto generation = m_touchGeneration;
@@ -65,7 +79,7 @@ private:
                 const auto secondStart = m_secondStart;
                 emit m_map->windowTwoTouchSample(a.id(), b.id(), firstStart, secondStart, first, second);
             }
-            if (active.size() == 1) {
+            if (active.size() == 1 && (!m_requireFreshContacts || m_freshContacts.contains(active[0].id()))) {
                 const auto point = active.first();
                 const auto position = m_map->mapFromScene(point.position());
                 const auto generation = m_touchGeneration;
@@ -81,6 +95,8 @@ private:
     QPointer<QQuickWindow> m_window;
     quint64 m_touchGeneration = 0;
     quint64 m_pairGeneration = 0;
+    QSet<int> m_freshContacts;
+    bool m_requireFreshContacts = false;
     int m_firstId = -1;
     int m_secondId = -1;
     QPointF m_firstStart;
