@@ -25,6 +25,8 @@
 #include <QLocale>
 #include <QMetaType>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
+#include <QQmlContext>
 #include <QPointer>
 #include <QPointingDevice>
 #include <QQuickItem>
@@ -41,6 +43,64 @@
 #include <limits>
 
 using namespace MapViewTestSupport;
+
+void ProfilesTest::observesActivationTokenOrdering()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QVERIFY(profiles.setAvailable(QStringLiteral("car"), true));
+    const auto initial = profiles.activeToken();
+    QCOMPARE(initial, QString::number(profiles.activeGeneration()));
+    profiles.setActive(profiles.active());
+    profiles.setActive(QStringLiteral("not-a-profile"));
+    QCOMPARE(profiles.activeToken(), initial);
+
+    QQmlEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("testProfiles"), &profiles);
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQml
+        QtObject {
+            property var observed: []
+            property var types: []
+            property Connections connection: Connections {
+                target: testProfiles
+                function onActiveChanged() {
+                    observed = observed.concat(testProfiles.activeToken())
+                    types = types.concat(typeof testProfiles.activeToken())
+                }
+            }
+        }
+    )", QUrl());
+    QScopedPointer<QObject> observer(component.create());
+    QVERIFY2(observer, qPrintable(component.errorString()));
+    QStringList cppTokens;
+    bool nested = false;
+    QObject::connect(&profiles, &ApplicationProfiles::activeChanged, &profiles, [&] {
+        cppTokens.append(profiles.activeToken());
+        if (!nested && profiles.active() == QLatin1String("car")) {
+            nested = true;
+            profiles.setActive(QStringLiteral("default"));
+            cppTokens.append(profiles.activeToken());
+        }
+    });
+    profiles.setActive(QStringLiteral("car"));
+    QCOMPARE(profiles.active(), QStringLiteral("default"));
+    const auto first = QString::number(initial.toULongLong() + 1);
+    const auto second = QString::number(initial.toULongLong() + 2);
+    QCOMPARE(cppTokens, (QStringList{first, second, second}));
+    QCOMPARE(observer->property("observed").toStringList(), (QStringList{first, second}));
+    QCOMPARE(observer->property("types").toStringList(), (QStringList{QStringLiteral("string"), QStringLiteral("string")}));
+    profiles.setActive(QStringLiteral("car"));
+    const auto beforeFallback = profiles.activeGeneration();
+    QVERIFY(profiles.setAvailable(QStringLiteral("car"), false));
+    QCOMPARE(profiles.active(), QStringLiteral("default"));
+    QCOMPARE(profiles.activeGeneration(), beforeFallback + 1);
+    profiles.setActive(QStringLiteral("car"));
+    QCOMPARE(profiles.activeGeneration(), beforeFallback + 1);
+}
 
 void ProfilesTest::profileRowSwipeDoesNotChangeAvailability()
 {
