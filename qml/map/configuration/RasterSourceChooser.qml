@@ -125,9 +125,10 @@ QtObject {
         anchors.centerIn: QQC.Overlay.overlay
         margins: Kirigami.Units.largeSpacing
         width: chooser.dialogWidth
+        height: Math.min(implicitHeight, (QQC.Overlay.overlay?.height ?? chooser.pageHeight) - 2 * margins)
         standardButtons: QQC.Dialog.Cancel
         contentItem: QQC.ScrollView {
-            implicitHeight: Math.min(sourceColumn.implicitHeight, chooser.pageHeight * 0.65)
+            implicitHeight: sourceColumn.implicitHeight
             contentWidth: availableWidth
             ColumnLayout {
             id: sourceColumn
@@ -156,6 +157,7 @@ QtObject {
                 onClicked: chooser.openPicker(chooser.folderPicker)
             }
             QQC.Button {
+                objectName: "resetRasterSource"
                 Layout.fillWidth: true
                 text: qsTranslate("ConfigureMapPage", "Use OsmAnd HD (online)")
                 onClicked: rasterSourceDialog.useSource("")
@@ -210,7 +212,8 @@ QtObject {
         anchors.centerIn: QQC.Overlay.overlay
         margins: Kirigami.Units.largeSpacing
         width: Math.min(chooser.pageWidth - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 26)
-        height: Math.min(chooser.pageHeight - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 30)
+        height: Math.min((QQC.Overlay.overlay?.height ?? chooser.pageHeight) - 2 * margins,
+                         Kirigami.Units.gridUnit * 30)
         padding: Kirigami.Units.largeSpacing
         standardButtons: QQC.Dialog.Cancel
         contentItem: ColumnLayout {
@@ -228,6 +231,7 @@ QtObject {
                 }
             }
             QQC.Label {
+                objectName: "onlineRasterError"
                 Layout.fillWidth: true
                 visible: text.length > 0
                 text: chooser.onlineRasterSources ? chooser.onlineRasterSources.error : ""

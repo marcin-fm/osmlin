@@ -3,6 +3,8 @@
 #include <QBuffer>
 #include <QImage>
 #include <QList>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSqlDatabase>
 #include <QSqlQuery>
@@ -10,6 +12,39 @@
 #include <QTcpSocket>
 
 namespace RasterTestSupport {
+
+inline bool chooserContained(QQuickWindow *window, QObject *dialog)
+{
+    auto *background = dialog->property("background").value<QQuickItem *>();
+    if (!background || !background->parentItem() || !dialog->property("opened").toBool())
+        return false;
+    for (auto *item : {background, background->parentItem()}) {
+        const auto bounds = item->mapRectToScene(item->boundingRect());
+        if (!bounds.isValid() || bounds.left() <= 0 || bounds.top() <= 0
+            || bounds.right() >= window->width() || bounds.bottom() >= window->height())
+            return false;
+    }
+    auto *content = dialog->property("contentItem").value<QQuickItem *>();
+    auto *footer = dialog->property("footer").value<QQuickItem *>();
+    return content && footer && footer->isVisible()
+        && content->mapRectToScene(content->boundingRect()).bottom()
+            <= footer->mapRectToScene(footer->boundingRect()).top();
+}
+
+inline bool actionReachable(QObject *dialog, QQuickItem *action)
+{
+    auto *content = dialog->property("contentItem").value<QQuickItem *>();
+    if (!content || !action || !action->isVisible() || !action->isEnabled())
+        return false;
+    const auto bounds = action->mapRectToScene(action->boundingRect());
+    if (!bounds.isValid() || !content->mapRectToScene(content->boundingRect()).contains(bounds))
+        return false;
+    for (auto *parent = action->parentItem(); parent; parent = parent->parentItem()) {
+        if (parent->clip() && !parent->mapRectToScene(parent->boundingRect()).contains(bounds))
+            return false;
+    }
+    return true;
+}
 
 struct ScopedSqliteConnection
 {

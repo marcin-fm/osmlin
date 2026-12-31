@@ -4,6 +4,7 @@
 #include "MapComboTouch.h"
 #include "RasterTestSupport.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/FramePresentation.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/LocalRasterSource.h"
@@ -170,10 +171,17 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
                                                         QStringLiteral("localRasterSource")));
             auto *dialog = window->findChild<QObject *>(QStringLiteral("rasterSourceDialog"));
             QTRY_VERIFY(dialog && dialog->property("opened").toBool());
-            auto *background = dialog->property("background").value<QQuickItem *>();
-            QVERIFY(background);
-            const auto bounds = background->mapRectToScene(background->boundingRect());
-            QVERIFY(bounds.left() > 0 && bounds.right() < window->width());
+            const auto originalSize = window->size();
+            const QSize size = attempt ? QSize(580, 258) : QSize(360, 640);
+            window->resize(size);
+            QTRY_COMPARE(window->size(), size);
+            QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
+            QTRY_VERIFY(RasterTestSupport::chooserContained(window, dialog));
+            QTRY_VERIFY(RasterTestSupport::actionReachable(dialog, item("chooseRasterDatabase")));
+            QTRY_VERIFY(RasterTestSupport::actionReachable(dialog, item("chooseRasterFolder")));
+            QTRY_VERIFY(RasterTestSupport::actionReachable(dialog, item("resetRasterSource")));
+            saveScreenshot(window, attempt ? QStringLiteral("landscape-local-chooser.png")
+                                           : QStringLiteral("portrait-local-chooser.png"));
             auto *scope = item("rasterSelectionScope");
             QVERIFY(scope && scope->isVisible());
             QCOMPARE(scope->property("text").toString(), QStringLiteral("Selection applies to all profiles."));
@@ -182,6 +190,10 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
             else
                 QTest::keyClick(window, Qt::Key_Escape);
             QTRY_VERIFY(!dialog->property("visible").toBool());
+            window->resize(originalSize);
+            QTRY_COMPARE(window->size(), originalSize);
+            QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
+            QTRY_VERIFY(item("mapSource0") && item("localRasterSource"));
             checkSources();
             QVERIFY(closeConfigureMap());
             QVERIFY(layersReady(window));

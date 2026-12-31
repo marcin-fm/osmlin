@@ -3,6 +3,7 @@
 #include "RasterTest.h"
 #include "RasterTestSupport.h"
 #include "mapview/CheckedTouch.h"
+#include "mapview/FramePresentation.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "map/LocalRasterSource.h"
@@ -715,8 +716,28 @@ void RasterTest::rendersOnlineRasterWithTouch()
             return item && item->isVisible();
         };
         QTRY_VERIFY(visible(baseRow));
+        const auto hidden = xml + QStringLiteral(".hidden");
+        QVERIFY(QFile::rename(xml, hidden));
         tap(baseRow);
+        QTRY_VERIFY(!catalog.error().isEmpty());
+        auto *dialog = window->findChild<QObject *>(QStringLiteral("onlineSourcesDialog"));
+        QVERIFY(dialog);
+        const auto refresh = QStringLiteral("refreshOnlineRaster");
+        const auto checkChooser = [&](const QSize &size, const QString &row) {
+            window->resize(size);
+            QTRY_COMPARE(window->size(), size);
+            QVERIFY(MapViewTestSupport::waitForFramePresentation(window));
+            QTRY_VERIFY(RasterTestSupport::chooserContained(window, dialog));
+            QTRY_VERIFY(RasterTestSupport::actionReachable(dialog, sceneItem(window->contentItem(), refresh)));
+            QTRY_VERIFY(RasterTestSupport::actionReachable(dialog, sceneItem(window->contentItem(), row)));
+        };
+        checkChooser(QSize(580, 258), QStringLiteral("onlineRasterError"));
+        saveScreenshot(window, QStringLiteral("landscape-online-raster-error.png"));
+        QVERIFY(QFile::rename(hidden, xml));
+        tap(refresh);
         QTRY_VERIFY(visible(sourceRow));
+        QVERIFY(catalog.error().isEmpty());
+        checkChooser(QSize(360, 640), sourceRow);
         saveScreenshot(window, QStringLiteral("phone-online-raster-catalog.png"));
         tap(sourceRow);
         QTRY_COMPARE(map->mapSource(), MapView::OnlineRaster);
@@ -735,11 +756,13 @@ void RasterTest::rendersOnlineRasterWithTouch()
         QVERIFY(!map->rasterUnderlay());
         QVERIFY(QMetaObject::invokeMethod(configure, "trigger"));
         QVERIFY(layersReady(window));
-        auto *dialog = window->findChild<QObject *>(QStringLiteral("onlineSourcesDialog"));
+        dialog = window->findChild<QObject *>(QStringLiteral("onlineSourcesDialog"));
         QVERIFY(dialog);
         QVERIFY(QMetaObject::invokeMethod(dialog, "choose", Q_ARG(QVariant, int(MapView::UnderlayRaster))));
         QTRY_VERIFY(dialog->property("opened").toBool());
         QTRY_VERIFY(visible(sourceRow));
+        checkChooser(QSize(580, 258), sourceRow);
+        saveScreenshot(window, QStringLiteral("landscape-online-raster-catalog.png"));
         tap(sourceRow);
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QTRY_COMPARE(map->onlineUnderlayTitle(), QStringLiteral("Survey"));
