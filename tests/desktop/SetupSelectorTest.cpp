@@ -96,9 +96,19 @@ struct Fixture
 
     void save() { write(record, QJsonDocument(selector).toJson(QJsonDocument::Compact)); }
 
-    void cold(const QString &operation, const QString &expectedFile = {}, const QString &destination = {}) const
+    void cold(const QString &operation, const QString &expectedFile = {}, const QString &destination = {},
+              qint64 exitedOwner = 0) const
     {
-        const auto before = snapshot(root.path());
+        auto before = snapshot(root.path());
+        if (exitedOwner) {
+            // A killed worker left its lock. Only Qt's verified stale-lock
+            // removal is allowed to change this fixture during cold open.
+            QLockFile stale(dir + "/storage.lock");
+            qint64 pid = 0;
+            QVERIFY(stale.getLockInfo(&pid, nullptr, nullptr));
+            QCOMPARE(pid, exitedOwner);
+            before.remove(dir + "/storage.lock");
+        }
         QProcess child;
         auto env = QProcessEnvironment::systemEnvironment();
         env.insert("OSMLIN_SELECTOR_FIXTURE", root.path());
@@ -461,6 +471,7 @@ private slots:
             const auto parent = f.root.filePath("destination");
             QVERIFY(QDir().mkdir(parent));
             const auto prior = read(f.file);
+            qint64 exitedOwner = 0;
             const auto stages = [&] {
                 return QDir(f.root.path()).entryList({"move-stage-*"}, QDir::Dirs);
             };
@@ -471,6 +482,9 @@ private slots:
                 env.insert("OSMLIN_MOVE_STEP", "stage");
                 child.setProcessEnvironment(env);
                 child.start(QCoreApplication::applicationFilePath(), {"interruptMove"});
+                QVERIFY(child.waitForStarted());
+                exitedOwner = child.processId();
+                QVERIFY(exitedOwner > 0);
                 QVERIFY(child.waitForFinished(15000));
                 QCOMPARE(child.exitStatus(), QProcess::NormalExit);
                 QCOMPARE(child.exitCode(), 74);
@@ -494,7 +508,7 @@ private slots:
             }
             QCOMPARE(read(f.file), prior);
             QCOMPARE(QJsonDocument::fromJson(read(f.record)).object().value("state").toString(), "pending");
-            f.cold("refuse");
+            f.cold("refuse", {}, {}, exitedOwner);
         }
     }
 
