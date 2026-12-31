@@ -267,12 +267,19 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QVERIFY(search->setProperty("text", QStringLiteral("current TIME")));
     QTRY_VERIFY(item("addPanelWidget-plain_time") && item("addPanelWidget-plain_time")->isVisible());
     QTRY_VERIFY(!item("addPanelWidget-battery") || !item("addPanelWidget-battery")->isVisible());
+    QVERIFY(search->setProperty("text", QStringLiteral("device information")));
+    QTRY_VERIFY(item("addPanelWidget-plain_time") && item("addPanelWidget-plain_time")->isVisible());
+    QTRY_VERIFY(item("addPanelWidget-battery") && item("addPanelWidget-battery")->isVisible());
     QVERIFY(search->setProperty("text", QStringLiteral("no such widget")));
     QTRY_VERIFY(!item("addPanelWidget-plain_time") || !item("addPanelWidget-plain_time")->isVisible());
-    QVERIFY(search->setProperty("text", QString()));
+    auto *clear = item("widgetCatalogClear");
+    QVERIFY(clear && CheckedTouch::tapControl(window, touch, clear));
+    QTRY_COMPARE(search->property("text").toString(), QString());
     QTRY_VERIFY(item("addPanelWidget-plain_time") && item("addPanelWidget-plain_time")->isVisible());
+    const auto beforeCancel = profiles.widgets();
     QVERIFY(QMetaObject::invokeMethod(addDialog, "close"));
     QTRY_VERIFY(!addDialog->property("opened").toBool());
+    QCOMPARE(profiles.widgets(), beforeCancel);
     auto ids = [&profiles](const QString &orientation) {
         QStringList result;
         for (const auto &widget : profiles.widgetsForLayout(orientation))
