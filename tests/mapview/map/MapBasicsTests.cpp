@@ -15,12 +15,14 @@
 #include <QQuickWindow>
 #include <QQuickItem>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStyleHints>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QtTest>
+#include <cmath>
 
 using namespace MapViewTestSupport;
 
@@ -199,16 +201,67 @@ static void checkDoubleTapZoomsWithoutSelecting()
     QCOMPARE(rulerChanged.size(), 0);
     QVERIFY(QLineF(initialCenter, map->center()).length() > 0.00001);
 
+    // Android starts drag zoom after movement in either axis exceeds slop.
+    // Its detector rounds physical pixels to dp and scales by a quarter of
+    // the display height. Here logical DPI is the provisional density input.
+    const qreal dpr = window->devicePixelRatio();
+    const qreal dpi = window->screen()->logicalDotsPerInchX() * window->screen()->devicePixelRatio();
+    const int displayHeight = int(map->height() * dpr);
+    QVERIFY(dpi > 0 && displayHeight >= 4);
+    for (const QPoint movement : {QPoint(80, 60), QPoint(80, -60), QPoint(80, 0)}) {
+        map->showLinkedPlace(initialCenter, 16);
+        QTRY_COMPARE(map->zoom(), 16.0f);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+        QTest::qWait(80);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QVERIFY(map->property("secondTapEligible").toBool());
+        QTest::touchEvent(window, touch).move(0, position + movement, window);
+        QTRY_VERIFY_WITH_TIMEOUT(map->property("doubleTapDragging").toBool(), 2000);
+        const int physicalDy = int(-movement.y() * dpr);
+        const qreal dp = std::floor(physicalDy / (dpi / 160.0) + 0.5);
+        const qreal expected = 16.0 - 4.0 * dp / (displayHeight / 4);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(map->zoom() - expected) < 0.02, 5000);
+        QTest::touchEvent(window, touch).release(0, position + movement, window);
+        QTRY_VERIFY(!map->property("secondTapEligible").toBool());
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 200);
+        QVERIFY(std::abs(map->zoom() - expected) < 0.02);
+        QCOMPARE(map->rulerDistance(), 0.0);
+        QCOMPARE(pointSelected.size(), 0);
+        QCOMPARE(poiSelected.size(), 0);
+    }
     map->showLinkedPlace(initialCenter, 16);
     QTRY_COMPARE(map->zoom(), 16.0f);
+
+    // Do not wait between movement and release: the final motion must not
+    // turn into an ordinary double tap or be lost.
     QTest::touchEvent(window, touch).press(0, position, window);
     QTest::touchEvent(window, touch).release(0, position, window);
     QTest::qWait(80);
     QTest::touchEvent(window, touch).press(0, position, window);
-    QTest::touchEvent(window, touch).move(0, position + QPoint(80, 60), window);
     QVERIFY(map->property("secondTapEligible").toBool());
+    QTest::touchEvent(window, touch).move(0, position + QPoint(80, 60), window);
     QTest::touchEvent(window, touch).release(0, position + QPoint(80, 60), window);
-    QTRY_VERIFY(!map->property("secondTapEligible").toBool());
+    const qreal releaseDp = std::floor(int(-60 * dpr) / (dpi / 160.0) + 0.5);
+    const qreal releaseExpected = 16.0 - 4.0 * releaseDp / (displayHeight / 4);
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 200);
+    QVERIFY(std::abs(map->zoom() - releaseExpected) < 0.02);
+    QCOMPARE(map->rulerDistance(), 0.0);
+    QCOMPARE(pointSelected.size(), 0);
+    QCOMPARE(poiSelected.size(), 0);
+    map->showLinkedPlace(initialCenter, 16);
+    QTRY_COMPARE(map->zoom(), 16.0f);
+
+    // A second press outside the double-tap slop must not start drag zoom.
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTest::qWait(80);
+    const QPoint outside = position + QPoint(100, 0);
+    QTest::touchEvent(window, touch).press(0, outside, window);
+    QVERIFY(!map->property("secondTapEligible").toBool());
+    QTest::touchEvent(window, touch).move(0, outside + QPoint(0, 60), window);
+    QVERIFY(!map->property("doubleTapDragging").toBool());
+    QTest::touchEvent(window, touch).release(0, outside + QPoint(0, 60), window);
     QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 200);
     QCOMPARE(map->zoom(), 16.0f);
     QCOMPARE(map->rulerDistance(), 0.0);

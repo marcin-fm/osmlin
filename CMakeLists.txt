@@ -1244,6 +1244,8 @@ if(BUILD_TESTING)
 
     add_qt_unit_test(osmlin-two-finger-gesture-policy-test two-finger-gesture-policy map
         tests/map/TwoFingerGesturePolicyTest.cpp src/map/gestures/TwoFingerGesturePolicy.h)
+    add_qt_unit_test(osmlin-double-tap-zoom-policy-test double-tap-zoom-policy map
+        tests/map/DoubleTapZoomPolicyTest.cpp src/map/gestures/DoubleTapZoomPolicy.h)
     add_qt_unit_test(osmlin-frame-rate-monitor-test frame-rate-monitor map
         tests/map/FrameRateMonitorTest.cpp src/map/render-support/FrameRateMonitor.cpp
         src/map/render-support/FrameRateMonitor.h)

@@ -1,10 +1,14 @@
 #include "map/MapView.h"
+#include "map/gestures/DoubleTapZoomPolicy.h"
 
 #include <algorithm>
 #include <cmath>
 #include <optional>
 #include <QtMath>
 #include <QQuickWindow>
+#include <QTouchEvent>
+#include <QScreen>
+#include <QSet>
 
 namespace {
 class TouchCancelObserver : public QObject
@@ -19,6 +23,9 @@ public:
 private:
     void watch(QQuickWindow *window)
     {
+        ++m_touchGeneration;
+        m_freshContacts.clear();
+        m_requireFreshContacts = true;
         if (m_window)
             m_window->removeEventFilter(this);
         m_window = window;
@@ -27,12 +34,73 @@ private:
     }
     bool eventFilter(QObject *watched, QEvent *event) override
     {
-        if (watched == m_window && event->type() == QEvent::TouchCancel)
+        if (watched == m_window && event->type() == QEvent::TouchCancel) {
+            ++m_touchGeneration;
+            m_freshContacts.clear();
+            m_requireFreshContacts = true;
             emit m_map->windowTouchCanceled();
+        }
+        if (watched == m_window && (event->type() == QEvent::TouchBegin || event->type() == QEvent::TouchUpdate || event->type() == QEvent::TouchEnd)) {
+            auto *touch = static_cast<QTouchEvent *>(event);
+            if (m_requireFreshContacts) {
+                for (const auto &point : touch->points()) {
+                    if (point.state() == QEventPoint::State::Pressed)
+                        m_freshContacts.insert(point.id());
+                    else if (point.state() == QEventPoint::State::Released)
+                        m_freshContacts.remove(point.id());
+                }
+            }
+            if (event->type() == QEvent::TouchBegin || event->type() == QEvent::TouchEnd
+                    || std::any_of(touch->points().cbegin(), touch->points().cend(),
+                                   [](const QEventPoint &point) { return point.state() == QEventPoint::State::Pressed; }))
+                ++m_touchGeneration;
+            QList<QEventPoint> active;
+            for (const auto &point : touch->points())
+                if (point.state() != QEventPoint::State::Released)
+                    active.append(point);
+            emit m_map->windowTouchContactsChanged(active.size(), active.size() == 1 ? active.first().id() : -1);
+            if (active.size() == 2 && (!m_requireFreshContacts
+                    || (m_freshContacts.contains(active[0].id()) && m_freshContacts.contains(active[1].id())))) {
+                const auto a = active[0];
+                const auto b = active[1];
+                const auto generation = m_touchGeneration;
+                const auto first = m_map->mapFromScene(a.position());
+                const auto second = m_map->mapFromScene(b.position());
+                if (m_pairGeneration != generation) {
+                    m_pairGeneration = generation;
+                    m_firstId = a.id();
+                    m_secondId = b.id();
+                    m_firstStart = first;
+                    m_secondStart = second;
+                }
+                if (a.id() != m_firstId || b.id() != m_secondId)
+                    return false;
+                const auto firstStart = m_firstStart;
+                const auto secondStart = m_secondStart;
+                emit m_map->windowTwoTouchSample(a.id(), b.id(), firstStart, secondStart, first, second);
+            }
+            if (active.size() == 1 && (!m_requireFreshContacts || m_freshContacts.contains(active[0].id()))) {
+                const auto point = active.first();
+                const auto position = m_map->mapFromScene(point.position());
+                const auto generation = m_touchGeneration;
+                QMetaObject::invokeMethod(this, [this, generation, id = point.id(), position] {
+                    if (generation == m_touchGeneration)
+                        emit m_map->windowSingleTouchSample(id, position);
+                }, Qt::QueuedConnection);
+            }
+        }
         return false;
     }
     MapView *m_map;
     QPointer<QQuickWindow> m_window;
+    quint64 m_touchGeneration = 0;
+    quint64 m_pairGeneration = 0;
+    QSet<int> m_freshContacts;
+    bool m_requireFreshContacts = false;
+    int m_firstId = -1;
+    int m_secondId = -1;
+    QPointF m_firstStart;
+    QPointF m_secondStart;
 };
 }
 
@@ -136,5 +204,32 @@ void MapView::zoomAt(const QPointF &position, qreal delta)
     clearRuler();
     pauseAutoZoom();
     m_inputs.append(Input{Input::Zoom, position, delta});
+    update();
+}
+
+qreal MapView::doubleTapPhysicalScale() const
+{
+    return window() ? window()->devicePixelRatio() : 1;
+}
+
+qreal MapView::doubleTapPhysicalDpi() const
+{
+    if (!window() || !window()->screen())
+        return 160;
+    const auto *screen = window()->screen();
+    return DoubleTapZoomPolicy::logicalPhysicalDpi(screen->logicalDotsPerInchX(),
+                                                   screen->devicePixelRatio());
+}
+
+qreal MapView::doubleTapDragDelta(const QPointF &first, const QPointF &current) const
+{
+    const auto scale = doubleTapPhysicalScale();
+    return DoubleTapZoomPolicy::dragZoom(first * scale, current * scale,
+                                         doubleTapPhysicalDpi(), int(height() * scale));
+}
+
+void MapView::moveDoubleTapZoom(const QPointF &anchor, qreal delta)
+{
+    m_inputs.append(Input{Input::DoubleTapZoom, anchor, delta});
     update();
 }

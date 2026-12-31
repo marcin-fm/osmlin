@@ -7,7 +7,7 @@
 
 // Copied from the GUI input queue during renderer synchronization.
 struct MapRenderInput {
-    enum Type { Begin, Move, End, Zoom, ShowPlace, HidePlace, CenterOnLocation, PickRoutePoint, PickMapPoint,
+    enum Type { Begin, Move, End, Zoom, DoubleTapZoom, ShowPlace, HidePlace, CenterOnLocation, PickRoutePoint, PickMapPoint,
                 PickPoi, Rotate, FitBounds, PickMeasurementPoint, Elevate, Tilt, AutoZoom, CancelAutoZoom,
                 MeasureTap, MeasureTwoFingerTap, ShowManeuver, RevealPlace, ShowSelectionPin };
     Type type;
