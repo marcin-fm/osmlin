@@ -151,15 +151,19 @@ private slots:
             settings.setFallbacksEnabled(false);
             StorageLocation storage(settings, root + "/wrong");
             const auto moved = qEnvironmentVariable("OSMLIN_SELECTOR_MOVED");
-            const auto data = action == "moveData" || action == "retry" ? moved : root + "/new data";
+            const auto data = action == "moveData" || action == "retry" || action == "both" ? moved : root + "/new data";
             QCOMPARE(storage.dataPath(), data);
             const bool derived = action == "derived" || action == "moveData" || action == "retry";
-            QCOMPARE(storage.mediaPath(), derived ? data + "/avnotes" :
+            QCOMPARE(storage.mediaPath(), action == "both" ? QString::fromUtf8(read(root + "/expected-media")) :
+                     derived ? data + "/avnotes" :
                      action == "moveMedia" ? moved : root + "/selected media");
             QVERIFY(storage.available());
             QCOMPARE(settings.contains("storage/media"), !derived);
             QCOMPARE(settings.contains("storage/mediaDevice"), !derived);
-            if (action == "retry") {
+            if (action == "both") {
+                QCOMPARE(read(storage.dataPath() + "/map.obf"), QByteArray("synthetic map"));
+                QCOMPARE(read(storage.mediaPath() + "/old.jpg"), QByteArray("edited media"));
+            } else if (action == "retry") {
                 QCOMPARE(read(storage.mediaPath() + "/old.jpg"), QByteArray("old media"));
             } else if (!moved.isEmpty()) {
                 QCOMPARE(read(storage.dataPath() + "/map.obf"), QByteArray("synthetic map"));
@@ -500,9 +504,12 @@ private slots:
         DesktopActivation owner(root + "/config");
         QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
         FirstSetup setup(owner, root + "/config");
-        const bool stage = qEnvironmentVariable("OSMLIN_MOVE_STEP") == "stage";
-        SyntheticMove(setup).move(inspectRecoverySelection(root + "/destination"), false, [stage](auto step) {
-            if (step == (stage ? SyntheticMove::Step::Staged : SyntheticMove::Step::Prepared))
+        const auto boundary = qEnvironmentVariable("OSMLIN_MOVE_STEP");
+        using Step = SyntheticMove::Step;
+        const auto stop = boundary == "stage" ? Step::Staged : boundary == "linked" ? Step::Linked :
+                          boundary == "renamed" ? Step::BeforeSync : Step::Prepared;
+        SyntheticMove(setup).move(inspectRecoverySelection(root + "/destination"), false, [stop](auto step) {
+            if (step == stop)
                 ::_exit(74);
             return true;
         });
@@ -556,6 +563,114 @@ private slots:
             QCOMPARE(QJsonDocument::fromJson(read(f.record)).object().value("state").toString(), "pending");
             f.cold("refuse", {}, {}, exitedOwner);
         }
+    }
+
+    void switchBoundaries()
+    {
+        using Step = SyntheticMove::Step;
+        for (auto step : {Step::Pending, Step::Copied, Step::Prepared, Step::Switched, Step::BeforeSync}) {
+            Fixture f;
+            f.prepare(true);
+            const auto prior = read(f.file), retired = read(f.old);
+            const auto parent = f.root.filePath("destination");
+            QVERIFY(QDir().mkdir(parent));
+            DesktopActivation owner(f.dir);
+            QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+            FirstSetup setup(owner, f.dir);
+            QMap<QString, QByteArray> before;
+            QVERIFY(!SyntheticMove(setup).move(inspectRecoverySelection(parent), false, [&](Step point) {
+                if (point != step)
+                    return true;
+                if (step != Step::BeforeSync) {
+                    owner.release();
+                    if (owner.startForSetup(false, false, {}, {}, {}) != DesktopActivation::StartResult::Owner)
+                        return false;
+                }
+                before = snapshot(f.root.path());
+                return step != Step::BeforeSync;
+            }));
+            QVERIFY(!before.isEmpty());
+            QCOMPARE(snapshot(f.root.path()), before);
+            QCOMPARE(read(f.file), prior);
+            QCOMPARE(read(f.old), retired);
+            const auto record = QJsonDocument::fromJson(read(f.record)).object();
+            const auto generation = record.value("generation").toString();
+            owner.release();
+            if (step == Step::Switched || step == Step::BeforeSync) {
+                QCOMPARE(record.value("state").toString(), "completed");
+                f.cold("retry", f.dir + "/" + name(generation), parent + "/" + generation);
+            } else {
+                QCOMPARE(record.value("state").toString(), "pending");
+                f.cold("refuse");
+            }
+        }
+    }
+
+    void interruptedSwitch()
+    {
+        for (const auto boundary : {QByteArray("linked"), QByteArray("renamed")}) {
+            Fixture f;
+            f.prepare(true);
+            const auto prior = read(f.file), retired = read(f.old);
+            const auto parent = f.root.filePath("destination");
+            QVERIFY(QDir().mkdir(parent));
+            QProcess child;
+            auto env = QProcessEnvironment::systemEnvironment();
+            env.insert("OSMLIN_MOVE_FIXTURE", f.root.path());
+            env.insert("OSMLIN_MOVE_STEP", QString::fromLatin1(boundary));
+            child.setProcessEnvironment(env);
+            child.start(QCoreApplication::applicationFilePath(), {"interruptMove"});
+            QVERIFY(child.waitForStarted());
+            const auto pid = child.processId();
+            QVERIFY(pid > 0);
+            QVERIFY(child.waitForFinished(15000));
+            QCOMPARE(child.exitStatus(), QProcess::NormalExit);
+            QCOMPARE(child.exitCode(), 74);
+            const auto record = QJsonDocument::fromJson(read(f.record)).object();
+            const auto generation = record.value("generation").toString();
+            const auto target = parent + "/" + generation;
+            QCOMPARE(read(target + "/avnotes/old.jpg"), QByteArray("old media"));
+            QCOMPARE(read(f.file), prior);
+            QCOMPARE(read(f.old), retired);
+            const auto next = f.dir + "/setup-v1.next";
+            if (boundary == "linked") {
+                QCOMPARE(record.value("state").toString(), "pending");
+                QCOMPARE(QJsonDocument::fromJson(read(next)).object().value("state").toString(), "completed");
+                f.cold("refuse", {}, {}, pid);
+            } else {
+                QVERIFY(!QFileInfo::exists(next));
+                f.cold("retry", f.dir + "/" + name(generation), target, pid);
+            }
+        }
+    }
+
+    void separateMediaThenData()
+    {
+        Fixture f;
+        f.prepare(true);
+        write(f.data + "/map.obf", "synthetic map");
+        const auto first = f.root.filePath("media-parent"), second = f.root.filePath("data-parent");
+        QVERIFY(QDir().mkdir(first));
+        QVERIFY(QDir().mkdir(second));
+        DesktopActivation owner(f.dir);
+        QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+        FirstSetup setup(owner, f.dir);
+        SyntheticMove move(setup);
+        const auto proceed = [](auto) { return true; };
+        QVERIFY(move.move(inspectRecoverySelection(first), true, proceed));
+        const auto media = first + "/" + QJsonDocument::fromJson(read(f.record)).object().value("generation").toString();
+        QCOMPARE(read(media + "/old.jpg"), QByteArray("old media"));
+        write(media + "/old.jpg", "edited media");
+        write(f.root.filePath("expected-media"), media.toUtf8());
+        const auto before = snapshot(f.data);
+        QVERIFY(move.move(inspectRecoverySelection(second), false, proceed));
+        const auto active = SetupSelector::selected(setup);
+        const auto data = second + "/" + QJsonDocument::fromJson(read(f.record)).object().value("generation").toString();
+        QCOMPARE(snapshot(f.data), before);
+        QCOMPARE(read(data + "/avnotes/old.jpg"), QByteArray("old media"));
+        owner.release();
+        QVERIFY(QDir().rename(f.data, f.data + "-offline"));
+        f.cold("both", active, data);
     }
 
     void keepAndRetry()

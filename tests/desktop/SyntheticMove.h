@@ -14,7 +14,7 @@ class SyntheticMove
     using Selection = StorageRecoverySelection;
     using Json = QJsonObject;
 public:
-    enum class Step { Pending, Copied, Staged, Prepared, Switched };
+    enum class Step { Pending, Copied, Staged, Prepared, Linked, BeforeSync, Switched };
     using Checkpoint = std::function<bool(Step)>;
     explicit SyntheticMove(const FirstSetup &setup) : s(setup), root(setup.m_root) {}
 
@@ -117,7 +117,11 @@ public:
         next.insert("mode", derived ? "derived" : "separate");
         next.insert("data", FirstSetup::location(nextData));
         next.insert("media", FirstSetup::location(nextMedia));
-        return replace(prepared, encode(next)) && checkpoint(Step::Switched)
+        const auto completed = encode(next);
+        if (!s.owned() || s.readRecord() != prepared
+            || !publish({}, completed, checkpoint) || !checkpoint(Step::Switched))
+            return false; // A visible switch requires a new owner to establish durability.
+        return s.readRecord() == completed
             && Selector::selected(s) == file;
     }
 
@@ -226,13 +230,15 @@ private:
     {
         return s.owned() && s.readRecord() == old && publish({}, next);
     }
-    bool publish(const QString &name, const QByteArray &bytes) const
+    bool publish(const QString &name, const QByteArray &bytes, const Checkpoint &hooks = {}) const
     {
         const int dir = ::open(QFile::encodeName(s.m_root).constData(), O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC);
         if (dir < 0)
             return false;
         const auto close = qScopeGuard([dir] { ::close(dir); });
-        return s.owned() && FirstSetup::publish(dir, bytes, name.isEmpty(), name.toLatin1())
+        return s.owned() && FirstSetup::publish(dir, bytes, name.isEmpty(), name.toLatin1(),
+                                                [&] { return (!hooks || hooks(Step::Linked)) && s.owned(); })
+            && (!hooks || hooks(Step::BeforeSync))
             && ::fsync(dir) == 0 && s.owned();
     }
 };

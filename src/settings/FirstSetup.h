@@ -289,7 +289,8 @@ private:
     // Keep the inode open through publication. Unsupported filesystems fail
     // closed. A crash before rename leaves a pending record and a reviewable
     // staged completion; never remove a file merely because of its name.
-    static bool publish(int dir, const QByteArray &bytes, bool replacePending, const QByteArray &newName = {})
+    static bool publish(int dir, const QByteArray &bytes, bool replacePending, const QByteArray &newName = {},
+                        const std::function<bool()> &linked = {})
     {
         const int fd = ::openat(dir, ".", O_TMPFILE | O_RDWR | O_CLOEXEC, 0600);
         if (fd < 0)
@@ -301,6 +302,6 @@ private:
         const auto name = replacePending ? "setup-v1.next" : newName.isEmpty() ? state : newName.constData();
         if (::linkat(AT_FDCWD, source.constData(), dir, name, AT_SYMLINK_FOLLOW))
             return false;
-        return !replacePending || ::renameat(dir, name, dir, state) == 0;
+        return !replacePending || ((!linked || linked()) && ::renameat(dir, name, dir, state) == 0);
     }
 };
