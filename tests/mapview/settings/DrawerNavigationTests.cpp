@@ -396,7 +396,14 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QTRY_VERIFY(speedDialog->property("opened").toBool());
     QVERIFY(QMetaObject::invokeMethod(speedDialog, "accept"));
     QTRY_VERIFY(!addDialog->property("opened").toBool());
-    QCOMPARE(settings.value(QStringLiteral("widgets/default/placement/average_speed")).toString(), QStringLiteral("right"));
+    QVERIFY(!settings.contains(QStringLiteral("widgets/default/placement/average_speed")));
+    const auto addedWidgets = profiles.widgets();
+    const auto added = std::find_if(addedWidgets.cbegin(), addedWidgets.cend(), [](const QVariant &entry) {
+        return entry.toMap().value(QStringLiteral("id")) == QLatin1String("average_speed");
+    });
+    QVERIFY(added != addedWidgets.cend());
+    QCOMPARE(added->toMap().value(QStringLiteral("placement")).toString(), QStringLiteral("right"));
+    QVERIFY(added->toMap().value(QStringLiteral("enabled")).toBool());
     QVERIFY(settings.value(QStringLiteral("widgets/default/enabled")).toStringList().contains(QStringLiteral("average_speed")));
     QCOMPARE(settings.value(QStringLiteral("widgets/%1/placement/average_speed").arg(otherProfile)).toString(), QStringLiteral("top"));
     QVERIFY(!settings.value(QStringLiteral("widgets/%1/enabled").arg(otherProfile)).toStringList().contains(QStringLiteral("average_speed")));
