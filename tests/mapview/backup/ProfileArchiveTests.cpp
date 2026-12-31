@@ -42,6 +42,7 @@ bool writeProfiles(const QString &path)
           "accessibility_mode":"ON","direction_style":"CLOCKWISE","accessibility_smart_autoannounce":"false",
           "direction_haptic_feedback":"true","direction_audio_feedback":"true",
             "accessibility_autoannounce_period":"45000","save_track_interval":"12000",
+            "save_global_track_interval":"30000",
             "save_track_min_distance":"5.0","save_track_precision":"25.0"})json"}
     }));
 }
@@ -226,10 +227,10 @@ void ProfileArchiveGuiTest::importsAndroidProfiles()
         QVERIFY(navigationInfo.directionAudio());
         QCOMPARE(navigationInfo.announcementSeconds(), 45);
         auto recording = settings.value(QStringLiteral("recording/options/car_1")).toMap();
-        QCOMPARE(recording.value(QStringLiteral("interval")).toInt(), 12);
+        QCOMPARE(recording.value(QStringLiteral("interval")).toInt(), 30);
         QCOMPARE(recording.value(QStringLiteral("distance")).toInt(), 5);
         QCOMPARE(recording.value(QStringLiteral("accuracy")).toInt(), 25);
-        recording.insert(QStringLiteral("interval"), 30);
+        recording.insert(QStringLiteral("interval"), 45);
         recording.insert(QStringLiteral("distance"), 7);
         recording.insert(QStringLiteral("accuracy"), 0);
         settings.setValue(QStringLiteral("recording/options/car_1"), recording);
@@ -261,7 +262,8 @@ void ProfileArchiveGuiTest::importsAndroidProfiles()
         QCOMPARE(car.preferences.value("direction_haptic_feedback").toString(), QStringLiteral("false"));
         QCOMPARE(car.preferences.value("direction_audio_feedback").toString(), QStringLiteral("false"));
         QCOMPARE(car.preferences.value("accessibility_autoannounce_period").toString(), QStringLiteral("60000"));
-        QCOMPARE(car.preferences.value("save_track_interval").toString(), QStringLiteral("30000"));
+        QCOMPARE(car.preferences.value("save_track_interval").toString(), QStringLiteral("12000"));
+        QCOMPARE(car.preferences.value("save_global_track_interval").toString(), QStringLiteral("45000"));
         QCOMPARE(car.preferences.value("save_track_min_distance").toString(), QStringLiteral("7"));
         QCOMPARE(car.preferences.value("save_track_precision").toString(), QStringLiteral("0"));
         QVERIFY(profiles.importProfiles(QUrl::fromLocalFile(exported)).isEmpty());
@@ -272,7 +274,7 @@ void ProfileArchiveGuiTest::importsAndroidProfiles()
         QCOMPARE(navigationInfo.mode(), NavigationInfo::Off);
         QCOMPARE(navigationInfo.announcementSeconds(), 60);
         QCOMPARE(settings.value(QStringLiteral("recording/options/car_1_1")).toMap()
-                     .value(QStringLiteral("interval")).toInt(), 30);
+                     .value(QStringLiteral("interval")).toInt(), 45);
         QCOMPARE(settings.value(QStringLiteral("recording/options/car_1_1")).toMap()
                      .value(QStringLiteral("distance")).toInt(), 7);
         QCOMPARE(settings.value(QStringLiteral("recording/options/car_1_1")).toMap()
