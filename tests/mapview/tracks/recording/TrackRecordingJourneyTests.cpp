@@ -46,19 +46,35 @@ void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
         MapLocation location(source);
         TrackRecorder recorder(tracks, location, coldRoot + QStringLiteral("/cold.sqlite"), &settings, &profiles);
         profiles.setActive(QStringLiteral("car_1"));
-        QCOMPARE(recorder.interval(), 30);
+        QCOMPARE(recorder.interval(), 60);
+        recorder.start();
+        QCOMPARE(recorder.state(), TrackRecorder::Recording);
+        source->report(QPointF(0, 0), 0);
+        source->report(QPointF(0, 0), 60);
+        QCOMPARE(recorder.pointCount(), 1);
+        source->report(QPointF(0, 0), 61);
+        QCOMPARE(recorder.pointCount(), 2);
+        const auto positions = recorder.recordedPositions();
+        QCOMPARE(source->epoch.msecsTo(positions[1].timestamp()), qint64(61000));
+        recorder.discard();
         profiles.setActive(QStringLiteral("default"));
         QCOMPARE(recorder.interval(), 10);
+        qInfo("SYNTHETIC_READER_COMPLETE");
         return;
     }
     const auto writerRoot = qEnvironmentVariable("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT");
     if (writerRoot.isEmpty()) {
         QTemporaryDir root;
         QVERIFY(root.isValid());
-        const auto run = [&](const QString &variable) {
+        const auto run = [&](const QString &variable, const QString &path, const QByteArray &marker, bool persist60) {
             QProcess process;
             auto environment = QProcessEnvironment::systemEnvironment();
-            environment.insert(variable, root.path());
+            environment.remove(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT"));
+            environment.remove(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_COLD_ROOT"));
+            environment.remove(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_PERSIST_60"));
+            environment.insert(variable, path);
+            if (persist60)
+                environment.insert(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_PERSIST_60"), QStringLiteral("1"));
             process.setProcessEnvironment(environment);
             process.start(QCoreApplication::applicationFilePath(),
                           {QStringLiteral("importedRecordingIntervalControlsSyntheticSampling")});
@@ -71,10 +87,15 @@ void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
                 qWarning().noquote() << process.readAllStandardOutput() << process.readAllStandardError();
                 return false;
             }
-            return true;
+            const auto output = process.readAllStandardOutput();
+            return output.contains(marker);
         };
-        QVERIFY(run(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT")));
-        QVERIFY(run(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_COLD_ROOT")));
+        QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("live"))));
+        QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("cold"))));
+        QVERIFY(run(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT"), root.filePath(QStringLiteral("live")), "SYNTHETIC_WRITER_COMPLETE", false));
+        QVERIFY(run(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_WRITER_ROOT"), root.filePath(QStringLiteral("cold")), "SYNTHETIC_WRITER_COMPLETE", true));
+        QVERIFY(run(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_COLD_ROOT"), root.filePath(QStringLiteral("cold")), "SYNTHETIC_READER_COMPLETE", false));
+        qInfo("SYNTHETIC_ORCHESTRATION_COMPLETE");
         return;
     }
     QDir directory(writerRoot);
@@ -143,6 +164,13 @@ void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
     QCOMPARE(recorder.pointCount(), 2);
     source->report(point, 92);
     QCOMPARE(recorder.pointCount(), 3);
+    if (qEnvironmentVariableIntValue("OSMLIN_SYNTHETIC_INTERVAL_PERSIST_60") == 1) {
+        recorder.discard();
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+        qInfo("SYNTHETIC_WRITER_COMPLETE");
+        return;
+    }
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("recordingOptions")));
     tap(QStringLiteral("recordingOptions"));
@@ -174,15 +202,6 @@ void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
     recorder.discard();
     settings.sync();
     QCOMPARE(settings.status(), QSettings::NoError);
-    QProcess cold;
-    auto environment = QProcessEnvironment::systemEnvironment();
-    environment.insert(QStringLiteral("OSMLIN_SYNTHETIC_INTERVAL_COLD_ROOT"), directory.path());
-    cold.setProcessEnvironment(environment);
-    cold.start(QCoreApplication::applicationFilePath(),
-               {QStringLiteral("importedRecordingIntervalControlsSyntheticSampling")});
-    QVERIFY(cold.waitForFinished(30000));
-    QVERIFY2(cold.exitStatus() == QProcess::NormalExit && cold.exitCode() == 0,
-             cold.readAllStandardOutput().constData());
     QSettings reopenedSettings(settings.fileName(), QSettings::IniFormat);
     ApplicationProfiles reopenedProfiles(reopenedSettings);
     reopenedProfiles.setActive(QStringLiteral("car_1"));
@@ -191,6 +210,7 @@ void MapViewTest::importedRecordingIntervalControlsSyntheticSampling()
     QCOMPARE(reopened.interval(), 30);
     reopenedProfiles.setActive(QStringLiteral("default"));
     QCOMPARE(reopened.interval(), 10);
+    qInfo("SYNTHETIC_WRITER_COMPLETE");
 }
 
 void MapViewTest::revealsRecordingKeyboardFocus()
