@@ -1,12 +1,316 @@
 #include "storage/StorageLocation.h"
+#include "settings/SetupInventory.h"
 #include "StorageLocationTest.h"
 #include "StorageTestFiles.h"
+#include "settings/LegacyStorageInspection.h"
+#include "settings/StorageRecoveryCandidate.h"
+#include "settings/StorageRecoveryReview.h"
 
 #include <QDir>
+#include <QLockFile>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QtTest>
+
+void StorageLocationTest::recoveryReviewInvalidatesConsent()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QDir directory(root.path());
+    QVERIFY(directory.mkdir(QStringLiteral("data")));
+    QVERIFY(directory.mkdir(QStringLiteral("media")));
+    const auto data = inspectRecoverySelection(root.filePath(QStringLiteral("data")));
+    const auto media = inspectRecoverySelection(root.filePath(QStringLiteral("media")));
+    QVERIFY(data.candidate.error.isEmpty());
+    QVERIFY(media.candidate.error.isEmpty());
+    StorageRecoveryReview review;
+    using Location = StorageRecoveryReview::Location;
+    review.select(Location::Data, data);
+    review.select(Location::Media, media);
+    QVERIFY(review.confirm(Location::Data, data));
+    QVERIFY(review.confirm(Location::Media, media));
+    QVERIFY(review.review(data, media));
+    review.select(Location::Media, media);
+    QVERIFY(!review.reviewed());
+    QVERIFY(review.confirm(Location::Media, media));
+    QVERIFY(!review.review(data, media));
+    QVERIFY(review.confirm(Location::Data, data));
+    QVERIFY(review.confirm(Location::Media, media));
+    QVERIFY(!review.review(data, data));
+    QVERIFY(review.confirm(Location::Data, data));
+    QVERIFY(review.confirm(Location::Media, media));
+    QVERIFY(review.review(data, media));
+    review.cancel();
+    QVERIFY(!review.reviewed());
+    QVERIFY(!review.confirm(Location::Data, data));
+}
+
+void StorageLocationTest::recoverySelectionDetectsReplacement()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QDir directory(root.path());
+    QVERIFY(directory.mkdir(QStringLiteral("data")));
+    QVERIFY(directory.mkdir(QStringLiteral("media")));
+    const auto data = root.filePath(QStringLiteral("data"));
+    const auto media = root.filePath(QStringLiteral("media"));
+    const auto confirmed = inspectRecoverySelection(data);
+    QVERIFY(confirmed.candidate.error.isEmpty());
+    bool identityAttempted = false;
+    const auto failedAfterInspection = inspectRecoverySelectionWith(data, [&](const char *, struct stat *) {
+        identityAttempted = true;
+        return -1;
+    });
+    QVERIFY(identityAttempted);
+    QVERIFY(!failedAfterInspection.candidate.error.isEmpty());
+    QVERIFY(!recoverySelectionUnchanged(confirmed, failedAfterInspection));
+    const auto missing = inspectRecoverySelection(root.filePath(QStringLiteral("missing")));
+    QVERIFY(!missing.candidate.error.isEmpty());
+    QVERIFY(!recoverySelectionUnchanged(confirmed, missing));
+    QVERIFY(recoverySelectionUnchanged(confirmed, inspectRecoverySelection(data)));
+    QVERIFY(!recoverySelectionUnchanged(confirmed, inspectRecoverySelection(media)));
+    QVERIFY(recoveryPathsOverlap(data, data + QStringLiteral("/nested")));
+    QVERIFY(recoveryPathsOverlap(QStringLiteral("/"), data));
+    QVERIFY(recoveryPathsOverlap(QString(), data));
+    QVERIFY(recoveryPathsOverlap(QStringLiteral("relative"), data));
+    QVERIFY(recoveryPathsOverlap(data + QStringLiteral("/../media"), media));
+    QVERIFY(!recoveryPathsOverlap(data, media));
+    QVERIFY(directory.rename(QStringLiteral("data"), QStringLiteral("previous")));
+    QVERIFY(directory.mkdir(QStringLiteral("data")));
+    QVERIFY(!recoverySelectionUnchanged(confirmed, inspectRecoverySelection(data)));
+}
+
+void StorageLocationTest::recoveryCandidateInspectionIsReadOnly()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto before = QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+    const auto candidate = inspectStorageRecoveryCandidate(root.path());
+    QVERIFY2(candidate.error.isEmpty(), qPrintable(candidate.error));
+    QCOMPARE(candidate.path, QFileInfo(root.path()).canonicalFilePath());
+    QVERIFY(!candidate.device.isEmpty());
+    QVERIFY(!inspectStorageRecoveryCandidate(QStringLiteral("relative")).error.isEmpty());
+    QVERIFY(!inspectStorageRecoveryCandidate(root.filePath(QStringLiteral("missing"))).error.isEmpty());
+    QVERIFY(!inspectStorageRecoveryCandidate(QStringLiteral("/")).error.isEmpty());
+    QCOMPARE(QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), before);
+    const auto link = root.filePath(QStringLiteral("link"));
+    QVERIFY(QFile::link(root.path(), link));
+    QVERIFY(!inspectStorageRecoveryCandidate(link).error.isEmpty());
+    QVERIFY(!inspectStorageRecoveryCandidate(link + QStringLiteral("/../")).error.isEmpty());
+    QVERIFY(!inspectStorageRecoveryCandidate(link + QStringLiteral("/../candidate")).error.isEmpty());
+    QVERIFY(QDir(root.path()).mkdir(QStringLiteral("candidate")));
+    QVERIFY(!inspectStorageRecoveryCandidate(link + QStringLiteral("/candidate")).error.isEmpty());
+}
+
+void StorageLocationTest::legacyStorageInspectionIsReadOnly()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto path = root.filePath(QStringLiteral("legacy.conf"));
+    QVERIFY(QDir(root.path()).mkdir(QStringLiteral("data")));
+    QVERIFY(QDir(root.filePath(QStringLiteral("data"))).mkdir(QStringLiteral("nested")));
+    const auto sentinelPath = root.filePath(QStringLiteral("data/nested/sentinel"));
+    {
+        QFile sentinel(sentinelPath);
+        QVERIFY(sentinel.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+        QCOMPARE(sentinel.write("keep"), qint64(4));
+    }
+    const auto entries = [&] {
+        return QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name);
+    };
+    const auto beforeAbsent = entries();
+    QVERIFY(legacyStorageProblem(path).isEmpty());
+    QVERIFY(!QFileInfo::exists(path));
+    QCOMPARE(entries(), beforeAbsent);
+    {
+        QFile empty(path);
+        QVERIFY(empty.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+    }
+    const auto beforeEmpty = entries();
+    QVERIFY(legacyStorageProblem(path).isEmpty());
+    QCOMPARE(entries(), beforeEmpty);
+    QCOMPARE(QFileInfo(path).size(), qint64(0));
+    QVERIFY(QFile::remove(path));
+    {
+        QSettings old(path, QSettings::IniFormat);
+        old.setValue(QStringLiteral("storage/data"), QStringLiteral("/missing"));
+        old.sync();
+    }
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto original = file.readAll();
+    file.close();
+    const auto beforeInvalid = entries();
+    QVERIFY(!legacyStorageProblem(path).isEmpty());
+    QCOMPARE(entries(), beforeInvalid);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), original);
+    file.close();
+    {
+        QSettings old(path, QSettings::IniFormat);
+        old.setValue(QStringLiteral("storage/dataDevice"), QByteArray("device"));
+        old.setValue(QStringLiteral("storage/pendingMedia"), false);
+        old.sync();
+    }
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto pending = file.readAll();
+    file.close();
+    const auto beforePending = entries();
+    QVERIFY(legacyStorageProblem(path).contains(QStringLiteral("migration")));
+    QCOMPARE(entries(), beforePending);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), pending);
+    file.close();
+    QFile sentinel(sentinelPath);
+    QVERIFY(sentinel.open(QIODevice::ReadOnly));
+    QCOMPARE(sentinel.readAll(), QByteArray("keep"));
+    QCOMPARE(QDir(root.filePath(QStringLiteral("data/nested"))).entryList(QDir::Files), QStringList{"sentinel"});
+
+    const auto link = root.filePath(QStringLiteral("linked.conf"));
+    QVERIFY(QFile::link(path, link));
+    QVERIFY(!legacyStorageProblem(link).isEmpty());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), pending);
+    file.close();
+    const auto parentLink = root.filePath(QStringLiteral("linked-data"));
+    QVERIFY(QFile::link(root.filePath(QStringLiteral("data")), parentLink));
+    QVERIFY(!legacyStorageProblem(parentLink + QStringLiteral("/missing.conf")).isEmpty());
+
+    const auto corruptPath = root.filePath(QStringLiteral("corrupt.conf"));
+    QFile corrupt(corruptPath);
+    QVERIFY(corrupt.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+    const QByteArray corruptBytes("[broken\nvalue=untouched\n");
+    QCOMPARE(corrupt.write(corruptBytes), corruptBytes.size());
+    corrupt.close();
+    QVERIFY(!legacyStorageProblem(corruptPath).isEmpty());
+    QVERIFY(corrupt.open(QIODevice::ReadOnly));
+    QCOMPARE(corrupt.readAll(), corruptBytes);
+}
+
+void StorageLocationTest::setupInventoryIsBoundedAndReadOnly()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto inventory = [&] { return inspectSetupInventory(QFile::encodeName(root.path())); };
+    const auto entries = [&] { return QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot); };
+    QCOMPARE(inventory(), SetupInventory::Empty);
+    QCOMPARE(inspectSetupInventory(QFile::encodeName(root.filePath("missing"))), SetupInventory::Unavailable);
+    const auto link = root.filePath("link");
+    QVERIFY(QFile::link(root.path(), link));
+    QCOMPARE(inspectSetupInventory(QFile::encodeName(link)), SetupInventory::Unavailable);
+    QCOMPARE(inspectSetupInventory(QFile::encodeName(link + "/")), SetupInventory::Unavailable);
+    QCOMPARE(inspectSetupInventory(QFile::encodeName(link + "/.")), SetupInventory::Unavailable);
+    QCOMPARE(inspectSetupInventory("relative"), SetupInventory::Unavailable);
+    QCOMPARE(inspectSetupInventory(QByteArray("/x\0/y", 5)), SetupInventory::Unavailable);
+    auto nulPath = QFile::encodeName(root.path());
+    nulPath.append('\0');
+    nulPath.append("/ignored");
+    QCOMPARE(inspectSetupInventory(nulPath), SetupInventory::Unavailable);
+    QCOMPARE(inspectSetupInventory("."), SetupInventory::Unavailable);
+    QVERIFY(QDir(root.path()).mkdir("child"));
+    QCOMPARE(inspectSetupInventory(QFile::encodeName(root.filePath("child/.."))), SetupInventory::Unavailable);
+    QVERIFY(QDir(root.path()).rmdir("child"));
+    QCOMPARE(inventory(), SetupInventory::Review);
+    QVERIFY(QFile::remove(link));
+    for (const auto &name : {"settings-v1.ini", "setup-v1.record", "osmlin.conf",
+                              "settings-v1-generation-orphan"}) {
+        const auto path = root.filePath(QString::fromLatin1(name));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+        QCOMPARE(file.write("do not modify"), qint64(13));
+        file.close();
+        const auto before = entries();
+        QCOMPARE(inventory(), SetupInventory::Review);
+        QCOMPARE(entries(), before);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("do not modify"));
+        file.close();
+        QVERIFY(QFile::remove(path));
+    }
+    QCOMPARE(inventory(), SetupInventory::Empty);
+    const auto reserved = root.filePath("settings-v1-generation-orphan");
+    QVERIFY(QDir().mkdir(reserved));
+    QCOMPARE(inventory(), SetupInventory::Review);
+    QVERIFY(QDir().rmdir(reserved));
+    QVERIFY(QFile::link(root.filePath("missing"), reserved));
+    QCOMPARE(inventory(), SetupInventory::Review);
+    QVERIFY(QFile::remove(reserved));
+    QFile alias(root.filePath("SETTINGS-V1.INI"));
+    QVERIFY(alias.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+    alias.close();
+    QCOMPARE(inventory(), SetupInventory::Review);
+    bool sawEntry = false;
+    QCOMPARE(inspectSetupInventoryWith(QFile::encodeName(root.path()), [&](DIR *dir) -> dirent * {
+        if (sawEntry) { errno = EIO; return nullptr; }
+        auto *entry = ::readdir(dir);
+        if (entry && QByteArray(entry->d_name) != "." && QByteArray(entry->d_name) != "..")
+            sawEntry = true;
+        return entry;
+    }), SetupInventory::Unavailable);
+    QVERIFY(sawEntry);
+    for (int i = 0; i < 4095; ++i) {
+        QFile item(root.filePath(QStringLiteral("entry-%1").arg(i)));
+        QVERIFY(item.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+    }
+    // The case-equivalent name plus these files total 4096 entries.
+    QCOMPARE(inventory(), SetupInventory::Review);
+    QFile excess(reserved);
+    QVERIFY(excess.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+    excess.close();
+    QCOMPARE(inventory(), SetupInventory::Unavailable);
+}
+
+void StorageLocationTest::lockedSetupInventoryIsAdvisory()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto path = QFile::encodeName(root.path());
+    QLockFile actual(root.filePath(QStringLiteral("storage.lock")));
+    QLockFile different(root.filePath(QStringLiteral("other.lock")));
+    QCOMPARE(inspectLockedSetupInventory(path, actual), SetupInventory::Unavailable);
+    QVERIFY(different.tryLock());
+    QCOMPARE(inspectLockedSetupInventory(path, different), SetupInventory::Unavailable);
+    different.unlock();
+    QVERIFY(actual.tryLock());
+    QCOMPARE(inspectLockedSetupInventory(path, actual), SetupInventory::Empty);
+    QFile unknown(root.filePath(QStringLiteral("unknown")));
+    QVERIFY(unknown.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+    unknown.close();
+    QCOMPARE(inspectLockedSetupInventory(path, actual), SetupInventory::Review);
+    QVERIFY(QFile::remove(unknown.fileName()));
+    QFile legacy(root.filePath(QStringLiteral("osmlin.conf")));
+    QVERIFY(legacy.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+    legacy.close();
+    QCOMPARE(inspectLockedSetupInventory(path, actual), SetupInventory::Review);
+    actual.unlock();
+    QCOMPARE(inspectLockedSetupInventory(path, actual), SetupInventory::Unavailable);
+}
+
+void StorageLocationTest::explicitSettingsFilesAreIndependent()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto oldFile = root.filePath(QStringLiteral("old.conf"));
+    const auto newFile = root.filePath(QStringLiteral("settings-v1.ini"));
+    {
+        QSettings old(oldFile, QSettings::IniFormat);
+        old.setValue(QStringLiteral("sentinel"), QStringLiteral("legacy"));
+        old.sync();
+        QCOMPARE(old.status(), QSettings::NoError);
+        QSettings current(newFile, QSettings::IniFormat);
+        QVERIFY(!current.contains(QStringLiteral("sentinel")));
+        current.setValue(QStringLiteral("fresh"), QStringLiteral("saved"));
+        current.sync();
+        QCOMPARE(current.status(), QSettings::NoError);
+    }
+    QSettings old(oldFile, QSettings::IniFormat);
+    QSettings reopened(newFile, QSettings::IniFormat);
+    QCOMPARE(old.value(QStringLiteral("sentinel")).toString(), QStringLiteral("legacy"));
+    QVERIFY(!old.contains(QStringLiteral("fresh")));
+    QCOMPARE(reopened.value(QStringLiteral("fresh")).toString(), QStringLiteral("saved"));
+    QVERIFY(!reopened.contains(QStringLiteral("sentinel")));
+}
 
 void StorageLocationTest::migrationWorker()
 {

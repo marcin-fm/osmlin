@@ -1051,6 +1051,18 @@ if(BUILD_TESTING)
     target_include_directories(osmlin-activation-lifetime-test PRIVATE src)
     target_link_libraries(osmlin-activation-lifetime-test PRIVATE Qt6::Core Qt6::Network Qt6::Test)
     add_test(NAME activation-lifetime COMMAND osmlin-activation-lifetime-test)
+    add_executable(osmlin-first-setup-test tests/desktop/FirstSetupTest.cpp src/desktop/DesktopActivation.cpp
+        src/storage/StorageLocation.cpp src/storage/StorageLocation.h $<TARGET_OBJECTS:osmlin-storage-copy-test-object>)
+    target_include_directories(osmlin-first-setup-test PRIVATE src)
+    target_link_libraries(osmlin-first-setup-test PRIVATE Qt6::Core Qt6::Network Qt6::Concurrent Qt6::Qml Qt6::Test)
+    add_test(NAME first-setup COMMAND osmlin-first-setup-test)
+    set_tests_properties(first-setup PROPERTIES LABELS "unit;feature:desktop;qt-test")
+    add_executable(osmlin-setup-selector-test tests/desktop/SetupSelectorTest.cpp src/desktop/DesktopActivation.cpp
+        src/storage/StorageLocation.cpp $<TARGET_OBJECTS:osmlin-storage-copy-test-object>)
+    target_include_directories(osmlin-setup-selector-test PRIVATE src)
+    target_link_libraries(osmlin-setup-selector-test PRIVATE Qt6::Core Qt6::Network Qt6::Concurrent Qt6::Qml Qt6::Test)
+    add_test(NAME setup-selector COMMAND osmlin-setup-selector-test)
+    set_tests_properties(setup-selector PROPERTIES LABELS "unit;feature:desktop;qt-test")
     set_tests_properties(activation-lifetime PROPERTIES LABELS "unit;feature:desktop;qt-test")
 
     add_executable(osmlin-help-test ${help_test_sources} ${help_sources})
@@ -1574,7 +1586,9 @@ if(BUILD_TESTING)
         tests/mapview/routing/measurement/MeasurementModelTests.cpp
         tests/mapview/routing/measurement/MeasurementProviderTests.cpp
         tests/mapview/media/MediaNotesTest.h
+        src/desktop/DesktopActivation.cpp
         tests/mapview/media/MediaNotesTests.cpp
+        tests/mapview/media/MediaCaptureStorageTests.cpp
         tests/mapview/media/MediaLibraryInteractionTests.cpp
         tests/mapview/media/MediaNotesLifecycleTests.cpp
         tests/mapview/media/MediaNotesDurationTests.cpp

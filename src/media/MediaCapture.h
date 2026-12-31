@@ -63,8 +63,11 @@ signals:
     void saved(const QString &id);
 
 private:
+    friend class MediaNotesTest;
     bool prepare(const QPointF &location);
     bool prepareStaging();
+    bool stagingAvailable() const;
+    void clearStaging();
     void startCamera(const QPointF &location, QVideoSink *preview, State starting);
     void requestVideoAudio();
     bool prepareCamera();
@@ -81,6 +84,12 @@ private:
     MediaNotes &m_notes;
     CameraFactory m_cameraFactory;
     AudioDeviceProvider m_audioDeviceProvider;
+    struct DirectoryPins {
+        int library = -1;
+        int stage = -1;
+        void reset();
+        ~DirectoryPins() { reset(); }
+    } m_pins;
     std::unique_ptr<QTemporaryDir> m_staging;
     QAudioInput m_microphone;
     QMediaRecorder m_recorder;

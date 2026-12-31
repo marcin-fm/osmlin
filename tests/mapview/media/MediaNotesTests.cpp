@@ -3,6 +3,7 @@
 #include "mapview/TestSupport.h"
 #include "mapview/MainWindow.h"
 #include "settings/ApplicationProfiles.h"
+#include "settings/FirstSetup.h"
 #include "plugins/BundledPlugins.h"
 #include "places/Favorites.h"
 #include "map/MapView.h"
@@ -28,6 +29,98 @@
 
 using namespace MapViewTestSupport;
 using namespace MediaTestSupport;
+
+void MediaNotesTest::preservesDerivedNotesAfterDisappearance()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto config = root.filePath("config");
+    const auto data = root.filePath("data/osmlin");
+    QVERIFY(QDir().mkdir(config, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+    QVERIFY(QDir().mkdir(root.filePath("data")));
+    DesktopActivation owner(config);
+    QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+    FirstSetup transaction(owner, config);
+    QCOMPARE(transaction.createDefaults(data, [](auto, auto) { return true; }, [](auto, int) { return true; }),
+             FirstSetup::Result::Completed);
+    QSettings settings(config + "/settings-v1.ini", QSettings::IniFormat);
+    QVERIFY(!settings.contains("storage/media"));
+    ApplicationProfiles profiles(settings);
+    StorageLocation location(settings, data);
+    const auto library = location.mediaPath();
+    QCOMPARE(library, data + "/avnotes");
+    const auto saved = library + "-saved";
+    const auto confirmed = inspectRecoverySelection(library);
+    const auto intact = [&](const QString &path) {
+        return recoverySelectionUnchanged(confirmed, inspectRecoverySelection(path));
+    };
+    const auto favoritesPath = root.filePath("favorites.gpx");
+    Favorites favorites(favoritesPath);
+    MediaNotes notes(library, settings, profiles, intact);
+    notes.setFavorites(&favorites);
+    const auto first = root.filePath("first.jpg");
+    const auto second = root.filePath("second.jpg");
+    QVERIFY(writeFixture(first, "original note"));
+    QVERIFY(writeFixture(second, "new note"));
+    QVERIFY2(notes.importFile(QUrl::fromLocalFile(first)), qPrintable(notes.error()));
+    QCOMPARE(notes.notes().size(), 1);
+    QVERIFY(favorites.add("Synthetic", "Test", QPointF(1, 2)));
+    QVERIFY(notes.attachToFavorite("first.jpg", 0, favorites.favoriteDetails(0)));
+    const QUrl href("osmand://media/first.jpg");
+    QVERIFY(favorites.hasMediaLink(href));
+    const auto read = [](const QString &path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    };
+    const auto links = read(favoritesPath);
+    QVERIFY(!links.isEmpty());
+    const auto cached = notes.notes();
+    QVERIFY(QDir().rename(library, saved));
+    for (int replacement = 0; replacement < 3; ++replacement) {
+        if (replacement == 1)
+            QVERIFY(QFile::link(saved, library));
+        if (replacement == 2) {
+            QVERIFY(QFile::remove(library));
+            QVERIFY(QDir().mkdir(library));
+            QVERIFY(writeFixture(library + "/first.jpg", "unrelated"));
+        }
+        QVERIFY(notes.renameNote("first.jpg", "renamed").isEmpty());
+        QVERIFY(!notes.removeNote("first.jpg"));
+        QVERIFY(favorites.hasMediaLink(href));
+        QCOMPARE(read(favoritesPath), links);
+        if (replacement == 2)
+            QCOMPARE(read(library + "/first.jpg"), QByteArray("unrelated"));
+        QVERIFY(!notes.importFile(QUrl::fromLocalFile(second)));
+        QVERIFY(!notes.error().isEmpty());
+        notes.refresh();
+        QCOMPARE(notes.notes(), cached);
+        QCOMPARE(transaction.reopen(data), FirstSetup::Result::Recovery);
+        QVERIFY(!QFileInfo::exists(library + "/second.jpg"));
+        QVERIFY(!QFileInfo::exists(saved + "/second.jpg"));
+        if (!replacement)
+            QVERIFY(!QFileInfo::exists(library));
+        QFile original(saved + "/first.jpg");
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), QByteArray("original note"));
+    }
+    QVERIFY(QFile::remove(library + "/first.jpg"));
+    QVERIFY(QDir().rmdir(library));
+    QVERIFY(QDir().rename(saved, library));
+    QVERIFY2(notes.importFile(QUrl::fromLocalFile(second)), qPrintable(notes.error()));
+    QCOMPARE(notes.notes().size(), 2);
+    QFile added(library + "/second.jpg");
+    QVERIFY(added.open(QIODevice::ReadOnly));
+    QCOMPARE(added.readAll(), QByteArray("new note"));
+    QCOMPARE(notes.renameNote("first.jpg", "renamed"), QString("renamed.jpg"));
+    const QUrl renamed("osmand://media/renamed.jpg");
+    QVERIFY(!favorites.hasMediaLink(href));
+    QVERIFY(favorites.hasMediaLink(renamed));
+    QVERIFY(Favorites(favoritesPath).hasMediaLink(renamed));
+    QVERIFY(notes.removeNote("renamed.jpg"));
+    QVERIFY(!favorites.hasMediaLink(renamed));
+    QVERIFY(!Favorites(favoritesPath).hasMediaLink(renamed));
+    QVERIFY(!QFileInfo::exists(library + "/renamed.jpg"));
+}
 
 struct MediaLibrarySample
 {

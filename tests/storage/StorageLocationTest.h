@@ -36,4 +36,11 @@ private slots:
     void rejectedSameNameKeepsSelectedAfterReopen();
     void escapedLocalUrlRoundTrip_data();
     void escapedLocalUrlRoundTrip();
+    void explicitSettingsFilesAreIndependent();
+    void legacyStorageInspectionIsReadOnly();
+    void recoveryCandidateInspectionIsReadOnly();
+    void recoverySelectionDetectsReplacement();
+    void recoveryReviewInvalidatesConsent();
+    void setupInventoryIsBoundedAndReadOnly();
+    void lockedSetupInventoryIsAdvisory();
 };

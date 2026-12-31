@@ -7,6 +7,19 @@
 #include <QJsonDocument>
 #include <QLocalSocket>
 #include <QTimer>
+#include <sys/stat.h>
+
+namespace {
+bool identity(const QByteArray &path, bool directory, quint64 &device, quint64 &inode)
+{
+    struct stat value {};
+    if (::lstat(path.constData(), &value) || (directory ? !S_ISDIR(value.st_mode) : !S_ISREG(value.st_mode)))
+        return false;
+    device = quint64(value.st_dev);
+    inode = quint64(value.st_ino);
+    return true;
+}
+}
 
 DesktopActivation::DesktopActivation(const QString &configDir)
     : m_configDir(configDir),
@@ -52,6 +65,39 @@ DesktopActivation::StartResult DesktopActivation::start(
         }
     }
     return StartResult::Owner;
+}
+
+DesktopActivation::StartResult DesktopActivation::startForSetup(
+    bool graphical, bool canForward, const QStringList &arguments,
+    const QStringList &actions, const QByteArray &token)
+{
+    if (m_lock.isLocked())
+        return StartResult::Failed;
+    const auto result = start(graphical, canForward, arguments, actions, token);
+    m_identityCaptured = result == StartResult::Owner
+        && identity(QFile::encodeName(m_configDir), true, m_rootDevice, m_rootInode)
+        && identity(QFile::encodeName(m_lock.fileName()), false, m_lockDevice, m_lockInode);
+    if (m_identityCaptured)
+        ++m_generation;
+    return result;
+}
+
+bool DesktopActivation::ownsSetupDirectory(const QString &root) const
+{
+    quint64 rootDevice, rootInode, lockDevice, lockInode;
+    return root == m_configDir && m_identityCaptured && m_lock.isLocked()
+        && identity(QFile::encodeName(m_configDir), true, rootDevice, rootInode)
+        && identity(QFile::encodeName(m_lock.fileName()), false, lockDevice, lockInode)
+        && rootDevice == m_rootDevice && rootInode == m_rootInode
+        && lockDevice == m_lockDevice && lockInode == m_lockInode;
+}
+
+SetupInventory DesktopActivation::inspectOwnedSetup(SetupFiles expected) const
+{
+    if (!ownsSetupDirectory(m_configDir))
+        return SetupInventory::Unavailable;
+    const auto result = inspectLockedSetupInventory(QFile::encodeName(m_configDir), m_lock, expected);
+    return ownsSetupDirectory(m_configDir) ? result : SetupInventory::Unavailable;
 }
 
 void DesktopActivation::setReady(QObject *context, Handler handler)
@@ -102,5 +148,6 @@ void DesktopActivation::accept(QObject *context, const Handler &handler)
 void DesktopActivation::release()
 {
     m_server.close();
+    m_identityCaptured = false;
     m_lock.unlock();
 }

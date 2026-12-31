@@ -117,8 +117,10 @@ MediaName mediaName(const QString &stem, const MediaType &type)
 }
 }
 
-MediaNotes::MediaNotes(const QString &directory, QSettings &settings, ApplicationProfiles &profiles)
+MediaNotes::MediaNotes(const QString &directory, QSettings &settings, ApplicationProfiles &profiles,
+                       DirectoryCheck check)
     : m_directory(QDir(directory).absolutePath())
+    , m_check(std::move(check))
     , m_settings(settings)
     , m_profiles(profiles)
 {
@@ -231,7 +233,7 @@ void MediaNotes::refresh()
 {
     // Keep the last known library while a selected volume is detached, and
     // do not enumerate a different filesystem mounted at the same path.
-    if (m_settings.contains(QStringLiteral("storage/media")) && !prepareDirectory())
+    if ((m_check || m_settings.contains(QStringLiteral("storage/media"))) && !prepareDirectory())
         return;
     QList<Note> notes;
     const auto files = QDir(m_directory).entryInfoList(QDir::Files | QDir::Readable | QDir::NoSymLinks);
@@ -301,7 +303,7 @@ void MediaNotes::readNextDuration()
     });
     if (next == m_notes.cend())
         return;
-    if (m_settings.contains(QStringLiteral("storage/media")) && !prepareDirectory())
+    if ((m_check || m_settings.contains(QStringLiteral("storage/media"))) && !prepareDirectory())
         return;
 
     if (!m_durationReader) {
@@ -426,11 +428,12 @@ bool MediaNotes::prepareDirectory()
 {
     // Never recreate a selected removable location after it has disappeared:
     // doing so would silently save notes on the underlying filesystem.
-    if (m_settings.contains(QStringLiteral("storage/media"))) {
+    if (m_check || m_settings.contains(QStringLiteral("storage/media"))) {
         const QFileInfo directory(m_directory);
         const QStorageInfo mount(m_directory);
         const auto device = m_settings.value(QStringLiteral("storage/mediaDevice")).toByteArray();
-        if (directory.isSymLink() || !directory.isDir() || !directory.isReadable() || !directory.isWritable()
+        if ((m_check && !m_check(m_directory)) || directory.isSymLink() || !directory.isDir()
+            || !directory.isReadable() || !directory.isWritable()
             || !mount.isValid() || !mount.isReady() || mount.isReadOnly()
             || (!device.isEmpty() && mount.device() != device))
             return fail(tr("The media notes storage is unavailable. Reconnect it and try again."));
