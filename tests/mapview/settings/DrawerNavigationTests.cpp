@@ -193,6 +193,19 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QVERIFY(map);
     const auto layout = map->width() > map->height() ? QStringLiteral("landscape") : QStringLiteral("portrait");
     const auto legacyWidgets = profiles.widgetsForLayout(layout);
+    auto membership = [](const QVariantList &widgets) {
+        QMap<QString, QPair<QString, bool>> result;
+        for (const auto &widget : widgets) {
+            const auto values = widget.toMap();
+            if (values.contains(QStringLiteral("placement")))
+                result.insert(values.value(QStringLiteral("id")).toString(),
+                              {values.value(QStringLiteral("placement")).toString(),
+                               values.value(QStringLiteral("enabled")).toBool()});
+        }
+        return result;
+    };
+    QCOMPARE(membership(profiles.widgetsForLayout(QStringLiteral("portrait"))),
+             membership(profiles.widgetsForLayout(QStringLiteral("landscape"))));
     const auto legacyBearing = std::find_if(legacyWidgets.cbegin(), legacyWidgets.cend(), [](const QVariant &entry) {
         return entry.toMap().value(QStringLiteral("id")).toString() == QLatin1String("trueBearing");
     });
