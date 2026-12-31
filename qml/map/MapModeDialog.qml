@@ -5,6 +5,7 @@ import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Osmlin
+import "FocusVisibility.js" as FocusVisibility
 
 QQC.Dialog {
     id: mapMode
@@ -227,6 +228,7 @@ QQC.Dialog {
                                 }
                             }
                             onClicked: mapMode.chooseMode(modelData.mode)
+                            onActiveFocusChanged: FocusVisibility.reveal(modeSettings, segment)
                         }
                     }
                 }
