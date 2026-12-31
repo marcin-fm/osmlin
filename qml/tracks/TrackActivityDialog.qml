@@ -94,13 +94,24 @@ QQC.Dialog {
                 clip: true
                 model: dialog.results
                 header: QQC.ItemDelegate {
+                    id: clearActivity
                     objectName: "clearTrackActivity"
                     width: activities.width
                     visible: !search.text.trim()
                     height: visible ? implicitHeight : 0
                     text: qsTr("None")
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: text
+                    Accessible.onPressAction: {
+                        if (dialog.acceptingInput && clearActivity.visible)
+                            clearActivity.clicked()
+                    }
                     highlighted: !dialog.batch && !dialog.currentActivity
-                    onClicked: dialog.chosen("")
+                    onClicked: {
+                        if (dialog.acceptingInput && visible)
+                            dialog.chosen("")
+                    }
                 }
                 activeFocusOnTab: true
                 Keys.onUpPressed: event => {
