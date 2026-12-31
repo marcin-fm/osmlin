@@ -81,6 +81,8 @@ void MapViewTest::configureMapProfileTabsAndSections()
     auto *dialog = window->findChild<QObject *>(QStringLiteral("rasterSourceDialog"));
     QTRY_VERIFY(dialog && dialog->property("opened").toBool());
     const int oldGeneration = dialog->property("requestGeneration").toInt();
+    QVERIFY(tap("chooseRasterDatabase"));
+    QTRY_VERIFY(window->findChild<QObject *>(QStringLiteral("rasterDatabasePicker")));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     const auto source = map->mapSource();
@@ -88,6 +90,7 @@ void MapViewTest::configureMapProfileTabsAndSections()
     QSignalSpy rasterChanges(map, &MapView::localRasterSourcesChanged);
     profiles.setActive(QStringLiteral("bicycle"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
+    QTRY_VERIFY(!window->findChild<QObject *>(QStringLiteral("rasterDatabasePicker")));
     profiles.setActive(QStringLiteral("default"));
     QVERIFY(tap("localRasterSource"));
     QTRY_VERIFY(dialog->property("opened").toBool());
