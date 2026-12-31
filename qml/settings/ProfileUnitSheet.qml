@@ -5,6 +5,7 @@ import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Osmlin
+import "FocusVisibility.js" as FocusVisibility
 
 QQC.Popup {
     id: distanceSheet
@@ -98,6 +99,7 @@ QQC.Popup {
             Layout.margins: 16
         }
         QQC.ScrollView {
+            id: unitScroll
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.preferredHeight: choices.implicitHeight
@@ -164,6 +166,7 @@ QQC.Popup {
                             }
                         }
                         onClicked: distanceSheet.selectedUnit = modelData.unit
+                        onActiveFocusChanged: FocusVisibility.reveal(unitScroll.contentItem, choice)
                     }
                 }
             }

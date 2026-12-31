@@ -5,6 +5,7 @@ import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Osmlin
+import "FocusVisibility.js" as FocusVisibility
 
 Kirigami.ScrollablePage {
     id: page
@@ -49,6 +50,7 @@ Kirigami.ScrollablePage {
         }
 
         QQC.Switch {
+            id: pluginToggle
             objectName: "pluginDetailsToggle"
             Layout.alignment: Qt.AlignRight
             Layout.preferredWidth: 140
@@ -57,6 +59,7 @@ Kirigami.ScrollablePage {
             text: checked ? qsTr("On") : qsTr("Off")
             Accessible.name: page.plugin.name
             onToggled: page.plugins.setEnabled(page.plugin.id, checked)
+            onActiveFocusChanged: FocusVisibility.reveal(page.flickable, pluginToggle)
         }
 
         Kirigami.Heading {
