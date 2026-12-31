@@ -185,6 +185,10 @@ Item {
         id: widgetPanelPage
         WidgetPanelPage {
             profiles: navigation.profiles
+            vehicleMetricsAvailable: navigation.vehicleMetricsAvailable
+            externalSensorsAvailable: navigation.externalSensorsAvailable
+            developmentAvailable: navigation.developmentAvailable
+            recordingAvailable: navigation.recordingAvailable
             onCloseRequested: navigation.popPage()
         }
     }

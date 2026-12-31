@@ -83,6 +83,7 @@ public:
     Q_INVOKABLE QVariantList widgetsForLayout(const QString &layout) const;
     Q_INVOKABLE bool moveWidgetInPanel(const QString &id, int offset, const QString &layout);
     Q_INVOKABLE bool setWidgetVisible(const QString &id, bool visible);
+    Q_INVOKABLE bool moveVisibleWidgetInPanel(const QString &id, int offset, const QString &layout);
     Q_INVOKABLE void cycleMemoryWidgetMode();
     Q_INVOKABLE void cycleZoomWidgetMode();
     Q_INVOKABLE void cycleRecordingSlopeMode();

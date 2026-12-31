@@ -246,23 +246,25 @@ Kirigami.ScrollablePage {
                     { key: "markers", title: qsTr("Map markers") },
                     { key: "solar", title: qsTr("Sunrise and sunset") },
                     { key: "device", title: qsTr("Device information") },
-                    { key: "recording", title: qsTr("Trip recording"), available: page.recordingAvailable },
-                    { key: "obd", title: qsTr("Vehicle metrics"), available: page.vehicleMetricsAvailable },
-                    { key: "sensors", title: qsTr("External sensors"), available: page.externalSensorsAvailable },
-                    { key: "development", title: qsTr("Development"), available: page.developmentAvailable }
+            { key: "recording", title: qsTr("Trip recording") },
+            { key: "obd", title: qsTr("Vehicle metrics") },
+            { key: "sensors", title: qsTr("External sensors") },
+            { key: "development", title: qsTr("Development") }
                 ]
             delegate: ColumnLayout {
                 id: section
                 required property var modelData
                 Layout.fillWidth: true
-                readonly property var widgets: page.profiles.widgets.filter(widget => widget.panel === modelData.key)
+            readonly property var widgets: page.profiles.widgets.filter(widget => widget.panel === modelData.key)
+            readonly property bool available: WidgetPanels.available(modelData.key, page.recordingAvailable,
+                page.vehicleMetricsAvailable, page.externalSensorsAvailable, page.developmentAvailable)
 
                 Kirigami.Heading {
                     text: section.modelData.title
                     level: 2
                 }
                 QQC.Label {
-                    visible: section.modelData.available === false
+                visible: !section.available
                     text: qsTr("Enable the plugin to use these widgets. Saved settings are retained.")
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
@@ -282,7 +284,7 @@ Kirigami.ScrollablePage {
                             Layout.minimumWidth: 0
                             text: widgetRow.modelData.label
                             checked: widgetRow.modelData.enabled
-                            enabled: section.modelData.available !== false
+                        enabled: section.available
                             onToggled: page.profiles.setWidgetVisible(widgetRow.modelData.id, checked)
                         }
                         QQC.ToolButton {
@@ -358,7 +360,7 @@ Kirigami.ScrollablePage {
                             visible: widgetRow.modelData.placement === undefined
                             icon.name: "go-up"
                             Accessible.name: qsTr("Move %1 up").arg(widgetRow.modelData.label)
-                            enabled: section.modelData.available !== false && widgetRow.index > 0
+                            enabled: section.available && widgetRow.index > 0
                             onClicked: page.profiles.moveWidget(widgetRow.modelData.id, -1)
                         }
                         QQC.ToolButton {
@@ -366,7 +368,7 @@ Kirigami.ScrollablePage {
                             visible: widgetRow.modelData.placement === undefined
                             icon.name: "go-down"
                             Accessible.name: qsTr("Move %1 down").arg(widgetRow.modelData.label)
-                            enabled: section.modelData.available !== false && widgetRow.index + 1 < section.widgets.length
+                            enabled: section.available && widgetRow.index + 1 < section.widgets.length
                             onClicked: page.profiles.moveWidget(widgetRow.modelData.id, 1)
                         }
                     }

@@ -13,10 +13,15 @@ Kirigami.ScrollablePage {
     required property ApplicationProfiles profiles
     required property string initialPanel
     required property string layout
+    property bool recordingAvailable: false
+    property bool vehicleMetricsAvailable: false
+    property bool externalSensorsAvailable: false
+    property bool developmentAvailable: false
     property string selectedPanel: initialPanel
     readonly property var panels: WidgetPanels.panels()
     // The catalog is an explicit dependency so compiled QML reevaluates after edits.
     readonly property var orderedWidgets: ordered(profiles.widgets, layout)
+    readonly property var visibleWidgets: orderedWidgets.filter(widget => widget.enabled && widget.placement === selectedPanel)
     signal closeRequested
 
     function ordered(catalog, orientation) {
@@ -42,7 +47,9 @@ Kirigami.ScrollablePage {
         standardButtons: QQC.Dialog.Close
         contentItem: ListView {
             clip: true
-            model: page.profiles.widgets.filter(widget => widget.placement !== undefined && !widget.enabled)
+            model: page.profiles.widgets.filter(widget => widget.placement !== undefined && !widget.enabled
+                && WidgetPanels.available(widget.panel, page.recordingAvailable, page.vehicleMetricsAvailable,
+                                          page.externalSensorsAvailable, page.developmentAvailable))
             delegate: QQC.ItemDelegate {
                 required property var modelData
                 width: ListView.view.width
@@ -78,7 +85,7 @@ Kirigami.ScrollablePage {
             text: qsTr("Page 1")
         }
         Repeater {
-            model: page.orderedWidgets.filter(widget => widget.enabled && widget.placement === page.selectedPanel)
+            model: page.visibleWidgets
             RowLayout {
                 required property var modelData
                 required property int index
@@ -93,13 +100,14 @@ Kirigami.ScrollablePage {
                     icon.name: "go-up"
                     Accessible.name: qsTr("Move %1 up").arg(parent.modelData.label)
                     enabled: parent.index > 0
-                    onClicked: page.profiles.moveWidgetInPanel(parent.modelData.id, -1, page.layout)
+                    onClicked: page.profiles.moveVisibleWidgetInPanel(parent.modelData.id, -1, page.layout)
                 }
                 QQC.ToolButton {
                     objectName: "panelEditorMoveDown-" + parent.modelData.id
                     icon.name: "go-down"
                     Accessible.name: qsTr("Move %1 down").arg(parent.modelData.label)
-                    onClicked: page.profiles.moveWidgetInPanel(parent.modelData.id, 1, page.layout)
+                    enabled: parent.index + 1 < page.visibleWidgets.length
+                    onClicked: page.profiles.moveVisibleWidgetInPanel(parent.modelData.id, 1, page.layout)
                 }
             }
         }
