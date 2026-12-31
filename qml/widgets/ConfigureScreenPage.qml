@@ -5,6 +5,7 @@ import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Osmlin
+import "WidgetPanels.js" as WidgetPanels
 
 Kirigami.ScrollablePage {
     id: page
@@ -14,9 +15,12 @@ Kirigami.ScrollablePage {
     required property MapView mapView
     signal closeRequested
     signal widgetsRequested
+    signal panelRequested(string panel)
     signal quickActionsRequested
 
     readonly property var activeProfile: profiles.profiles.find(profile => profile.id === profiles.active)
+    // Panel membership and visibility are profile-wide; only ordering differs by layout.
+    readonly property var currentWidgets: profiles.widgets
     title: qsTr("Configure screen")
     actions: Kirigami.Action {
         text: qsTr("Back")
@@ -49,6 +53,17 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             text: qsTr("Configure widgets")
             onClicked: page.widgetsRequested()
+        }
+        Repeater {
+            model: WidgetPanels.panels()
+            delegate: QQC.ItemDelegate {
+                required property var modelData
+                objectName: "configureScreenPanel-" + modelData.id
+                Layout.fillWidth: true
+                text: qsTr("%1: %2").arg(modelData.title).arg(page.currentWidgets.filter(
+                    widget => widget.placement === modelData.id && widget.enabled).length)
+                onClicked: page.panelRequested(modelData.id)
+            }
         }
         Kirigami.Heading {
             level: 2
