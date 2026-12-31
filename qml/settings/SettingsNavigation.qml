@@ -31,11 +31,13 @@ Item {
     required property bool localBackupAvailable
     required property bool cloudAvailable
     required property bool storageAvailable
+    property bool historyAvailable: false
     required property var languageAction
     required property var storageAction
     required property var placeBackupAction
     required property var cloudBackupAction
     signal notificationRequested(string message)
+    signal historyRequested()
 
     readonly property alias settingsAction: settingsActionObject
     readonly property alias profilesAction: profilesActionObject
@@ -89,6 +91,10 @@ Item {
             onCloseRequested: navigation.popPage()
             onGlobalRequested: navigation.pageStack.push(globalPreferencesPage)
             onConfigureRequested: navigation.openProfiles(true)
+            onEditProfileRequested: profileId => {
+                if (navigation.profiles.profiles.some(profile => profile.id === profileId))
+                    navigation.pageStack.push(profileHub, {profileId})
+            }
             onImportRequested: profileBackupDialogs.openImport()
             onExportRequested: profileBackupDialogs.openExport()
             onLocalBackupRequested: navigation.placeBackupAction.trigger()
@@ -97,13 +103,32 @@ Item {
     }
 
     Component {
+        id: profileHub
+        ProfileTargetPage {
+            profiles: navigation.profiles
+            onCloseRequested: navigation.popPage()
+            onGeneralRequested: profileId => navigation.pageStack.push(profileGeneral, {profileId})
+        }
+    }
+
+    Component {
+        id: profileGeneral
+        ProfileTargetGeneralPage {
+            profiles: navigation.profiles
+            onCloseRequested: navigation.popPage()
+        }
+    }
+
+    Component {
         id: globalPreferencesPage
         GlobalPreferencesPage {
             profiles: navigation.profiles
             storageAvailable: navigation.storageAvailable
+            historyAvailable: navigation.historyAvailable
             onCloseRequested: navigation.popPage()
             onLanguageRequested: navigation.languageAction.trigger()
             onStorageRequested: navigation.storageAction.trigger()
+            onHistoryRequested: navigation.historyRequested()
         }
     }
 

@@ -727,6 +727,8 @@ set(osmlin_qml_files
     qml/profiles/ApplicationProfileWorkflow.qml
     qml/settings/QuickActionsPage.qml
     qml/settings/SettingsLandingPage.qml
+    qml/settings/ProfileTargetPage.qml
+    qml/settings/ProfileTargetGeneralPage.qml
     qml/settings/GlobalPreferencesPage.qml
     qml/settings/SettingsNavigation.qml
     qml/settings/ScreenControlPage.qml
