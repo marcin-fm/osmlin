@@ -18,6 +18,7 @@ private slots:
     void pausesAndResumesNavigationWithTouch();
     void showsNavigationQuickActionLabelsAndEnabledState();
     void persistsApplicationProfiles();
+    void observesActivationTokenOrdering();
     void ordersDuplicateWidgetIdsInSavedLayout();
     void scrollsProfileWithPhasedWheel_data();
     void scrollsProfileWithPhasedWheel();
