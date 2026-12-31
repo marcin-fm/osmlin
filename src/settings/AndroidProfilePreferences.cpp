@@ -146,7 +146,7 @@ void AndroidProfilePreferences::restore(QSettings &settings, const QString &id, 
         // Keep an unsupported value until the local interval actually changes.
         const auto key = QStringLiteral("recording/options/%1").arg(id);
         auto options = settings.value(key).toMap();
-        if (!options.contains(QStringLiteral("_archiveIntervalBaseline"))) {
+        if (!onlyMissing || !options.contains(QStringLiteral("_archiveIntervalBaseline"))) {
             QVariantMap baseline;
             baseline.insert(QStringLiteral("value"), qBound(0, options.value(QStringLiteral("interval"), 5).toInt(), 300));
             options.insert(QStringLiteral("_archiveIntervalBaseline"), baseline);

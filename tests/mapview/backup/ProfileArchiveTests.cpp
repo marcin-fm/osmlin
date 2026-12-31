@@ -239,6 +239,11 @@ void ProfileArchiveGuiTest::importsAndroidProfiles()
             AndroidProfilePreferences::restore(afterRestart, active, raw, true);
             exported = AndroidProfilePreferences::exportPreferences(afterRestart, active);
             QCOMPARE(exported.value("save_global_track_interval").toString(), QStringLiteral("17000"));
+            const QJsonObject replacement{{"save_global_track_interval", "2500"}};
+            afterRestart.setValue(activeRawKey, QJsonDocument(replacement).toJson(QJsonDocument::Compact));
+            AndroidProfilePreferences::restore(afterRestart, active, replacement);
+            QCOMPARE(AndroidProfilePreferences::exportPreferences(afterRestart, active).value("save_global_track_interval"),
+                     replacement.value("save_global_track_interval"));
         }
         QCOMPARE(exported.value("save_track_interval"), raw.value("save_track_interval"));
         QCOMPARE(exported.value("future").toString(), QStringLiteral("untouched"));
