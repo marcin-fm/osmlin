@@ -199,6 +199,91 @@ void PreferencesTest::opensSettingsLanding()
     QVERIFY(profile);
     QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
 
+    // Editing an inactive profile must not activate it or change active units.
+    QSignalSpy activeChanges(&profiles, &ApplicationProfiles::activeChanged);
+    QSignalSpy unitChanges(&profiles, &ApplicationProfiles::unitsChanged);
+    const auto activeAngle = profiles.angleUnit();
+    const auto previousCarAngle = profiles.angleUnitForProfile(QStringLiteral("car"));
+    auto *editCar = item("settingsEditProfile-car");
+    QVERIFY(editCar);
+    // Reach the inactive profile through normal keyboard traversal, not forced focus.
+    for (int i = 0; i < 100 && window->activeFocusItem() != editCar; ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QCOMPARE(window->activeFocusItem(), editCar);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(item("profileTargetHub") && item("profileTargetHub")->isVisible());
+    auto *generalEntry = item("profileTargetGeneralEntry");
+    QVERIFY(generalEntry && generalEntry->isEnabled());
+    QVERIFY(profileLayersReady(window));
+    for (int i = 0; i < 100 && window->activeFocusItem() != generalEntry; ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QCOMPARE(window->activeFocusItem(), generalEntry);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(item("profileTargetGeneral") && item("profileTargetGeneral")->isVisible());
+    auto *angleRow = item("profileTargetAngle");
+    QVERIFY(angleRow && angleRow->isEnabled());
+    QVERIFY(profileLayersReady(window));
+    for (int i = 0; i < 100 && window->activeFocusItem() != angleRow; ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QCOMPARE(window->activeFocusItem(), angleRow);
+    QTest::keyClick(window, Qt::Key_Space);
+    auto *angleSheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
+    QVERIFY(angleSheet);
+    QTRY_VERIFY(angleSheet->property("opened").toBool());
+    angleSheet->setProperty("selectedUnit", int(UnitFormatter::Mils));
+    QVERIFY(QMetaObject::invokeMethod(angleSheet, "close"));
+    QTRY_VERIFY(!angleSheet->property("visible").toBool());
+    QCOMPARE(profiles.angleUnitForProfile(QStringLiteral("car")), previousCarAngle);
+    QVERIFY(QMetaObject::invokeMethod(angleRow, "clicked"));
+    QTRY_VERIFY(angleSheet->property("opened").toBool());
+    angleSheet->setProperty("selectedUnit", int(UnitFormatter::Mils));
+    QVERIFY(QMetaObject::invokeMethod(angleSheet, "unitApplied",
+                                      Q_ARG(QString, QStringLiteral("Angle")),
+                                      Q_ARG(int, int(UnitFormatter::Mils))));
+    QCOMPARE(profiles.angleUnitForProfile(QStringLiteral("car")), int(UnitFormatter::Mils));
+    QTRY_COMPARE(angleRow->property("currentUnit").toInt(), int(UnitFormatter::Mils));
+    QCOMPARE(angleRow->property("text").toString(), QStringLiteral("Mils"));
+    QVERIFY(QMetaObject::invokeMethod(angleSheet, "close"));
+    QTRY_VERIFY(!angleSheet->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(angleRow, "clicked"));
+    QTRY_VERIFY(angleSheet->property("opened").toBool());
+    QCOMPARE(angleSheet->property("selectedUnit").toInt(), int(UnitFormatter::Mils));
+    QVERIFY(QMetaObject::invokeMethod(angleSheet, "unitApplied",
+                                      Q_ARG(QString, QStringLiteral("Angle")),
+                                      Q_ARG(int, angleSheet->property("selectedUnit").toInt())));
+    QCOMPARE(profiles.angleUnitForProfile(QStringLiteral("car")), int(UnitFormatter::Mils));
+    QVERIFY(QMetaObject::invokeMethod(angleSheet, "close"));
+    QTRY_VERIFY(!angleSheet->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(angleRow, "clicked"));
+    QTRY_VERIFY(angleSheet->property("opened").toBool());
+    angleSheet->setProperty("selectedUnit", int(UnitFormatter::CompassDegrees));
+    QVERIFY(QMetaObject::invokeMethod(angleSheet, "close"));
+    QTRY_VERIFY(!angleSheet->property("visible").toBool());
+    QCOMPARE(profiles.angleUnitForProfile(QStringLiteral("car")), int(UnitFormatter::Mils));
+    settings.sync();
+    {
+        QSettings reopenedSettings(settings.fileName(), QSettings::IniFormat);
+        ApplicationProfiles reopened(reopenedSettings);
+        QCOMPARE(reopened.angleUnitForProfile(QStringLiteral("car")), int(UnitFormatter::Mils));
+    }
+    QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
+    QCOMPARE(profiles.angleUnit(), activeAngle);
+    QCOMPARE(activeChanges.count(), 0);
+    QCOMPARE(unitChanges.count(), 0);
+    // Availability changes invalidate an open editor and its pending choice.
+    profiles.setAvailable(QStringLiteral("car"), false);
+    QTRY_VERIFY(!angleSheet->property("visible").toBool());
+    QVERIFY(!angleRow->isEnabled());
+    QVERIFY(QMetaObject::invokeMethod(angleSheet, "unitApplied",
+                                      Q_ARG(QString, QStringLiteral("Angle")),
+                                      Q_ARG(int, int(UnitFormatter::SignedDegrees))));
+    QCOMPARE(profiles.angleUnitForProfile(QStringLiteral("car")), int(UnitFormatter::Mils));
+    QVERIFY(QMetaObject::invokeMethod(item("profileTargetGeneral"), "closeRequested"));
+    QVERIFY(profileLayersReady(window));
+    QVERIFY(QMetaObject::invokeMethod(item("profileTargetHub"), "closeRequested"));
+    QVERIFY(profileLayersReady(window));
+    profiles.setAvailable(QStringLiteral("car"), true);
+
     QVERIFY(activate(item("settingsCloud")));
     QTRY_VERIFY(item("cloudBackupPage") && item("cloudBackupPage")->isVisible());
     QVERIFY(profileLayersReady(window));
