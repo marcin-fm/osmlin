@@ -425,6 +425,11 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QVERIFY(item("searchTrackActivities")->setProperty("text", QString()));
     auto *activityResults = item("trackActivityResults");
     QTRY_VERIFY(activityResults && activityResults->property("count").toInt() > 1);
+    none = item("clearTrackActivity");
+    QTRY_VERIFY(none && none->isVisible());
+    QPointF noneCenter;
+    QTRY_VERIFY(CheckedTouch::centerVisibleThroughClips(none, noneCenter));
+    QTRY_VERIFY(activityResults->property("atYBeginning").toBool());
     QTest::keyClick(window, Qt::Key_Down);
     QTRY_VERIFY(activityResults->hasActiveFocus());
     QCOMPARE(activityResults->property("currentIndex").toInt(), 0);

@@ -53,7 +53,9 @@ QQC.Dialog {
                 Layout.fillWidth: true
                 placeholderText: qsTr("Search activities")
                 Accessible.name: placeholderText
-                onTextChanged: activities.positionViewAtBeginning()
+                // The header changes height with the query. Reset after the
+                // ListView has incorporated that change into its origin.
+                onTextChanged: Qt.callLater(activities.positionViewAtBeginning)
                 Keys.onDownPressed: event => {
                     if (activities.count > 0) {
                         activities.currentIndex = 0
