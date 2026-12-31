@@ -289,9 +289,15 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QVERIFY(search->setProperty("text", QStringLiteral("current TIME")));
     QTRY_VERIFY(item("addPanelWidget-plain_time") && item("addPanelWidget-plain_time")->isVisible());
     QTRY_VERIFY(!item("addPanelWidget-battery") || !item("addPanelWidget-battery")->isVisible());
-    QVERIFY(search->setProperty("text", QStringLiteral("device information")));
-    QTRY_VERIFY(item("addPanelWidget-plain_time") && item("addPanelWidget-plain_time")->isVisible());
-    QTRY_VERIFY(item("addPanelWidget-battery") && item("addPanelWidget-battery")->isVisible());
+    QVERIFY(search->setProperty("text", QStringLiteral("bearing")));
+    QTRY_VERIFY(item("widgetCatalogGroup-bearing") && item("widgetCatalogGroup-bearing")->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("widgetCatalogGroup-bearing")));
+    QTRY_COMPARE(addDialog->property("selectedCategory").toString(), QStringLiteral("bearing"));
+    QTRY_VERIFY(item("addPanelWidget-magnetic_bearing") && item("addPanelWidget-magnetic_bearing")->isVisible());
+    auto *groupBack = item("widgetCatalogGroupBack");
+    QVERIFY(groupBack && CheckedTouch::tapControl(window, touch, groupBack));
+    QTRY_COMPARE(addDialog->property("selectedCategory").toString(), QString());
+    QCOMPARE(search->property("text").toString(), QStringLiteral("bearing"));
     QVERIFY(search->setProperty("text", QStringLiteral("no such widget")));
     QTRY_VERIFY(!item("addPanelWidget-plain_time") || !item("addPanelWidget-plain_time")->isVisible());
     auto *clear = item("widgetCatalogClear");
