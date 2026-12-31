@@ -14,6 +14,8 @@
 #include <QTranslator>
 #include <QtTest>
 
+#include <algorithm>
+
 using namespace MapViewTestSupport;
 
 void MapViewTest::opensArabicDrawerSearchWithTouch()
@@ -160,6 +162,9 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    // Legacy orders can contain unknown IDs and omit placement keys entirely.
+    settings.setValue(QStringLiteral("widgets/default/panelOrder/portrait"),
+                      QStringList{QStringLiteral("trueBearing"), QStringLiteral("future_widget")});
     ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
     auto *window = loadPhoneProfilesWindow(engine, profiles);
@@ -187,6 +192,23 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     auto *map = hub->property("mapView").value<QQuickItem *>();
     QVERIFY(map);
     const auto layout = map->width() > map->height() ? QStringLiteral("landscape") : QStringLiteral("portrait");
+    const auto legacyWidgets = profiles.widgetsForLayout(layout);
+    const auto legacyBearing = std::find_if(legacyWidgets.cbegin(), legacyWidgets.cend(), [](const QVariant &entry) {
+        return entry.toMap().value(QStringLiteral("id")).toString() == QLatin1String("trueBearing");
+    });
+    QVERIFY(legacyBearing != legacyWidgets.cend());
+    QCOMPARE(legacyBearing->toMap().value(QStringLiteral("placement")).toString(), QStringLiteral("right"));
+    QVERIFY(!settings.contains(QStringLiteral("widgets/default/placement/trueBearing")));
+    auto *rightPanel = item("configureScreenPanel-right");
+    QVERIFY(rightPanel);
+    int rightCount = 0;
+    for (const auto &widget : legacyWidgets) {
+        const auto values = widget.toMap();
+        if (values.value(QStringLiteral("placement")).toString() == QLatin1String("right")
+            && values.value(QStringLiteral("enabled")).toBool())
+            ++rightCount;
+    }
+    QCOMPARE(rightPanel->property("text").toString(), QStringLiteral("Right panel: %1").arg(rightCount));
     int expectedCount = 0;
     for (const auto &widget : profiles.widgetsForLayout(layout)) {
         const auto values = widget.toMap();
