@@ -380,8 +380,8 @@ void LocationTest::updatesViewAngleCompass()
     location.beginSimulation();
     QGeoPositionInfo fix(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc());
     location.setSimulatedFix(fix);
-    QVERIFY(factory.backend);
-    QCOMPARE(factory.backend->starts, 1);
+    QTRY_VERIFY(factory.backend);
+    QTRY_COMPARE(factory.backend->starts, 1);
     factory.backend->report(90);
     QCOMPARE(map.compassHeading(), 90.0);
     QCOMPARE(map.orientation(), MapView::NorthUp);
@@ -457,6 +457,7 @@ void LocationTest::rendersViewAngleCompass()
     fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 20);
     location.setSimulatedFix(fix);
     QTRY_VERIFY(factory.backend);
+    QTRY_COMPARE(factory.backend->starts, 1);
     for (const auto palette : {MapView::Day, MapView::Night}) {
         map->setPalette(palette);
         const auto suffix = palette == MapView::Day ? QStringLiteral("day") : QStringLiteral("night");
