@@ -6,6 +6,8 @@
 
 #include <functional>
 
+#include "settings/SetupInventory.h"
+
 class QObject;
 
 // Owns the storage lock and the private, per-configuration activation endpoint.
@@ -20,12 +22,18 @@ public:
                       const QStringList &actions, const QByteArray &token);
     void setReady(QObject *context, Handler handler);
     void release();
+    // Advisory only; this does not authorize setup or storage access.
+    SetupInventory inspectOwnedSetup() const;
 
 private:
+    friend class ActivationLifetimeTest;
     void accept(QObject *context, const Handler &handler);
 
     QString m_configDir;
     QString m_socketName;
     QLockFile m_lock;
     QLocalServer m_server;
+    quint64 m_rootDevice = 0, m_rootInode = 0, m_lockDevice = 0, m_lockInode = 0;
+    bool m_identityCaptured = false;
+    bool m_owner = false;
 };
