@@ -34,6 +34,7 @@ private slots:
     void hudStatusAndOverlapTouch_data();
     void hudStatusAndOverlapTouch();
     void showsLiveLocationWidgets();
+    void appliesProfileAngleToLiveBearing();
     void showsSatelliteStatusWithTouch();
     void orientsMapWithTouchAndBearing();
     void selectsMapOrientationOnDesktop();
