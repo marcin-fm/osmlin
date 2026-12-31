@@ -448,6 +448,14 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QCOMPARE(page->property("overviewRevision").toInt(), beforeKeyboardClear + 1);
     tap(sceneCenter(item("editTrackActivity")));
     QTRY_VERIFY(popup->property("opened").toBool());
+    QVERIFY(item("searchTrackActivities")->setProperty("text", QStringLiteral("Car")));
+    QTRY_VERIFY(item("trackActivity-car") && item("trackActivity-car")->isVisible());
+    QVERIFY(CheckedTouch::tapControl(window, touch, item("trackActivity-car")));
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
+    QCOMPARE(page->property("entryIdentity"), identity);
+    tap(sceneCenter(item("editTrackActivity")));
+    QTRY_VERIFY(popup->property("opened").toBool());
     none = item("clearTrackActivity");
     QVERIFY(none);
     accessibleNone = QAccessible::queryAccessibleInterface(none);
@@ -456,6 +464,8 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     accessibleNone->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
     QTRY_VERIFY(!popup->property("visible").toBool());
     QCOMPARE(page->property("overviewRevision").toInt(), beforeAccessibleClear + 1);
+    QCOMPARE(page->property("entryIdentity"), identity);
+    QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QString());
     tap(sceneCenter(item("editTrackActivity")));
     QTRY_VERIFY(popup->property("opened").toBool());
     QVERIFY(item("searchTrackActivities")->setProperty("text", QStringLiteral("Off-Road")));
