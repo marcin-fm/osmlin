@@ -255,6 +255,42 @@ bool ApplicationProfiles::moveWidgetInPanel(const QString &id, int offset, const
     return false;
 }
 
+bool ApplicationProfiles::moveVisibleWidgetInPanel(const QString &id, int offset, const QString &layout)
+{
+    if ((offset != -1 && offset != 1)
+        || (layout != QLatin1String("portrait") && layout != QLatin1String("landscape")))
+        return false;
+    const auto entries = widgetsForLayout(layout);
+    QStringList order;
+    QStringList visible;
+    QString panel;
+    for (const auto &entry : entries) {
+        const auto values = entry.toMap();
+        if (!values.contains(QStringLiteral("placement")))
+            continue;
+        order.append(values.value(QStringLiteral("id")).toString());
+        if (order.last() == id && values.value(QStringLiteral("enabled")).toBool())
+            panel = values.value(QStringLiteral("placement")).toString();
+    }
+    if (panel.isEmpty())
+        return false;
+    for (const auto &entry : entries) {
+        const auto values = entry.toMap();
+        if (values.value(QStringLiteral("placement")).toString() == panel
+            && values.value(QStringLiteral("enabled")).toBool())
+            visible.append(values.value(QStringLiteral("id")).toString());
+    }
+    const int from = visible.indexOf(id);
+    const int to = from + offset;
+    if (from < 0 || to < 0 || to >= visible.size())
+        return false;
+    order.swapItemsAt(order.indexOf(id), order.indexOf(visible.at(to)));
+    const auto key = widgetKey(QStringLiteral("panelOrder/") + layout);
+    m_settings.setValue(key, mergeWidgetOrder(m_settings.value(key).toStringList(), order));
+    emit widgetsChanged();
+    return true;
+}
+
 bool ApplicationProfiles::setWidgetVisible(const QString &id, bool visible)
 {
     const auto *widget = findWidget(id);

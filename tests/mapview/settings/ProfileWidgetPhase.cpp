@@ -84,6 +84,8 @@ void editAndResetProfileWidgets(QQuickWindow *window, QPointingDevice *touch,
     QVERIFY(pageViewport->contains(pageViewport->mapFromScene(sceneCenter(item("editWidgetPanelOrder")))));
     QVERIFY(tap("editWidgetPanelOrder"));
     QTRY_VERIFY(item("editWidgetPanelOrder")->property("checked").toBool());
+    QTRY_VERIFY(item("widgetPanelTab-right") && item("widgetPanelTab-right")->property("checked").toBool());
+    QTRY_COMPARE(item("widgetLayoutChoice")->property("currentValue").toString(), QStringLiteral("portrait"));
     QTRY_VERIFY(item("panelMoveUp-battery") && item("panelMoveUp-battery")->isVisible());
     QVERIFY(tap("widgetPanelTab-left"));
     QTRY_VERIFY(item("widgetPanelTab-left")->property("checked").toBool());
