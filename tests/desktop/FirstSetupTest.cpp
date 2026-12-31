@@ -1,4 +1,5 @@
 #include "settings/FirstSetup.h"
+#include "storage/StorageLocation.h"
 
 #include <QDirIterator>
 #include <QtTest>
@@ -244,10 +245,119 @@ private slots:
         }
     }
 
+    void lateOwnershipLoss()
+    {
+        for (auto boundary : {Step::Preferences, Step::Completed}) {
+            QTemporaryDir root;
+            QVERIFY(prepare(root.path()));
+            const auto dir = root.filePath("config");
+            DesktopActivation owner(dir);
+            QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+            FirstSetup stale(owner, dir);
+            bool reacquired = false;
+            const auto result = setup(root.path(), owner, [](auto, auto) { return true; }, [&](Step step, int) {
+                if (step == boundary) {
+                    owner.release();
+                    reacquired = owner.startForSetup(false, false, {}, {}, {}) == DesktopActivation::StartResult::Owner;
+                }
+                return true;
+            });
+            QVERIFY(reacquired);
+            const bool completed = boundary == Step::Completed;
+            QCOMPARE(result, completed ? Result::DurabilityUnknown : Result::Recovery);
+            QVERIFY(bytes(dir + "/setup-v1.json").contains(completed ? "\"completed\"" : "\"pending\""));
+            QVERIFY(!bytes(dir + "/settings-v1.ini").isEmpty());
+            const auto before = snapshot(root.path());
+            QCOMPARE(stale.reopen(), Result::Recovery);
+            QCOMPARE(FirstSetup(owner, dir).reopen(), completed ? Result::Completed : Result::Recovery);
+            QCOMPARE(snapshot(root.path()), before);
+        }
+    }
+
+    void freshDefaultsRequireBlankStorage()
+    {
+        QTemporaryDir root;
+        QVERIFY(prepare(root.path()));
+        const auto dir = root.filePath("config");
+        const auto expected = root.filePath("data/osmlin");
+        DesktopActivation owner(dir);
+        QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+        const FirstSetup transaction(owner, dir);
+        const auto sync = [](Step, int) { return true; };
+        const auto accept = [](auto, auto) { return true; };
+        const auto reject = [&](const QString &path) {
+            const auto before = snapshot(root.path());
+            QCOMPARE(transaction.createDefaults(path, accept, sync), Result::Conflict);
+            QCOMPARE(snapshot(root.path()), before);
+        };
+        const auto initial = snapshot(root.path());
+        bool pathsShown = false;
+        QCOMPARE(transaction.createDefaults(expected, [&](QString data, QString media) {
+            pathsShown = data == expected && media == expected + "/avnotes";
+            return false;
+        }, sync), Result::Cancelled);
+        QVERIFY(pathsShown);
+        QCOMPARE(snapshot(root.path()), initial);
+        reject(root.filePath("missing/osmlin"));
+        reject(root.filePath("data/other"));
+        reject(dir + "/osmlin");
+        QVERIFY(QDir().mkdir(expected));
+        reject(expected);
+        QVERIFY(QDir().rmdir(expected));
+        QFile unknown(dir + "/unknown");
+        QVERIFY(unknown.open(QFile::WriteOnly));
+        QCOMPARE(unknown.write("keep"), 4);
+        unknown.close();
+        reject(expected);
+        QVERIFY(unknown.remove());
+        bool pendingFirst = false;
+        QCOMPARE(transaction.createDefaults(expected, accept, [&](Step step, int) {
+            if (step == Step::Pending)
+                pendingFirst = !QFileInfo::exists(expected) && bytes(dir + "/setup-v1.json").contains("\"pending\"");
+            return false;
+        }), Result::DurabilityUnknown);
+        QVERIFY(pendingFirst);
+        QVERIFY(!QFileInfo::exists(expected));
+        reject(expected);
+    }
+
+    void vanishedDefaultsAreNeverRecreated()
+    {
+        for (const QString &suffix : {QString(), QString("/avnotes")}) {
+            QTemporaryDir root;
+            QVERIFY(prepare(root.path()));
+            const auto dir = root.filePath("config");
+            const auto expected = root.filePath("data/osmlin");
+            DesktopActivation owner(dir);
+            QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+            const FirstSetup transaction(owner, dir);
+            const auto accept = [](auto, auto) { return true; };
+            const auto sync = [](Step, int) { return true; };
+            QCOMPARE(transaction.createDefaults(expected, accept, sync), Result::Completed);
+            const auto path = expected + suffix;
+            QVERIFY(QDir().rename(path, path + "-old"));
+            for (int replacement = 0; replacement < 3; ++replacement) {
+                if (replacement == 1)
+                    QVERIFY(QFile::link(path + "-old", path));
+                if (replacement == 2) {
+                    QVERIFY(QFile::remove(path));
+                    QVERIFY(QDir().mkpath(expected + "/avnotes"));
+                }
+                const auto before = snapshot(root.path());
+                QCOMPARE(transaction.reopen(expected), Result::Recovery);
+                QCOMPARE(transaction.createDefaults(expected, accept, sync), Result::Conflict);
+                QCOMPARE(snapshot(root.path()), before);
+            }
+        }
+    }
+
     void interruptedSetup()
     {
-        const auto action = qEnvironmentVariable("OSMLIN_SETUP_TEST_ACTION");
+        auto action = qEnvironmentVariable("OSMLIN_SETUP_TEST_ACTION");
         if (!action.isEmpty()) {
+            const bool defaults = action.startsWith("default-");
+            if (defaults)
+                action.remove(0, 8);
             QFile input;
             QVERIFY(input.open(stdin, QIODevice::ReadOnly));
             const auto root = QString::fromUtf8(input.readAll());
@@ -256,26 +366,41 @@ private slots:
             const auto dir = root + "/config";
             DesktopActivation owner(dir);
             QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+            const auto defaultPath = root + "/data/osmlin";
             if (action.startsWith("read")) {
                 const auto expected = action == "read-complete" ? Result::Completed : Result::Recovery;
-                QCOMPARE(FirstSetup(owner, dir).reopen(), expected);
+                QCOMPARE(FirstSetup(owner, dir).reopen(defaults ? defaultPath : QString()), expected);
+                if (defaults && expected == Result::Completed) {
+                    QSettings settings(dir + "/settings-v1.ini", QSettings::IniFormat);
+                    QVERIFY(!settings.contains("storage/media"));
+                    QVERIFY(!settings.contains("storage/mediaDevice"));
+                    StorageLocation locations(settings, defaultPath);
+                    QCOMPARE(locations.dataPath(), defaultPath);
+                    QCOMPARE(locations.mediaPath(), defaultPath + "/avnotes");
+                    QVERIFY(QFileInfo(locations.mediaPath()).isDir());
+                }
                 qInfo("REOPEN_CHECKED");
                 return;
             }
-            const auto result = setup(root, owner, [](auto, auto) { return true; }, [&](Step step, int fd) {
+            const auto sync = [&](Step step, int fd) {
                 if (action == "interrupt-" + QString::number(int(step))) {
                     if (::fsync(fd) == 0)
                         ::_exit(42);
                     return false;
                 }
                 return action != "fail-" + QString::number(int(step));
-            });
+            };
+            const auto consent = [](auto, auto) { return true; };
+            const auto result = defaults ? FirstSetup(owner, dir).createDefaults(defaultPath, consent, sync)
+                                         : setup(root, owner, consent, sync);
             QCOMPARE(result, action.startsWith("fail") ? Result::DurabilityUnknown : Result::Completed);
             qInfo("WRITE_CHECKED");
             return;
         }
         for (const auto &stage : {"interrupt-0", "interrupt-1", "interrupt-2",
-                                  "fail-0", "fail-1", "fail-2", "normal"}) {
+                                  "fail-0", "fail-1", "fail-2", "normal",
+                                  "default-interrupt-0", "default-interrupt-3", "default-interrupt-4",
+                                  "default-interrupt-1", "default-interrupt-2", "default-normal"}) {
             QTemporaryDir home(QDir::tempPath() + "/osmlin-first-setup-test-XXXXXX");
             QVERIFY(prepare(home.path()));
             const auto dir = home.filePath("config");
@@ -304,27 +429,34 @@ private slots:
             if (QTest::currentTestFailed())
                 return;
             const auto original = bytes(record);
-            const bool completed = operation.endsWith('2') || operation == "normal";
+            const bool defaults = operation.startsWith("default-");
+            const bool completed = operation.endsWith('2') || operation.endsWith("normal");
             QVERIFY(original.contains(completed ? "\"completed\"" : "\"pending\""));
-            QCOMPARE(QFileInfo::exists(config), !operation.endsWith('0'));
-            if (operation == "normal") {
+            QCOMPARE(QFileInfo::exists(config), completed || operation.endsWith('1'));
+            if (defaults) {
+                QCOMPARE(QFileInfo(home.filePath("data/osmlin")).isDir(), !operation.endsWith('0'));
+                QCOMPARE(QFileInfo(home.filePath("data/osmlin/avnotes")).isDir(),
+                         !operation.endsWith('0') && !operation.endsWith('3'));
+            }
+            if (operation.endsWith("normal")) {
                 QSettings settings(config, QSettings::IniFormat);
                 settings.setValue("unrelated/key", "preserved");
                 settings.sync();
                 QCOMPARE(settings.status(), QSettings::NoError);
             }
             const auto prefs = bytes(config);
-            run(completed ? "read-complete" : "read-recovery");
+            const QString prefix = defaults ? QStringLiteral("default-") : QString();
+            run(prefix + (completed ? "read-complete" : "read-recovery"));
             QCOMPARE(bytes(record), original);
             QCOMPARE(bytes(config), prefs);
-            if (operation == "normal") {
+            if (operation.endsWith("normal")) {
                 {
                     QSettings replacement(config, QSettings::IniFormat);
                     replacement.setValue("setup/id", "different");
                     replacement.sync();
                 }
                 const auto changed = bytes(config);
-                run("read-recovery");
+                run(prefix + "read-recovery");
                 QCOMPARE(bytes(config), changed);
                 QCOMPARE(bytes(record), original);
             }

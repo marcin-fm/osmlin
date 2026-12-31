@@ -10,13 +10,13 @@
 #include <QUuid>
 
 // Draft first-install protocol for cooperating instances in a private directory.
-// Only separate, already existing, explicitly confirmed folders are supported.
+// Supports either separate confirmed folders or fresh default data and derived media.
 // No legacy adoption, migration, automatic repair or application startup here.
 class FirstSetup
 {
 public:
     enum class Result { Cancelled, Conflict, Recovery, DurabilityUnknown, Completed };
-    enum class Step { Pending, Preferences, Completed };
+    enum class Step { Pending, Preferences, Completed, DataCreated, MediaCreated };
     using Selection = StorageRecoverySelection;
     using Confirm = std::function<bool(const Selection &, const Selection &)>;
     using Sync = std::function<bool(Step, int)>;
@@ -49,8 +49,82 @@ public:
             return Result::Conflict;
         if (!syncDirectory(Step::Pending, dir) || ::fsync(dir))
             return Result::DurabilityUnknown;
+        return finish(dir, id, pending, data, media, &review, {}, syncDirectory);
+    }
+
+    // The caller supplies the expected AppDataLocation, independent of the record.
+    // Do not infer consent for pre-existing data, even an empty directory.
+    Result createDefaults(const QString &expected, const std::function<bool(QString, QString)> &confirm,
+                          const Sync &syncDirectory) const
+    {
+        const auto parent = inspectRecoverySelection(QFileInfo(expected).absolutePath());
+        const auto mediaPath = expected + "/avnotes";
+        const auto absent = [&] {
+            struct stat info {};
+            return owned() && expected == parent.candidate.path + "/osmlin"
+                && !recoveryPathsOverlap(m_root, expected)
+                && recoverySelectionUnchanged(parent, inspectRecoverySelection(parent.candidate.path))
+                && ::lstat(QFile::encodeName(expected).constData(), &info) == -1 && errno == ENOENT;
+        };
+        const auto fresh = [&] { return absent() && m_owner.inspectOwnedSetup() == SetupInventory::Empty; };
+        if (!fresh())
+            return Result::Conflict;
+        if (!confirm(expected, mediaPath))
+            return Result::Cancelled;
+        if (!fresh())
+            return Result::Conflict;
+        const int dir = openDirectory(m_root);
+        const int base = openDirectory(parent.candidate.path);
+        const auto closeDirs = qScopeGuard([&] {
+            if (dir >= 0) ::close(dir);
+            if (base >= 0) ::close(base);
+        });
+        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto pending = QJsonDocument(QJsonObject{{"id", id}, {"state", "pending"},
+            {"file", config}, {"mode", "fresh-defaults"}, {"parent", location(parent)},
+            {"data", expected}, {"media", mediaPath}}).toJson(QJsonDocument::Compact);
+        if (dir < 0 || base < 0 || !fresh() || !publish(dir, pending, false))
+            return Result::Conflict;
+        if (!syncDirectory(Step::Pending, dir) || ::fsync(dir))
+            return Result::DurabilityUnknown;
+        if (!absent() || readRecord() != pending || ::mkdirat(base, "osmlin", 0700))
+            return Result::Recovery;
+        const int folder = openDirectory(expected);
+        if (folder < 0)
+            return Result::Recovery;
+        const auto closeFolder = qScopeGuard([&] { ::close(folder); });
+        const auto data = inspectRecoverySelection(expected);
+        if (::fsync(folder) || ::fsync(base) || !syncDirectory(Step::DataCreated, base))
+            return Result::DurabilityUnknown;
+        if (!owned() || readRecord() != pending || data.deviceId != parent.deviceId
+            || !recoverySelectionUnchanged(parent, inspectRecoverySelection(parent.candidate.path))
+            || !recoverySelectionUnchanged(data, inspectRecoverySelection(expected))
+            || ::mkdirat(folder, "avnotes", 0700))
+            return Result::Recovery;
+        const auto media = inspectRecoverySelection(mediaPath);
+        const int notes = openDirectory(mediaPath);
+        if (notes < 0)
+            return Result::Recovery;
+        const auto closeNotes = qScopeGuard([&] { ::close(notes); });
+        if (::fsync(notes) || ::fsync(folder) || !syncDirectory(Step::MediaCreated, folder))
+            return Result::DurabilityUnknown;
+        return finish(dir, id, pending, data, media, nullptr, expected, syncDirectory);
+    }
+
+private:
+    static int openDirectory(const QString &path)
+    {
+        return ::open(QFile::encodeName(path).constData(), O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC);
+    }
+
+    Result finish(int dir, const QString &id, const QByteArray &pending, const Selection &data,
+                  const Selection &media, StorageRecoveryReview *review, const QString &expected,
+                  const Sync &syncDirectory) const
+    {
+        const bool derived = !expected.isEmpty();
         const auto stillPending = [&] {
-            return valid(data, media) && review.reviewed() && review.review(data, media)
+            return valid(data, media, expected)
+                && (derived || (review && review->reviewed() && review->review(data, media)))
                 && readRecord() == pending;
         };
         if (!stillPending())
@@ -66,23 +140,26 @@ public:
             settings.setValue("setup/id", id);
             settings.setValue("storage/data", data.candidate.path);
             settings.setValue("storage/dataDevice", data.candidate.device);
-            settings.setValue("storage/media", media.candidate.path);
-            settings.setValue("storage/mediaDevice", media.candidate.device);
+            if (!derived) {
+                settings.setValue("storage/media", media.candidate.path);
+                settings.setValue("storage/mediaDevice", media.candidate.device);
+            }
             settings.sync();
             if (settings.status() != QSettings::NoError)
                 return Result::Recovery;
         }
         if (!syncFile(dir, config) || !syncDirectory(Step::Preferences, dir) || ::fsync(dir))
             return Result::DurabilityUnknown;
-        if (!stillPending() || !matches(id, data, media)
-            || !publish(dir, record(id, data, media, true), true))
+        if (!stillPending() || !matches(id, data, media, derived)
+            || !publish(dir, record(id, data, media, true, derived), true))
             return Result::Recovery;
         if (!syncDirectory(Step::Completed, dir) || !owned() || ::fsync(dir))
             return Result::DurabilityUnknown;
-        return reopen();
+        return reopen(expected);
     }
 
-    Result reopen() const
+public:
+    Result reopen(const QString &expected = {}) const
     {
         if (!owned())
             return Result::Recovery;
@@ -93,7 +170,9 @@ public:
             return Result::Recovery;
         const auto data = inspectRecoverySelection(object.value("data").toObject().value("path").toString());
         const auto media = inspectRecoverySelection(object.value("media").toObject().value("path").toString());
-        if (!valid(data, media) || bytes != record(id, data, media, true) || !matches(id, data, media))
+        const bool derived = !expected.isEmpty();
+        if (!valid(data, media, expected) || bytes != record(id, data, media, true, derived)
+            || !matches(id, data, media, derived))
             return Result::Recovery;
         const int dir = ::open(QFile::encodeName(m_root).constData(), O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC);
         if (dir < 0)
@@ -101,7 +180,7 @@ public:
         const auto closeDir = qScopeGuard([dir] { ::close(dir); });
         if (!syncFile(dir, config) || !syncFile(dir, state) || ::fsync(dir))
             return Result::DurabilityUnknown;
-        return valid(data, media) && readRecord() == bytes && matches(id, data, media)
+        return valid(data, media, expected) && readRecord() == bytes && matches(id, data, media, derived)
             ? Result::Completed : Result::Recovery;
     }
 
@@ -122,9 +201,12 @@ private:
             && info.st_uid == ::geteuid() && !(info.st_mode & 0077);
     }
 
-    bool valid(const Selection &data, const Selection &media) const
+    bool valid(const Selection &data, const Selection &media, const QString &expected = {}) const
     {
-        return owned() && !recoveryPathsOverlap(data.candidate.path, media.candidate.path)
+        const bool paths = expected.isEmpty() ? !recoveryPathsOverlap(data.candidate.path, media.candidate.path)
+            : data.candidate.path == expected && media.candidate.path == expected + "/avnotes"
+                && data.deviceId == media.deviceId && data.candidate.device == media.candidate.device;
+        return owned() && paths
             && !recoveryPathsOverlap(m_root, data.candidate.path)
             && !recoveryPathsOverlap(m_root, media.candidate.path)
             && (data.deviceId != media.deviceId || data.inode != media.inode)
@@ -132,14 +214,17 @@ private:
             && recoverySelectionUnchanged(media, inspectRecoverySelection(media.candidate.path));
     }
 
-    static QByteArray record(const QString &id, const Selection &data, const Selection &media, bool completed)
+    static QJsonObject location(const Selection &item)
     {
-        const auto location = [](const Selection &item) {
-            return QJsonObject{{"path", item.candidate.path},
-                               {"device", QString::fromLatin1(item.candidate.device.toBase64())},
-                               {"dev", QString::number(item.deviceId)}, {"ino", QString::number(item.inode)}};
-        };
+        return {{"path", item.candidate.path}, {"device", QString::fromLatin1(item.candidate.device.toBase64())},
+                {"dev", QString::number(item.deviceId)}, {"ino", QString::number(item.inode)}};
+    }
+
+    static QByteArray record(const QString &id, const Selection &data, const Selection &media,
+                             bool completed, bool derived = false)
+    {
         return QJsonDocument(QJsonObject{{"id", id}, {"file", QString::fromLatin1(config)},
+            {"mode", derived ? "fresh-defaults" : "separate"},
             {"state", completed ? "completed" : "pending"}, {"data", location(data)},
             {"media", location(media)}}).toJson(QJsonDocument::Compact);
     }
@@ -160,7 +245,7 @@ private:
         return bytes.size() == file.size() && file.error() == QFile::NoError ? bytes : QByteArray{};
     }
 
-    bool matches(const QString &id, const Selection &data, const Selection &media) const
+    bool matches(const QString &id, const Selection &data, const Selection &media, bool derived) const
     {
         if (!privateFile(path(config)))
             return false;
@@ -169,8 +254,9 @@ private:
         return settings.value("setup/id").toString() == id
             && settings.value("storage/data").toString() == data.candidate.path
             && settings.value("storage/dataDevice").toByteArray() == data.candidate.device
-            && settings.value("storage/media").toString() == media.candidate.path
-            && settings.value("storage/mediaDevice").toByteArray() == media.candidate.device
+            && (derived ? !settings.contains("storage/media") && !settings.contains("storage/mediaDevice")
+                        : settings.value("storage/media").toString() == media.candidate.path
+                            && settings.value("storage/mediaDevice").toByteArray() == media.candidate.device)
             && !settings.contains("storage/pendingParent") && !settings.contains("storage/pendingMedia")
             && !settings.contains("storage/pendingDevice") && settings.status() == QSettings::NoError;
     }
