@@ -241,10 +241,27 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     auto *moveDown = item("panelMoveDown-trueBearing");
     QVERIFY(moveDown);
     QVERIFY(moveDown->isEnabled());
+    QStringList rightBefore;
+    for (const auto &widget : profiles.widgetsForLayout(layout)) {
+        const auto values = widget.toMap();
+        if (values.value(QStringLiteral("placement")).toString() == QLatin1String("right"))
+            rightBefore.append(values.value(QStringLiteral("id")).toString());
+    }
+    const auto bearingIndex = rightBefore.indexOf(QStringLiteral("trueBearing"));
+    QVERIFY(bearingIndex >= 0 && bearingIndex + 1 < rightBefore.size());
+    auto expectedRight = rightBefore;
+    expectedRight.swapItemsAt(bearingIndex, bearingIndex + 1);
     const auto beforeOrder = settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList();
     QVERIFY(CheckedTouch::tapControl(window, touch, moveDown));
     QTRY_VERIFY(settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList() != beforeOrder);
     const auto changedOrder = settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList();
+    QStringList rightAfter;
+    for (const auto &widget : profiles.widgetsForLayout(layout)) {
+        const auto values = widget.toMap();
+        if (values.value(QStringLiteral("placement")).toString() == QLatin1String("right"))
+            rightAfter.append(values.value(QStringLiteral("id")).toString());
+    }
+    QCOMPARE(rightAfter, expectedRight);
     QTRY_COMPARE(settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList()
                      .count(QStringLiteral("future_widget")), 1);
     QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
@@ -270,6 +287,13 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QCOMPARE(settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList()
                  .count(QStringLiteral("future_widget")), 1);
     QCOMPARE(settings.value(QStringLiteral("widgets/default/panelOrder/portrait")).toStringList(), changedOrder);
+    QStringList reopenedRight;
+    for (const auto &widget : profiles.widgetsForLayout(layout)) {
+        const auto values = widget.toMap();
+        if (values.value(QStringLiteral("placement")).toString() == QLatin1String("right"))
+            reopenedRight.append(values.value(QStringLiteral("id")).toString());
+    }
+    QCOMPARE(reopenedRight, expectedRight);
     QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
     QTRY_VERIFY(!layers->property("busy").toBool()
                 && layers->property("currentItem").value<QQuickItem *>() == hub);

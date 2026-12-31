@@ -19,10 +19,8 @@ Kirigami.ScrollablePage {
     signal quickActionsRequested
 
     readonly property var activeProfile: profiles.profiles.find(profile => profile.id === profiles.active)
-    readonly property var currentWidgets: {
-        const revision = profiles.widgets
-        return profiles.widgetsForLayout(mapView.width > mapView.height ? "landscape" : "portrait")
-    }
+    // Panel membership and visibility are profile-wide; only ordering differs by layout.
+    readonly property var currentWidgets: profiles.widgets
     title: qsTr("Configure screen")
     actions: Kirigami.Action {
         text: qsTr("Back")
