@@ -351,6 +351,34 @@ private slots:
         }
     }
 
+    void unexpectedSiblingsBlockProgress()
+    {
+        for (auto boundary : {Step::Pending, Step::DataCreated, Step::MediaCreated, Step::Preferences, Step::Completed}) {
+            QTemporaryDir root;
+            QVERIFY(prepare(root.path()));
+            const auto dir = root.filePath("config");
+            const auto expected = root.filePath("data/osmlin");
+            DesktopActivation owner(dir);
+            QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+            FirstSetup transaction(owner, dir);
+            QMap<QString, QByteArray> before;
+            const auto inject = [&](Step step, int) {
+                if (step != boundary)
+                    return true;
+                QFile foreign(dir + "/.unrecognized");
+                if (!foreign.open(QIODevice::NewOnly | QIODevice::WriteOnly) || foreign.write("keep") != 4)
+                    return false;
+                foreign.close();
+                before = snapshot(root.path());
+                return true;
+            };
+            QCOMPARE(transaction.createDefaults(expected, [](auto, auto) { return true; }, inject), Result::Recovery);
+            QVERIFY(!before.isEmpty());
+            QCOMPARE(transaction.reopen(expected), Result::Recovery);
+            QCOMPARE(snapshot(root.path()), before);
+        }
+    }
+
     void interruptedSetup()
     {
         auto action = qEnvironmentVariable("OSMLIN_SETUP_TEST_ACTION");
@@ -450,6 +478,39 @@ private slots:
             run(prefix + (completed ? "read-complete" : "read-recovery"));
             QCOMPARE(bytes(record), original);
             QCOMPARE(bytes(config), prefs);
+            if (operation == "default-normal") {
+                for (const auto name : {"setup-v1.next", "settings-v2.ini", ".backup", "osmlin.conf"}) {
+                    QFile sibling(dir + "/" + name);
+                    QVERIFY(sibling.open(QIODevice::NewOnly | QIODevice::WriteOnly));
+                    QCOMPARE(sibling.write("preserve"), 8);
+                    sibling.close();
+                    const auto before = snapshot(home.path());
+                    run("default-read-recovery");
+                    QCOMPARE(snapshot(home.path()), before);
+                    QVERIFY(sibling.remove());
+                }
+                const auto media = home.filePath("data/osmlin/avnotes");
+                QFile keep(media + "/original.jpg");
+                QVERIFY(keep.open(QIODevice::NewOnly | QIODevice::WriteOnly));
+                QCOMPARE(keep.write("synthetic"), 9);
+                keep.close();
+                QVERIFY(QDir().rename(media, media + "-saved"));
+                for (int replacement = 0; replacement < 3; ++replacement) {
+                    if (replacement == 1)
+                        QVERIFY(QFile::link(media + "-saved", media));
+                    if (replacement == 2) {
+                        QVERIFY(QFile::remove(media));
+                        QVERIFY(QDir().mkdir(media));
+                    }
+                    const auto before = snapshot(home.path());
+                    run("default-read-recovery");
+                    QCOMPARE(snapshot(home.path()), before);
+                    QCOMPARE(bytes(media + "-saved/original.jpg"), QByteArray("synthetic"));
+                }
+                QVERIFY(QDir().rmdir(media));
+                QVERIFY(QDir().rename(media + "-saved", media));
+                run("default-read-complete");
+            }
             if (operation.endsWith("normal")) {
                 {
                     QSettings replacement(config, QSettings::IniFormat);

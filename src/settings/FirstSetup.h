@@ -87,7 +87,8 @@ public:
             return Result::Conflict;
         if (!syncDirectory(Step::Pending, dir) || ::fsync(dir))
             return Result::DurabilityUnknown;
-        if (!absent() || readRecord() != pending || ::mkdirat(base, "osmlin", 0700))
+        if (!absent() || !inventoryMatches(SetupFiles::Pending) || readRecord() != pending
+            || ::mkdirat(base, "osmlin", 0700))
             return Result::Recovery;
         const int folder = openDirectory(expected);
         if (folder < 0)
@@ -96,7 +97,7 @@ public:
         const auto data = inspectRecoverySelection(expected);
         if (::fsync(folder) || ::fsync(base) || !syncDirectory(Step::DataCreated, base))
             return Result::DurabilityUnknown;
-        if (!owned() || readRecord() != pending || data.deviceId != parent.deviceId
+        if (!inventoryMatches(SetupFiles::Pending) || readRecord() != pending || data.deviceId != parent.deviceId
             || !recoverySelectionUnchanged(parent, inspectRecoverySelection(parent.candidate.path))
             || !recoverySelectionUnchanged(data, inspectRecoverySelection(expected))
             || ::mkdirat(folder, "avnotes", 0700))
@@ -127,7 +128,7 @@ private:
                 && (derived || (review && review->reviewed() && review->review(data, media)))
                 && readRecord() == pending;
         };
-        if (!stillPending())
+        if (!stillPending() || !inventoryMatches(SetupFiles::Pending))
             return Result::Recovery;
         const int reserved = ::openat(dir, config, O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC | O_WRONLY, 0600);
         if (reserved < 0)
@@ -150,7 +151,7 @@ private:
         }
         if (!syncFile(dir, config) || !syncDirectory(Step::Preferences, dir) || ::fsync(dir))
             return Result::DurabilityUnknown;
-        if (!stillPending() || !matches(id, data, media, derived)
+        if (!stillPending() || !inventoryMatches(SetupFiles::Preferences) || !matches(id, data, media, derived)
             || !publish(dir, record(id, data, media, true, derived), true))
             return Result::Recovery;
         if (!syncDirectory(Step::Completed, dir) || !owned() || ::fsync(dir))
@@ -161,7 +162,7 @@ private:
 public:
     Result reopen(const QString &expected = {}) const
     {
-        if (!owned())
+        if (!inventoryMatches(SetupFiles::Preferences))
             return Result::Recovery;
         const auto bytes = readRecord();
         const auto object = QJsonDocument::fromJson(bytes).object();
@@ -180,7 +181,8 @@ public:
         const auto closeDir = qScopeGuard([dir] { ::close(dir); });
         if (!syncFile(dir, config) || !syncFile(dir, state) || ::fsync(dir))
             return Result::DurabilityUnknown;
-        return valid(data, media, expected) && readRecord() == bytes && matches(id, data, media, derived)
+        return inventoryMatches(SetupFiles::Preferences) && valid(data, media, expected)
+            && readRecord() == bytes && matches(id, data, media, derived)
             ? Result::Completed : Result::Recovery;
     }
 
@@ -191,6 +193,11 @@ private:
     const quint64 m_generation;
     QString m_root;
     QString path(const char *name) const { return QDir(m_root).filePath(QString::fromLatin1(name)); }
+
+    bool inventoryMatches(SetupFiles files) const
+    {
+        return owned() && m_owner.inspectOwnedSetup(files) == SetupInventory::Empty;
+    }
 
     bool owned() const
     {

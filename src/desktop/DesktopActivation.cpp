@@ -92,11 +92,11 @@ bool DesktopActivation::ownsSetupDirectory(const QString &root) const
         && lockDevice == m_lockDevice && lockInode == m_lockInode;
 }
 
-SetupInventory DesktopActivation::inspectOwnedSetup() const
+SetupInventory DesktopActivation::inspectOwnedSetup(SetupFiles expected) const
 {
     if (!ownsSetupDirectory(m_configDir))
         return SetupInventory::Unavailable;
-    const auto result = inspectLockedSetupInventory(QFile::encodeName(m_configDir), m_lock);
+    const auto result = inspectLockedSetupInventory(QFile::encodeName(m_configDir), m_lock, expected);
     return ownsSetupDirectory(m_configDir) ? result : SetupInventory::Unavailable;
 }
 

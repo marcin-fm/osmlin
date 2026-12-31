@@ -11,10 +11,12 @@
 // Advisory inventory only. An empty inventory does not authorize creation:
 // parent trust, legacy locations, data and explicit consent need separate checks.
 enum class SetupInventory { Empty, Review, Unavailable };
+enum class SetupFiles { None, Pending, Preferences };
 
 template<typename ReadEntry>
 inline SetupInventory inspectSetupInventoryWith(const QByteArray &root, ReadEntry readEntry,
-                                                const QLockFile *ownedLock = nullptr)
+                                                const QLockFile *ownedLock = nullptr,
+                                                SetupFiles expected = SetupFiles::None)
 {
     if (root.isEmpty() || !root.startsWith('/') || root.contains('\0')
         || (root.size() > 1 && root.endsWith('/')))
@@ -56,6 +58,11 @@ inline SetupInventory inspectSetupInventoryWith(const QByteArray &root, ReadEntr
             sawLock = true;
             continue;
         }
+        // Only the transaction may validate the contents of these files.
+        if (ownedLock && expected != SetupFiles::None && name == "setup-v1.json")
+            continue;
+        if (ownedLock && expected == SetupFiles::Preferences && name == "settings-v1.ini")
+            continue;
         // Unknown, case-equivalent and scratch names are not evidence of a fresh setup.
         result = SetupInventory::Review;
     }
@@ -72,7 +79,8 @@ inline SetupInventory inspectSetupInventory(const QByteArray &root)
 
 // Advisory only: caller must also establish parent trust and retain the actual
 // application lock throughout inspection and all subsequent operations.
-inline SetupInventory inspectLockedSetupInventory(const QByteArray &root, const QLockFile &lock)
+inline SetupInventory inspectLockedSetupInventory(const QByteArray &root, const QLockFile &lock,
+                                                  SetupFiles expected = SetupFiles::None)
 {
-    return inspectSetupInventoryWith(root, [](DIR *dir) { return ::readdir(dir); }, &lock);
+    return inspectSetupInventoryWith(root, [](DIR *dir) { return ::readdir(dir); }, &lock, expected);
 }

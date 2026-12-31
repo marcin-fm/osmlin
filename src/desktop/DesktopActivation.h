@@ -25,7 +25,7 @@ public:
     void setReady(QObject *context, Handler handler);
     void release();
     // Advisory only; this does not authorize setup or storage access.
-    SetupInventory inspectOwnedSetup() const;
+    SetupInventory inspectOwnedSetup(SetupFiles expected = SetupFiles::None) const;
     bool ownsSetupDirectory(const QString &root) const;
     quint64 setupGeneration() const { return m_identityCaptured ? m_generation : 0; }
 
