@@ -110,14 +110,21 @@ is dark, palette handling is left to the platform. An explicit Qt Quick style,
 configuration file, platform theme, or palette takes precedence. Set
 `OSMLIN_FOLLOW_SYSTEM_PALETTE=0` to disable this automatic handling.
 
-For visual comparison, launch a native build or Fedora test RPM with
-`OSMLIN_BREEZE_PREVIEW=dark osmlin` (or `light` to cross-check). This selects the
-same Breeze controls and color scheme as the Flatpak without changing desktop
-settings. On Fedora, install `qqc2-breeze-style` and `plasma-breeze-common` if
-running an unpackaged build; the RPM requires both. On desktop, use a
-phone-sized viewport and set `QT_QUICK_CONTROLS_MOBILE=1` to match Kirigami's
-phone layout. Compare the same page and UI state on both devices, and scroll
-through each relevant menu and dialog to check the controls below the fold.
+For design work, GUI tests, previews and screenshots, always check **KDE
+Breeze (light) and Breeze Dark**. On Fedora the RPM requires `qqc2-breeze-style`
+and `plasma-breeze-common`; install both for an unpackaged build. In separate
+sessions with matching data and no Qt style overrides, run:
+
+```sh
+OSMLIN_BREEZE_PREVIEW=light osmlin
+OSMLIN_BREEZE_PREVIEW=dark osmlin
+```
+
+For phone layouts use `QT_QUICK_CONTROLS_MOBILE=1` and a phone-sized viewport;
+leave it unset on desktop. [Verify the effective theme](#verify-the-effective-theme)
+before using the results. Compare the same page and control states, scroll each
+menu and dialog to the end and check the icons. Keep Android references native.
+
 Maps downloaded through **Offline maps** are loaded together. The **Local** tab can back up a map to take it offline, restore it, or delete either copy.
 If you move the build or run it on another machine with compatible Qt/Kirigami and system libraries, keep `osmlin`, `core/libOsmAndCore_shared.so`, `resources/libOsmAndCore_ResourcesBundle_shared.so`, and `resources/proj/proj.db` together in the same directory layout.
 
@@ -249,9 +256,34 @@ Profile archive GUI cases can be selected with `scripts/test suite profile-archi
 
 The tests load the Kirigami window with upstream `.obf` fixtures and exercise mouse and multitouch input, including map updates, backups, restores, and delete confirmation. The download tests cover date matching, cancellation, preserving existing maps on failed updates, and conflicting local copies. Set `OSMLIN_TEST_MAP` to use another local `.obf` for general map tests, and `OSMLIN_TEST_SCREENSHOTS` to an existing directory to save desktop and phone-size captures.
 
-Prefix a focused visual test with `OSMLIN_BREEZE_PREVIEW=dark` to use the same
-palette and style. Open and scroll the relevant menus and dialogs all the way
-down and inspect what appears between the first and last views.
+#### Verify the effective theme
+
+Run each affected GUI test with both preview settings. This initial check
+compares the application palette with KDE's installed scheme and checks map
+day and night behavior:
+
+```sh
+OSMLIN_BREEZE_PREVIEW=light scripts/test case previewAppTheme
+OSMLIN_BREEZE_PREVIEW=dark scripts/test case previewAppTheme
+```
+
+Check the process that draws the UI as well. After the window loads, use a
+debugger or test probe to verify:
+
+* `QQuickStyle::name()` is `org.kde.breeze`. With `QML_IMPORT_TRACE=1`, confirm
+  that a Qt Quick Controls Button resolves to `org/kde/breeze/Button.qml`.
+* `qApp->property("KDE_COLOR_SCHEME_PATH")` points to `BreezeLight.colors` or
+  `BreezeDark.colors`, [the owned scheme](../src/desktop/EffectiveColorScheme.h)
+  matches, and `QIcon::themeName()` is `breeze` or `breeze-dark`. The platform
+  color hint can be unknown.
+* Compare Qt's active Window, WindowText and Highlight colors with the installed
+  scheme and Kirigami's background, text and highlight in the Window color set.
+  Use an item attached to that window.
+
+If a style falls back or a check is missing, record the failure, correct the
+environment and repeat both runs before using screenshots or making design
+decisions. Verify test fixtures separately from the app. Keep tests of portal
+and automatic palette handling in their required environments.
 
 For the contour and offline Wikipedia integration tests, set `OSMLIN_TEST_MONACO` to the standard Monaco OBF and `OSMLIN_TEST_CONTOURS` and `OSMLIN_TEST_WIKIPEDIA` to its downloaded contour and Wikipedia OBFs.
 
