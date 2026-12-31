@@ -7,6 +7,18 @@ function panels() {
     ]
 }
 
+// Android WidgetType groups; other catalog items remain directly selectable.
+function catalogGroups() {
+    return [
+        {key: "bearing", title: qsTr("Bearing"),
+         ids: ["trueBearing", "magnetic_bearing", "relative_bearing"]},
+        {key: "coordinates", title: qsTranslate("WidgetsPage", "Coordinates"),
+         ids: ["coordinates_map_center", "coordinates_current_location"]},
+        {key: "solar", title: qsTr("Sun position"),
+         ids: ["day_night_mode_sun_position", "day_night_mode_sunrise", "day_night_mode_sunset"]}
+    ]
+}
+
 function categories() {
     return [
         {key: "maneuvers", title: qsTranslate("WidgetsPage", "Maneuvers")},
