@@ -4,6 +4,7 @@
 #include "mapview/TestSupport.h"
 #include "mapview/TerrainGeoTiffFixture.h"
 #include <QQmlExpression>
+#include <QQmlComponent>
 #include "map/MapView.h"
 #include "map/MapSession.h"
 #include "settings/ApplicationProfiles.h"
@@ -12,6 +13,7 @@
 #include <QImage>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QStyleHints>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -78,18 +80,30 @@ void MapViewTest::terrainNestedProfileDialog()
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("preview.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
+    // Connect before constructing any QML receivers. The outer notification
+    // must reach the page after the nested activation has reopened the editor.
+    std::function<void()> nested;
     QQmlApplicationEngine engine;
+    QQmlComponent relay(&engine);
+    relay.setData(R"(
+        import QtQml
+        Connections {
+            function onActiveChanged() { objectName = target.active }
+        }
+    )", QUrl());
+    QScopedPointer<QObject> observer(relay.createWithInitialProperties(
+        {{QStringLiteral("target"), QVariant::fromValue(&profiles)}}));
+    QVERIFY2(observer, qPrintable(relay.errorString()));
+    connect(observer.data(), &QObject::objectNameChanged, &engine, [&] {
+        if (nested && profiles.active() == QStringLiteral("bicycle"))
+            nested();
+    });
     auto *window = loadMainWindow(engine, {{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                            {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}},
                                   MainWindowReady::Exposed);
     QVERIFY(window);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
-    std::function<void()> nested;
-    connect(&profiles, &ApplicationProfiles::activeChanged, window, [&] {
-        if (nested && profiles.active() == QStringLiteral("bicycle"))
-            nested();
-    });
     MapSession session(*map, settings, &profiles);
     map->setTopographyEnabled(true);
     map->setTerrainMode(MapView::Hillshade);
@@ -124,8 +138,14 @@ void MapViewTest::terrainNestedProfileDialog()
     profiles.setActive(QStringLiteral("default"));
     open();
     const auto stale = editor->property("token").toInt();
+    QSignalSpy revisions(page, SIGNAL(expansionRevisionChanged()));
+    QVERIFY(revisions.isValid());
     int innerRevision = -1;
+    const auto revision = [&] { return page->property("expansionRevision").toInt(); };
+    const int initial = revision();
+    int observed = -1;
     nested = [&] {
+        observed = revision();
         profiles.setActive(QStringLiteral("default"));
         QTRY_VERIFY(!editor->property("visible").toBool());
         QTRY_VERIFY(!parent->property("visible").toBool());
@@ -134,6 +154,9 @@ void MapViewTest::terrainNestedProfileDialog()
     };
     profiles.setActive(QStringLiteral("bicycle"));
     nested = {};
+    QCOMPARE(observed, initial);
+    QCOMPARE(innerRevision, initial + 1);
+    QCOMPARE(revisions.count(), 2);
     QVERIFY(innerRevision >= 0);
     QCOMPARE(page->property("expansionRevision").toInt(), innerRevision + 1);
     QTest::qWait(500);
@@ -237,13 +260,84 @@ void MapViewTest::terrainFileRequestLifetime()
     const QList<QUrl> valid{QUrl::fromLocalFile(path)};
     const QList<QUrl> invalid{QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.tif")))};
     const auto active = [&] { return parent->property("terrainPickerDialog").value<QObject *>(); };
+    // Select the Qt Quick backend synchronously at request creation, before
+    // open(). This fixture tests the handler, not platform focus restoration.
+    QQmlComponent selector(&engine);
+    selector.setData(R"(
+        import QtQml
+        import QtQuick.Dialogs
+        Connections {
+            readonly property bool forced: target && target.terrainPickerDialog
+                && (target.terrainPickerDialog.options & FileDialog.DontUseNativeDialog) !== 0
+            function onTerrainPickerDialogChanged() {
+                if (target.terrainPickerDialog)
+                    target.terrainPickerDialog.options |= FileDialog.DontUseNativeDialog
+            }
+        }
+    )", QUrl());
+    QScopedPointer<QObject> backend(selector.createWithInitialProperties(
+        {{QStringLiteral("target"), QVariant::fromValue(parent)}}));
+    QVERIFY2(backend, qPrintable(selector.errorString()));
     auto *touch = QTest::createTouchDevice();
+    int attempt = 0;
     const auto choose = [&] {
         QVERIFY(QMetaObject::invokeMethod(parent, "open"));
         QTRY_VERIFY(parent->property("opened").toBool());
-        auto *button = sceneItem(window->contentItem(), QStringLiteral("chooseTerrainFiles"));
-        QVERIFY(button && CheckedTouch::tapControl(window, touch, button));
+        QPointer<QQuickItem> button = sceneItem(window->contentItem(), QStringLiteral("chooseTerrainFiles"));
+        QVERIFY(button);
+        const auto unobscured = [&]() {
+            QPointF point;
+            const auto modal = QGuiApplication::modalWindow();
+            const bool same = button && sceneItem(window->contentItem(), QStringLiteral("chooseTerrainFiles")) == button;
+            const bool clippedIn = CheckedTouch::centerVisibleThroughClips(button, point);
+            const bool inside = window->contentItem()->contains(point);
+            bool transient = false;
+            for (auto *other : QGuiApplication::topLevelWindows())
+                if (other != window && other->isVisible() && other->transientParent() == window)
+                    transient = true;
+            return same && clippedIn && inside && parent->property("opened").toBool()
+                && (!modal || modal == window) && !transient;
+        };
+        // A Weston window can lose keyboard activation after closing the
+        // picker. Assert exposure and actual pointer delivery independently.
+        QTRY_VERIFY(window->isExposed());
+        QTRY_VERIFY(unobscured());
+        QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+        window->update();
+        QTRY_VERIFY(frame.count());
+        // A second tap at the same point inside Qt's double-click interval
+        // emits doubleClicked instead of the independent clicked under test.
+        if (attempt++)
+            QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 1);
+        QVERIFY(unobscured());
+        QSignalSpy presses(button, SIGNAL(pressed()));
+        QSignalSpy releases(button, SIGNAL(released()));
+        QSignalSpy doubles(button, SIGNAL(doubleClicked()));
+        QSignalSpy cancels(button, SIGNAL(canceled()));
+        QVERIFY(releases.isValid() && cancels.isValid() && doubles.isValid());
+        QSignalSpy clicks(button, SIGNAL(clicked()));
+        QSignalSpy requests(parent, SIGNAL(terrainPickerDialogChanged()));
+        QVERIFY(presses.isValid() && clicks.isValid() && requests.isValid());
+        // Inspect the actual touch recipient, including overlays which
+        // participate in childAt() but do not consume pointer events.
+        const auto center = sceneCenter(button);
+        QTest::touchEvent(window, touch).press(0, center, window);
+        QTRY_VERIFY(button && button->property("pressed").toBool());
+        QCOMPARE(presses.count(), 1);
+        QCOMPARE(clicks.count(), 0);
+        QCOMPARE(requests.count(), 0);
+        QVERIFY(unobscured());
+        QCOMPARE(sceneCenter(button), center);
+        QTest::touchEvent(window, touch).release(0, center, window);
+        QTRY_COMPARE(presses.count(), 1);
+        QTRY_COMPARE(releases.count(), 1);
+        QCOMPARE(cancels.count(), 0);
+        QCOMPARE(doubles.count(), 0);
+        QTRY_COMPARE(clicks.count(), 1);
+        QTRY_COMPARE(requests.count(), 1);
         QTRY_VERIFY(active());
+        QVERIFY(backend->property("forced").toBool());
+        QVERIFY(active()->property("visible").toBool());
     };
     // Simulate delayed delivery to the same handler used by FileDialog.accepted.
     const auto deliver = [&](QObject *request, const QList<QUrl> &files) {
@@ -253,6 +347,8 @@ void MapViewTest::terrainFileRequestLifetime()
     QSignalSpy changes(map, &MapView::terrainChanged);
     for (bool changeProfile : {false, true}) {
         choose();
+        if (QTest::currentTestFailed())
+            return;
         QPointer<QObject> old = active();
         QVERIFY(old);
         if (changeProfile)
@@ -269,10 +365,14 @@ void MapViewTest::terrainFileRequestLifetime()
     }
     profiles.setActive(QStringLiteral("default"));
     choose();
+    if (QTest::currentTestFailed())
+        return;
     QPointer<QObject> retired = active();
     QVERIFY(retired);
+    QSignalSpy rejected(retired, SIGNAL(rejected()));
     QVERIFY(QMetaObject::invokeMethod(retired, "close"));
-    QVERIFY(QMetaObject::invokeMethod(retired, "rejected"));
+    QVERIFY(retired);
+    QCOMPARE(rejected.size(), 1);
     QVERIFY(!active());
     auto *chooseButton = sceneItem(window->contentItem(), QStringLiteral("chooseTerrainFiles"));
     QVERIFY(chooseButton && QMetaObject::invokeMethod(chooseButton, "clicked"));
@@ -285,8 +385,22 @@ void MapViewTest::terrainFileRequestLifetime()
     QCOMPARE(active(), fresh);
     QVERIFY(!parent->property("invalidFiles").toBool());
     QVERIFY(map->terrainFiles().isEmpty());
-    QVERIFY(QMetaObject::invokeMethod(fresh, "close"));
+    QVERIFY(settings.value(QStringLiteral("map/terrainFiles")).toStringList().isEmpty());
+    // Simulate a platform hiding the request before delivering its result.
+    // Block all picker signals (including visibleChanged, accepted and
+    // rejected) during close only. This tests the handler, not platform
+    // notification order. The ordinary close above remains unblocked.
+    QVERIFY(fresh->property("visible").toBool());
+    QSignalSpy hiddenReject(fresh, SIGNAL(rejected()));
+    QSignalSpy hiddenAccept(fresh, SIGNAL(accepted()));
+    QVERIFY(hiddenReject.isValid() && hiddenAccept.isValid());
+    {
+        QSignalBlocker block(fresh);
+        QVERIFY(QMetaObject::invokeMethod(fresh, "close"));
+    }
     QVERIFY(!fresh->property("visible").toBool());
+    QCOMPARE(hiddenReject.count(), 0);
+    QCOMPARE(hiddenAccept.count(), 0);
     QCOMPARE(active(), fresh);
     changes.clear();
     QVERIFY(deliver(fresh, valid));
