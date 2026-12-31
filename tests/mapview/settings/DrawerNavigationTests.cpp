@@ -296,6 +296,7 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     QTRY_VERIFY(!item("addPanelWidget-plain_time") || !item("addPanelWidget-plain_time")->isVisible());
     QVERIFY(search->setProperty("text", QStringLiteral("bearing")));
     QTRY_VERIFY(item("widgetCatalogGroup-bearing") && item("widgetCatalogGroup-bearing")->isVisible());
+    QTRY_VERIFY(item("addPanelWidget-magnetic_bearing") && item("addPanelWidget-magnetic_bearing")->isVisible());
     QVERIFY(CheckedTouch::tapControl(window, touch, item("widgetCatalogGroup-bearing")));
     QTRY_COMPARE(addDialog->property("selectedCategory").toString(), QStringLiteral("bearing"));
     QTRY_VERIFY(item("addPanelWidget-magnetic_bearing") && item("addPanelWidget-magnetic_bearing")->isVisible());
