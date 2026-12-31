@@ -769,7 +769,7 @@ set(osmlin_qml_files
     qml/widgets/MapWidgetHud.qml
     qml/widgets/WidgetsPage.qml
 )
-set(osmlin_qml_resources ${help_qml_resources} qml/tracks/formatting/TrackDuration.js
+set(osmlin_qml_resources ${help_qml_resources} qml/tracks/formatting/TrackDuration.js qml/FocusVisibility.js
     qml/map/menu.svg qml/map/menu-dark.svg qml/settings/units-length.svg qml/settings/units-altitude.svg qml/settings/units-speed.svg qml/settings/units-angle.svg
     qml/settings/screen-control.svg
     qml/routing/route-start-flag.svg qml/routing/route-destination-flag.svg qml/routing/route-reverse.svg

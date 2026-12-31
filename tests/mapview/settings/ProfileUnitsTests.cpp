@@ -269,6 +269,65 @@ static bool focusUnitControl(QQuickWindow *window, QQuickItem *target, Qt::Key k
     return target->hasActiveFocus();
 }
 
+static bool unitControlFullyVisible(QQuickWindow *window, QQuickItem *control)
+{
+    const auto bounds = control->mapRectToScene(control->boundingRect());
+    if (!QRectF(QPointF(), QSizeF(window->size())).adjusted(-1, -1, 1, 1).contains(bounds))
+        return false;
+    for (auto *parent = control->parentItem(); parent; parent = parent->parentItem()) {
+        if (parent->clip() &&
+            !parent->mapRectToScene(parent->boundingRect()).adjusted(-1, -1, 1, 1).contains(bounds))
+            return false;
+    }
+    return true;
+}
+
+void PreferencesTest::revealsCompactUnitKeyboardFocus_data()
+{
+    QTest::addColumn<bool>("speed");
+    QTest::newRow("length") << false;
+    QTest::newRow("speed") << true;
+}
+
+void PreferencesTest::revealsCompactUnitKeyboardFocus()
+{
+    QFETCH(bool, speed);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("focus.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    auto *window = loadPhoneProfilesWindow(engine, profiles);
+    QVERIFY(window);
+    QVERIFY(triggerProfilesAction(window));
+    QVERIFY(layersReady(window));
+    const auto item = [window](const QString &name) {
+        return sceneItem(window->contentItem(), name);
+    };
+    auto *button = item(speed ? QStringLiteral("profileSpeedUnitMobile")
+                              : QStringLiteral("profileDistanceUnitMobile"));
+    QVERIFY(button);
+    revealControl(button);
+    button->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    auto *sheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
+    QVERIFY(sheet);
+    QTRY_VERIFY(sheet->property("visible").toBool());
+    window->resize(580, 272);
+    QTest::qWait(300);
+    const QString targetName = speed
+        ? QStringLiteral("profileSpeedChoice-%1").arg(int(UnitFormatter::Knots))
+        : QStringLiteral("profileDistanceChoice-%1").arg(int(UnitFormatter::NauticalFeet));
+    auto *choice = item(targetName);
+    QVERIFY(choice);
+    QVERIFY2(focusUnitControl(window, choice, Qt::Key_Tab), "Tab did not reach the last choice");
+    QVERIFY2(unitControlFullyVisible(window, choice), "Keyboard-focused choice is clipped");
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(choice->property("checked").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!sheet->property("visible").toBool());
+}
+
 static void verifyAltitudeProfilePersistence(ApplicationProfiles &profiles, QSettings &settings)
 {
     QCOMPARE(profiles.active(), QStringLiteral("default"));
