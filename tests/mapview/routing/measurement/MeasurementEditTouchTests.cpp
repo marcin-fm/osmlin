@@ -563,6 +563,16 @@ void MapViewTest::splitsMeasurementWithTouch()
     QTRY_VERIFY(routingDialog->property("opened").toBool());
     window->resize(580, 258);
     QTRY_COMPARE(window->height(), 258);
+    QVERIFY(tapMeasurementControl(window, touch, "cancelMeasurementRouting"));
+    QTRY_VERIFY(!routingDialog->property("visible").toBool());
+    QCOMPARE(measurement->routingProfile(), QStringLiteral("car"));
+    QVERIFY(tapMeasurementControl(window, touch, "measurementRouting"));
+    QTRY_VERIFY(routingDialog->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!routingDialog->property("visible").toBool());
+    QCOMPARE(measurement->routingProfile(), QStringLiteral("car"));
+    QVERIFY(tapMeasurementControl(window, touch, "measurementRouting"));
+    QTRY_VERIFY(routingDialog->property("opened").toBool());
     auto *modeProfile = item("measurementRouteProfile");
     auto *modeScope = item("measurementRouteScope");
     QVERIFY(modeProfile && modeScope);

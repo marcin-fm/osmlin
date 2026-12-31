@@ -452,6 +452,14 @@ void SmartTrackFolderTest::organizesSmartFolderWithTouch()
     QTRY_VERIFY(dialog->property("opened").toBool());
     window->resize(600, 244);
     QTRY_COMPARE(window->height(), 244);
+    QVERIFY(tap("cancelTrackOrganization"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_VERIFY(item("trackOrganizationType"));
     QVERIFY(item("trackOrganizationType")->setProperty("currentIndex", 5));
     QTRY_VERIFY(item("trackOrganizationStep")->isVisible());
