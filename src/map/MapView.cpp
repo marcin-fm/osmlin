@@ -178,9 +178,17 @@ MapView::MapView(QQuickItem *parent)
         m_locationSimulation->guidanceRouteChanged();
     });
     initializePalette();
-    m_compassFreshnessTimer.setSingleShot(true);
-    connect(&m_compassFreshnessTimer, &QTimer::timeout, this, [this] {
-        updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
+    // Some QSensor backends stop without emitting activeChanged. Check state,
+    // not reading age: change-only compasses can remain valid indefinitely.
+    m_compassStateTimer.setParent(this);
+    m_compassStateTimer.setObjectName(QStringLiteral("compassStateTimer"));
+    m_compassStateTimer.setInterval(5000);
+    connect(&m_compassStateTimer, &QTimer::timeout, this, [this] {
+        if (!m_orientationState.compass.isActive()) {
+            updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
+            if (m_compassWanted)
+                m_orientationState.compass.setActive(true);
+        }
     });
     connect(this, &QQuickItem::visibleChanged, this, &MapView::updateCompassActivity);
     connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this] { updateCompassActivity(); });
@@ -190,10 +198,6 @@ MapView::MapView(QQuickItem *parent)
         const auto reading = m_orientationState.compass.reading()->azimuth();
         const auto angle = std::isfinite(reading) && reading >= 0 && reading < 360
             ? reading : std::numeric_limits<double>::quiet_NaN();
-        if (std::isfinite(angle))
-            m_compassFreshnessTimer.start(120000);
-        else
-            m_compassFreshnessTimer.stop();
         updateCompassHeading(angle);
         if (m_orientation != CompassDirection || !automaticRotationAllowed())
             return;
@@ -201,12 +205,12 @@ MapView::MapView(QQuickItem *parent)
             rotateTo(angle);
     });
     connect(&m_orientationState.compass, &QCompass::sensorError, this, [this](int) {
-        m_compassFreshnessTimer.stop();
         updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
     });
     connect(&m_orientationState.compass, &QCompass::activeChanged, this, [this] {
-        if (!m_orientationState.compass.isActive())
+        if (!m_orientationState.compass.isActive()) {
             updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
+        }
     });
 }
 

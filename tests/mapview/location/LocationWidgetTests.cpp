@@ -43,6 +43,7 @@ public:
         reading->setAzimuth(angle);
         newReadingAvailable();
     }
+    void loseSensor() { sensorStopped(); }
     QCompassReading *reading;
     quint64 timestamp = 0;
     int starts = 0;
@@ -384,12 +385,20 @@ void LocationTest::updatesViewAngleCompass()
     factory.backend->report(90);
     QCOMPARE(map.compassHeading(), 90.0);
     QCOMPARE(map.orientation(), MapView::NorthUp);
+    // Simulate over two minutes of state checks without another sensor reading.
+    auto *stateTimer = map.findChild<QTimer *>(QStringLiteral("compassStateTimer"));
+    QVERIFY(stateTimer && stateTimer->isActive());
+    for (int i = 0; i < 25; ++i)
+        QVERIFY(QMetaObject::invokeMethod(stateTimer, "timeout", Qt::DirectConnection));
+    location.setSimulatedFix(QGeoPositionInfo(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc()));
+    QCOMPARE(map.compassHeading(), 90.0);
     factory.backend->report(-1);
     QVERIFY(std::isnan(map.compassHeading()));
     factory.backend->report(0);
     QCOMPARE(map.compassHeading(), 0.0);
     map.setViewAngleVisibility(0);
     QCOMPARE(factory.backend->stops, 1);
+    QVERIFY(!stateTimer->isActive());
     QVERIFY(std::isnan(map.compassHeading()));
     map.setRelativeBearingEnabled(true);
     QCOMPARE(factory.backend->starts, 2);
@@ -401,6 +410,16 @@ void LocationTest::updatesViewAngleCompass()
     QVERIFY(std::isnan(map.compassHeading()));
     map.setVisible(true);
     QCOMPARE(factory.backend->starts, 3);
+    QVERIFY(std::isnan(map.compassHeading()));
+    factory.backend->report(180);
+    QCOMPARE(map.compassHeading(), 180.0);
+    factory.backend->loseSensor();
+    QVERIFY(QMetaObject::invokeMethod(stateTimer, "timeout", Qt::DirectConnection));
+    QVERIFY(std::isnan(map.compassHeading()));
+    QTRY_COMPARE(factory.backend->starts, 4);
+    QVERIFY(std::isnan(map.compassHeading()));
+    factory.backend->report(270);
+    QCOMPARE(map.compassHeading(), 270.0);
     location.endSimulation();
 }
 

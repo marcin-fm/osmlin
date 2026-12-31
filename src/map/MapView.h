@@ -367,7 +367,8 @@ private:
     void stopTunnelEstimate();
     MapTapRuler m_tapRuler;
     QTimer m_radiusFreshnessTimer;
-    QTimer m_compassFreshnessTimer;
+    QTimer m_compassStateTimer;
+    bool m_compassWanted = false;
     void setRasterLayers(const RasterLayers &layers);
 
     using Input = MapRenderInput;

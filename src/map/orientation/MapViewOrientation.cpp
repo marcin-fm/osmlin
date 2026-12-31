@@ -71,10 +71,13 @@ void MapView::updateCompassActivity()
         && m_location->fix().isValid()
         && LocationRadius::Freshness::isFresh(m_location->fix().timestamp(), QDateTime::currentDateTimeUtc())
         && isVisible() && QGuiApplication::applicationState() != Qt::ApplicationSuspended;
-    m_orientationState.compass.setActive(m_orientation == CompassDirection
-                                         || m_orientationState.relativeBearingEnabled || coneNeedsCompass);
+    m_compassWanted = m_orientation == CompassDirection || m_orientationState.relativeBearingEnabled || coneNeedsCompass;
+    m_orientationState.compass.setActive(m_compassWanted);
+    if (m_compassWanted)
+        m_compassStateTimer.start();
+    else
+        m_compassStateTimer.stop();
     if (!m_orientationState.compass.isActive()) {
-        m_compassFreshnessTimer.stop();
         updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
     }
 }
