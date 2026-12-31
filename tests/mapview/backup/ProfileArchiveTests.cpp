@@ -134,6 +134,18 @@ void ProfileArchiveGuiTest::skipsExistingProfileAndRestoresMissingPreferences()
     const QTemporaryDir directory;
     const auto path = directory.filePath(QStringLiteral("reference.osf"));
     QVERIFY(writeProfiles(path));
+    {
+        QSettings existing(directory.filePath(QStringLiteral("existing-import.ini")), QSettings::IniFormat);
+        const QJsonObject oldRaw{{"save_track_interval", "12000"}, {"save_global_track_interval", "30000"}};
+        existing.setValue(QStringLiteral("profiles/androidPreferences/car"), QJsonDocument(oldRaw).toJson(QJsonDocument::Compact));
+        existing.setValue(QStringLiteral("recording/options/car"), QVariantMap{{"interval", 12}});
+        ApplicationProfiles upgraded(existing);
+        QVERIFY(upgraded.importProfiles(QUrl::fromLocalFile(path)).isEmpty());
+        QCOMPARE(existing.value(QStringLiteral("recording/options/car")).toMap().value("interval").toInt(), 12);
+        QCOMPARE(existing.value(QStringLiteral("recording/options/car_1")).toMap().value("interval").toInt(), 30);
+        QCOMPARE(AndroidProfilePreferences::exportPreferences(existing, QStringLiteral("car"))
+                     .value("save_global_track_interval").toString(), QStringLiteral("30000"));
+    }
     QSettings skipSettings(directory.filePath(QStringLiteral("skip.ini")), QSettings::IniFormat);
     ApplicationProfiles skipped(skipSettings);
     skipped.setActive(QStringLiteral("car"));
