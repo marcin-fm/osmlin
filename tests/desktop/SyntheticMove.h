@@ -175,6 +175,7 @@ public:
 
     using Fault = std::function<bool(const QString &, int)>;
     Fault partial;
+    std::function<QByteArray(const QByteArray &)> entryName;
     std::function<int()> lookupError;
     Offer inspectCurrent()
     {
@@ -349,8 +350,11 @@ private:
                     if (errno) return false;
                     break;
                 }
-                const QByteArray raw(entry->d_name);
+                QByteArray raw(entry->d_name);
                 if (raw == "." || raw == "..") continue;
+                if (entryName) raw = entryName(raw);
+                if (raw.contains('/') || raw.contains('\0') || raw == "." || raw == ".."
+                    || QString::fromUtf8(raw).toUtf8() != raw) return false;
                 ++count;
                 const QString key = prefix + QString::fromUtf8(raw);
                 if (raw.isEmpty() || !raw.isValidUtf8() || entries.contains(key) || entries.size() >= 512) return false;

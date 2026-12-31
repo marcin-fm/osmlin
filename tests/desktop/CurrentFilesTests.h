@@ -321,3 +321,94 @@ void SetupSelectorTest::partialEnumeration()
     owner.release();
     empty.cold("derived");
 }
+
+void SetupSelectorTest::repeatedOmission()
+{
+    for (int prefix : {0, 1}) {
+        CurrentFixture f;
+        f.start();
+        write(f.parent + "/second", "initial");
+        QDirIterator entries(f.parent, QDir::Files);
+        QVERIFY(entries.hasNext());
+        entries.next();
+        QVERIFY(entries.hasNext());
+        const auto hidden = entries.next();
+        DesktopActivation owner(f.dir);
+        QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+        FirstSetup setup(owner, f.dir);
+        SyntheticMove move(setup);
+        int hits = 0;
+        move.partial = [&](const QString &folder, int count) {
+            if (folder != f.parent || count != prefix) return false;
+            ++hits;
+            return true;
+        };
+        const auto offer = move.inspectCurrent();
+        QCOMPARE(hits, 1);
+        QVERIFY(offer.nonce.isNull());
+        write(hidden, "changed");
+        const auto expected = snapshot(f.root.path());
+        Watch watch;
+        watch.arm(f);
+        QVERIFY(!move.useCurrent(offer, true));
+        QVERIFY(!move.useCurrent(offer, true));
+        QCOMPARE(hits, 1);
+        QCOMPARE(snapshot(f.root.path()), expected);
+        owner.release();
+        f.cold("refuse");
+        watch.quiet();
+        qInfo("prefix=%d null nonce, no publication, exact snapshot, cold refusal", prefix);
+    }
+}
+
+void SetupSelectorTest::invalidEnumeration()
+{
+    for (const auto &kind : QStringList{"duplicate", "malformed", "swap", "owner"}) {
+        CurrentFixture f;
+        f.start();
+        write(f.parent + "/second", "initial");
+        DesktopActivation owner(f.dir);
+        QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+        FirstSetup setup(owner, f.dir);
+        SyntheticMove move(setup);
+        const auto offer = move.inspectCurrent();
+        QVERIFY(!offer.nonce.isNull());
+        QByteArray first;
+        int hits = 0;
+        auto expected = snapshot(f.root.path());
+        Watch watch;
+        watch.arm(f);
+        const auto inject = [&] {
+            if (kind == "swap") {
+                QVERIFY(QDir().rename(f.parent, f.parent + "-old"));
+                QVERIFY(QDir().mkdir(f.parent));
+                write(f.parent + "/other", "unrelated");
+                write(f.parent + "/second", "initial");
+                char events[8192];
+                QVERIFY(::read(watch.fd, events, sizeof(events)) > 0);
+                watch.arm(f);
+            } else {
+                owner.release();
+                QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+            }
+            expected = snapshot(f.root.path());
+        };
+        move.entryName = [&](const QByteArray &raw) {
+            if (raw != "second" && raw != "other") return raw;
+            if (first.isEmpty()) { first = raw; return raw; }
+            ++hits;
+            if (kind == "duplicate") return first;
+            if (kind == "malformed") return QByteArray(1, char(0xff));
+            inject();
+            return raw;
+        };
+        QVERIFY(!move.useCurrent(offer, true));
+        QCOMPARE(hits, 1);
+        move.entryName = {};
+        QVERIFY(!move.useCurrent(offer, true));
+        QCOMPARE(snapshot(f.root.path()), expected);
+        owner.release();
+        f.cold("refuse");
+        watch.quiet();
+    }
+}

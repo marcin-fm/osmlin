@@ -531,6 +531,8 @@ private slots:
 
     void currentFilesWorker();
     void partialEnumeration();
+    void repeatedOmission();
+    void invalidEnumeration();
     void currentFilesConsent();
     void currentFilesChanges();
     void currentFilesInterruptions();
