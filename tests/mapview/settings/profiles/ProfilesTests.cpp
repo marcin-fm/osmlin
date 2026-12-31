@@ -474,6 +474,7 @@ void ProfilesTest::pausesAndResumesNavigationWithTouch()
     planner->updatePosition(fix);
     {
         const auto activeProfile = profiles.active();
+        QVERIFY(activeProfile != QStringLiteral("car"));
         const auto activeAngle = profiles.angleUnit();
         const auto routeProfile = planner->profile();
         const auto routePoints = planner->points();
@@ -494,19 +495,24 @@ void ProfilesTest::pausesAndResumesNavigationWithTouch()
         auto *sheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
         QVERIFY(sheet);
         QTRY_VERIFY(sheet->property("opened").toBool());
-        QVERIFY(QMetaObject::invokeMethod(sheet, "unitApplied",
-                                          Q_ARG(QString, QStringLiteral("Angle")),
-                                          Q_ARG(int, int(UnitFormatter::Mils))));
+        auto *touch = QTest::createTouchDevice();
+        auto *choice = sceneItem(window->contentItem(), QStringLiteral("profileAngleChoice-2"));
+        QVERIFY(choice);
+        QVERIFY(CheckedTouch::tapControl(window, touch, choice));
+        QCOMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::Mils));
+        auto *apply = sceneItem(window->contentItem(), QStringLiteral("applyProfileDistance"));
+        QVERIFY(apply);
+        QVERIFY(CheckedTouch::tapControl(window, touch, apply));
+        QTRY_VERIFY(!sheet->property("visible").toBool());
         QCOMPARE(profiles.angleUnitForProfile(QStringLiteral("car")), int(UnitFormatter::Mils));
         QCOMPARE(profiles.active(), activeProfile);
+        QVERIFY(profiles.active() != QStringLiteral("car"));
         QCOMPARE(profiles.angleUnit(), activeAngle);
         QCOMPARE(activeChanges.count(), 0);
         QCOMPARE(unitChanges.count(), 0);
         QVERIFY(planner->guiding());
         QCOMPARE(planner->profile(), routeProfile);
         QCOMPARE(planner->points(), routePoints);
-        QVERIFY(QMetaObject::invokeMethod(sheet, "close"));
-        QTRY_VERIFY(!sheet->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(sceneItem(window->contentItem(), QStringLiteral("profileTargetGeneral")), "closeRequested"));
         waitForLayers(window);
         QVERIFY(QMetaObject::invokeMethod(sceneItem(window->contentItem(), QStringLiteral("profileTargetHub")), "closeRequested"));
