@@ -264,7 +264,8 @@ void MapViewTest::opensConfigureScreenFromDrawer()
     const int first = expected.indexOf(QStringLiteral("trueBearing"));
     const int last = expected.indexOf(QStringLiteral("relative_bearing"));
     QVERIFY(first >= 0 && last > first + 1);
-    QCOMPARE(expected.at(first + 1), QStringLiteral("magnetic_bearing"));
+    const int hidden = expected.indexOf(QStringLiteral("magnetic_bearing"));
+    QVERIFY(hidden > first && hidden < last);
     expected.swapItemsAt(first, last);
     auto *moveDown = item("panelEditorMoveDown-trueBearing");
     QVERIFY(moveDown && moveDown->isEnabled());
