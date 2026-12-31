@@ -139,6 +139,27 @@ public:
             && Selector::selected(s) == file;
     }
 
+    // Test observation only: no caller-provided inventory, prior path or digest.
+    QByteArray observePending() const
+    {
+        const auto bytes = s.readRecord();
+        const auto intent = QJsonDocument::fromJson(bytes).object();
+        const auto prior = intent.value("previous").toObject();
+        const auto parent = intent.value("parent").toObject();
+        const auto path = parent.value("path").toString();
+        const auto generation = intent.value("generation").toString();
+        if (!s.owned() || intent.size() != 6 || intent.value("state") != "pending"
+            || !Selector::uuid(generation) || !intent.value("moveMedia").isBool()
+            || encode(intent) != bytes)
+            return {};
+        const QFileInfo target(path + "/" + generation);
+        QByteArray result;
+        result += validPrior(prior, intent.value("sha256").toString()) ? '1' : '0';
+        result += FirstSetup::location(inspectRecoverySelection(path)) == parent ? '1' : '0';
+        result += !target.exists() && !target.isSymLink() ? '1' : '0';
+        return result;
+    }
+
     // Explicit recovery only for a complete proposed generation. No
     // resumption of a partial copy and no deletion of either tree.
     bool keepCurrent(const QByteArray &confirmedPending, const Checkpoint &checkpoint = [](Step) { return true; })

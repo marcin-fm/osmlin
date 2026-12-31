@@ -532,6 +532,9 @@ private slots:
         QFAIL("Missing interruption");
     }
 
+    void observeSix();
+    void sixFieldContinuity();
+
     void scratchLifetime()
     {
         for (const bool crash : {false, true}) {
@@ -971,5 +974,6 @@ private slots:
     }
 };
 
+#include "SixFieldContinuityTests.h"
 QTEST_GUILESS_MAIN(SetupSelectorTest)
 #include "SetupSelectorTest.moc"
