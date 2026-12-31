@@ -100,7 +100,14 @@ void placeBearingOnLeft(QQuickWindow *window, const Item &item, const Tap &tap)
     QTRY_VERIFY(item("widgetPlacementOption-left") && item("widgetPlacementOption-left")->isVisible());
     QVERIFY(tap("widgetPlacementOption-left"));
     QTRY_COMPARE(placementChoice->property("currentValue").toString(), QStringLiteral("left"));
+    auto *popup = qvariant_cast<QObject *>(placementChoice->property("popup"));
+    QVERIFY(popup);
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    auto *confirm = item("widgetPlacementConfirm");
+    QVERIFY(confirm);
+    QSignalSpy clicked(confirm, SIGNAL(clicked()));
     QVERIFY(tap("widgetPlacementConfirm"));
+    QTRY_COMPARE(clicked.count(), 1);
     QTRY_VERIFY(!placementDialog->property("opened").toBool());
 }
 
