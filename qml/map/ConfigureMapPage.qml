@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtCore
 import QtQuick.Controls as QQC
+import QtQuick.Templates as T
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Osmlin
@@ -96,8 +97,31 @@ Kirigami.ScrollablePage {
             Accessible.ignored: true
         }
     }
+    component SharedRasterLabel: QQC.Label {
+        required property T.AbstractButton button
+        readonly property real gutter: button.indicator ? button.indicator.width + button.spacing : 0
+        leftPadding: button.mirrored ? gutter : 0
+        rightPadding: button.mirrored ? 0 : gutter
+        textFormat: Text.PlainText
+        text: qsTr("%1 — All profiles").arg(button.text)
+        wrapMode: Text.Wrap
+        verticalAlignment: Text.AlignVCenter
+        Accessible.ignored: true
+    }
+    component RasterSwitch: ContrastSwitchDelegate {
+        id: control
+        contentItem: SharedRasterLabel { button: control }
+        Accessible.description: qsTr("All profiles")
+    }
+    component RasterChoice: QQC.ItemDelegate {
+        id: control
+        contentItem: SharedRasterLabel { button: control }
+        Accessible.description: qsTr("All profiles")
+    }
     component ContrastRadioDelegate: QQC.RadioDelegate {
         id: control
+        contentItem: SharedRasterLabel { button: control }
+        Accessible.description: qsTr("All profiles")
         Rectangle {
             parent: control.indicator
             anchors.fill: parent
@@ -299,7 +323,7 @@ Kirigami.ScrollablePage {
         delegate: Loader {
             id: entry
             required property var modelData
-            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
             width: Math.max(0, configurationList.width - 2 * configurationList.scrollBarGutter)
             visible: page.categoryExpanded(modelData.section)
             height: visible && item ? item.implicitHeight : 0
@@ -545,8 +569,10 @@ Kirigami.ScrollablePage {
             Component {
                 id: rasterLayersEntry
                 ColumnLayout {
+                    id: layers
+                    readonly property string profileLabel: configurationList.headerItem?.activeProfile?.label ?? qsTr("Active profile")
                     spacing: 0
-                    ContrastSwitchDelegate {
+                    RasterSwitch {
                         objectName: "rasterOverlay"
                         Layout.fillWidth: true
                         text: qsTr("Overlay: %1").arg(page.mapView.localOverlayTitle
@@ -554,15 +580,21 @@ Kirigami.ScrollablePage {
                         checked: page.mapView.rasterOverlay
                         onToggled: page.mapView.rasterOverlay = checked
                     }
-                    RowLayout {
+                    ColumnLayout {
                         visible: page.mapView.rasterOverlay
                         Layout.leftMargin: Kirigami.Units.largeSpacing
                         Layout.rightMargin: Kirigami.Units.largeSpacing
-                        QQC.Label { text: qsTr("Overlay opacity") }
+                        QQC.Label {
+                            id: rasterOverlayLabel
+                            Layout.fillWidth: true
+                            text: qsTr("Overlay opacity — %1").arg(layers.profileLabel)
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                        }
                         QQC.Slider {
                             objectName: "rasterOverlayOpacity"
                             Layout.fillWidth: true
-                            Accessible.name: qsTr("Overlay opacity")
+                            Accessible.name: rasterOverlayLabel.text
                             from: 0
                             to: 255
                             stepSize: 1
@@ -570,14 +602,14 @@ Kirigami.ScrollablePage {
                             onMoved: page.mapView.overlayOpacity = value
                         }
                     }
-                    QQC.ItemDelegate {
+                    RasterChoice {
                         objectName: "chooseOverlaySource"
                         Layout.fillWidth: true
                         visible: page.mapView.rasterOverlay
                         text: qsTr("Change overlay source…")
                         onClicked: rasterChooser.chooseLocal(MapView.OverlayRaster)
                     }
-                    ContrastSwitchDelegate {
+                    RasterSwitch {
                         objectName: "rasterUnderlay"
                         Layout.fillWidth: true
                         text: qsTr("Underlay: %1").arg(page.mapView.localUnderlayTitle
@@ -585,22 +617,28 @@ Kirigami.ScrollablePage {
                         checked: page.mapView.rasterUnderlay
                         onToggled: page.mapView.rasterUnderlay = checked
                     }
-                    QQC.ItemDelegate {
+                    RasterChoice {
                         objectName: "chooseUnderlaySource"
                         Layout.fillWidth: true
                         visible: page.mapView.rasterUnderlay
                         text: qsTr("Change underlay source…")
                         onClicked: rasterChooser.chooseLocal(MapView.UnderlayRaster)
                     }
-                    RowLayout {
+                    ColumnLayout {
                         visible: page.mapView.rasterUnderlay
                         Layout.leftMargin: Kirigami.Units.largeSpacing
                         Layout.rightMargin: Kirigami.Units.largeSpacing
-                        QQC.Label { text: qsTr("Vector map opacity") }
+                        QQC.Label {
+                            id: rasterUnderlayLabel
+                            Layout.fillWidth: true
+                            text: qsTr("Vector map opacity — %1").arg(layers.profileLabel)
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                        }
                         QQC.Slider {
                             objectName: "rasterVectorOpacity"
                             Layout.fillWidth: true
-                            Accessible.name: qsTr("Vector map opacity")
+                            Accessible.name: rasterUnderlayLabel.text
                             from: 0
                             to: 255
                             stepSize: 1
@@ -608,7 +646,7 @@ Kirigami.ScrollablePage {
                             onMoved: page.mapView.vectorOpacity = value
                         }
                     }
-                    ContrastSwitchDelegate {
+                    RasterSwitch {
                         objectName: "underlayPolygons"
                         Layout.fillWidth: true
                         visible: page.mapView.rasterUnderlay

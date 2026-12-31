@@ -17,6 +17,13 @@ QtObject {
     required property real dialogWidth
     required property Item popupParent
 
+    component ScopeLabel: QQC.Label {
+        objectName: "rasterSelectionScope"
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        text: qsTranslate("ConfigureMapPage", "Selection applies to all profiles.")
+    }
+
     property int selectionGeneration: 0
     property var activePicker: null
     function chooseLocal(role) { selectionGeneration++; rasterSourceDialog.choose(role) }
@@ -124,6 +131,7 @@ QtObject {
             ColumnLayout {
             id: sourceColumn
             width: parent.width
+            ScopeLabel { Layout.leftMargin: Kirigami.Units.largeSpacing }
             Repeater {
                 model: rasterSourceDialog.downloadedSources
                 QQC.Button {
@@ -204,6 +212,7 @@ QtObject {
         padding: Kirigami.Units.largeSpacing
         standardButtons: QQC.Dialog.Cancel
         contentItem: ColumnLayout {
+            ScopeLabel { }
             RowLayout {
                 QQC.Button {
                     objectName: "refreshOnlineRaster"

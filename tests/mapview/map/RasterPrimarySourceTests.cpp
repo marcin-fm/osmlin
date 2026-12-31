@@ -151,6 +151,11 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
             auto *offline = item("mapSource0");
             auto *local = item("localRasterSource");
             QVERIFY(offline && local);
+            for (auto *choice : {offline, local}) {
+                auto *label = choice->property("contentItem").value<QQuickItem *>();
+                QVERIFY(label && label->isVisible());
+                QCOMPARE(label->property("text").toString(), choice->property("text").toString() + QStringLiteral(" — All profiles"));
+            }
             QVERIFY(offline->property("checked").toBool());
             QVERIFY(!local->property("checked").toBool());
             QCOMPARE(map->mapSource(), MapView::OfflineVector);
@@ -165,6 +170,9 @@ void RasterTest::switchesPrimaryMapSourceWithTouch()
                                                         QStringLiteral("localRasterSource")));
             auto *dialog = window->findChild<QObject *>(QStringLiteral("rasterSourceDialog"));
             QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+            auto *scope = item("rasterSelectionScope");
+            QVERIFY(scope && scope->isVisible());
+            QCOMPARE(scope->property("text").toString(), QStringLiteral("Selection applies to all profiles."));
             if (attempt == 0)
                 QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
             else
