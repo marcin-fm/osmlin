@@ -222,7 +222,7 @@ MapView {
         }
         function onWindowSingleTouchSample(id, position) { gestures.rawHandoffSample(id, position) }
         function onWindowTwoTouchSample(a, b, firstStart, secondStart, first, second) {
-            gestures.rawPairSample(a, b, firstStart, secondStart, first, second)
+            gestures.cacheRawPair(a, b, firstStart, secondStart, first, second)
         }
         function onEnabledChanged() { if (!map.enabled) gestures.cancelHandoff() }
         function onVisibleChanged() { if (!map.visible) gestures.cancelHandoff() }

@@ -62,10 +62,7 @@ private:
                     return false;
                 const auto firstStart = m_firstStart;
                 const auto secondStart = m_secondStart;
-                QMetaObject::invokeMethod(this, [this, generation, a, b, firstStart, secondStart, first, second] {
-                    if (generation == m_touchGeneration)
-                        emit m_map->windowTwoTouchSample(a.id(), b.id(), firstStart, secondStart, first, second);
-                }, Qt::QueuedConnection);
+                emit m_map->windowTwoTouchSample(a.id(), b.id(), firstStart, secondStart, first, second);
             }
             if (active.size() == 1) {
                 const auto point = active.first();

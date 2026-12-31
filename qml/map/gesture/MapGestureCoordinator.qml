@@ -19,6 +19,10 @@ QtObject {
     property int pinchFirstId: -1
     property int pinchSecondId: -1
     property bool pinchContactsOwned: false
+    property var cachedPair: null
+    function cacheRawPair(a, b, firstStart, secondStart, first, second) {
+        cachedPair = [a, b, firstStart, secondStart, first, second]
+    }
     property bool fallbackActivated: false
     property int fallbackA: -1
     property int fallbackB: -1
@@ -128,6 +132,7 @@ QtObject {
             handoffAnchored = false
             mapGestureBegun = false
         }
+        cachedPair = null
         fallbackActivated = false
         fallbackA = -1
         fallbackB = -1
@@ -227,6 +232,8 @@ QtObject {
     }
 
     function pinchUpdated() {
+        if (cachedPair && pinchHandler.active && !(firstTouchHandler.active && secondTouchHandler.active))
+            rawPairSample(...cachedPair)
         if (!pinchHandler.active || placeGestureBlocked)
             return
         if (!firstTouchHandler.active && !secondTouchHandler.active)
