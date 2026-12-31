@@ -50,6 +50,22 @@ void PreferencesTest::fallsBackOnInvalidPedestrianUnits()
     }
     invalidSettings.setValue(QStringLiteral("units/pedestrian/angle"), 99);
     QCOMPARE(invalidProfiles.angleUnit(), UnitFormatter::SignedDegrees);
+    QSignalSpy activeSpy(&invalidProfiles, &ApplicationProfiles::activeChanged);
+    QSignalSpy unitsSpy(&invalidProfiles, &ApplicationProfiles::unitsChanged);
+    QSignalSpy editedSpy(&invalidProfiles, &ApplicationProfiles::profileAngleUnitChanged);
+    QVERIFY(!invalidSettings.contains(QStringLiteral("units/bicycle/angle")));
+    QCOMPARE(invalidProfiles.angleUnitForProfile(QStringLiteral("bicycle")), int(UnitFormatter::SignedDegrees));
+    QVERIFY(!invalidSettings.contains(QStringLiteral("units/bicycle/angle")));
+    QVERIFY(invalidProfiles.setAngleUnitForProfile(QStringLiteral("bicycle"), UnitFormatter::Mils));
+    QCOMPARE(invalidProfiles.angleUnitForProfile(QStringLiteral("bicycle")), int(UnitFormatter::Mils));
+    QCOMPARE(activeSpy.size(), 0);
+    QCOMPARE(unitsSpy.size(), 0);
+    QCOMPARE(editedSpy.size(), 1);
+    QVERIFY(!invalidProfiles.setAngleUnitForProfile(QStringLiteral("not-a-profile"), UnitFormatter::Mils));
+    QVERIFY(!invalidProfiles.setAngleUnitForProfile(QStringLiteral("bicycle"), 99));
+    QCOMPARE(invalidProfiles.angleUnit(), UnitFormatter::SignedDegrees);
+    invalidProfiles.setAngleUnit(UnitFormatter::CompassDegrees);
+    QCOMPARE(unitsSpy.size(), 1);
 }
 
 void PreferencesTest::derivesAltitudeFromDistanceUnits()
