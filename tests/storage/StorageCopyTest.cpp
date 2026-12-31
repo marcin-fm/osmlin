@@ -38,10 +38,9 @@ private slots:
     void replacementBetweenFiles_data();
     void replacementBetweenFiles();
     void midFileCancellationCleanup();
-private:
-    // Superseded inconclusive mid-file oracle; retained only until replaced.
-    void replacementAfterProgress_data();
-    void replacementAfterProgress();
+    void replacementAtBoundaries_data();
+    void replacementAtBoundaries();
+
 };
 
 static void writeFile(const QString &path, const QByteArray &contents)
@@ -126,17 +125,34 @@ void StorageCopyTest::midFileCancellationCleanup()
 static QMap<QString, QByteArray> copyTree(const QString &root)
 {
     QMap<QString, QByteArray> tree;
+    const QFileInfo rootInfo(root);
+    if (rootInfo.isSymLink()) {
+        tree.insert(QStringLiteral("."), "symlink:" + QFile::encodeName(rootInfo.symLinkTarget()));
+        return tree;
+    }
+    if (!rootInfo.exists() || !rootInfo.isDir()) {
+        tree.insert(QStringLiteral("."), "missing-or-not-directory");
+        return tree;
+    }
     QDirIterator entries(root, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
                          QDirIterator::Subdirectories);
     while (entries.hasNext()) {
         const auto path = entries.next();
         const auto relative = QDir(root).relativeFilePath(path);
         const auto info = entries.fileInfo();
-        if (info.isDir()) {
+        if (info.isSymLink()) {
+            tree.insert(relative, "symlink:" + QFile::encodeName(info.symLinkTarget()));
+        } else if (info.isDir()) {
             tree.insert(relative, "directory");
         } else {
             QFile file(path);
-            tree.insert(relative, file.open(QIODevice::ReadOnly) ? "file:" + file.readAll() : "unreadable");
+            if (!file.open(QIODevice::ReadOnly)) {
+                tree.insert(relative, "unreadable");
+            } else {
+                const auto contents = file.readAll();
+                tree.insert(relative, file.error() == QFileDevice::NoError && file.atEnd()
+                    ? "file:" + contents : QByteArray("read-error"));
+            }
         }
     }
     return tree;
@@ -178,7 +194,7 @@ void StorageCopyTest::replacementBetweenFiles()
     QString detached, original, first, second, probeError;
     QMap<QString, QByteArray> detachedBefore;
     QVector<CopyEventWatch::Event> postEvents;
-    bool installed = false, probesValid = false, drainOk = false;
+    bool installed = false, probesValid = false, drainOk = false, secondUnopened = false;
     auto callback = [&] {
         if (installed)
             return true;
@@ -188,6 +204,10 @@ void StorageCopyTest::replacementBetweenFiles()
                 continue;
             first = candidate;
             second = candidate == files.first() ? files.last() : files.first();
+            const auto secondParent = root.filePath("to/" + second.section('/', 0, 0) + "/deep");
+            secondUnopened = !QFileInfo::exists(root.filePath("to/" + second))
+                && QDir(secondParent).entryList({QStringLiteral(".osmlin-copy-*")},
+                       QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot).isEmpty();
             if (swap == "control") {
                 installed = true;
                 return true;
@@ -238,9 +258,14 @@ void StorageCopyTest::replacementBetweenFiles()
     if (swap != "control" && installed)
         drainOk = watch.drain(postEvents, probeError);
     QVERIFY2(installed, "between-file replacement did not run");
+    QVERIFY2(secondUnopened, "second file was already open or published at the swap boundary");
     if (observation == "status") {
-        QCOMPARE(result.success, swap == "control");
-        QVERIFY(!result.cancelled);
+        QStringList differences;
+        if (result.success != (swap == "control"))
+            differences.append(QStringLiteral("unexpected success status"));
+        if (result.cancelled)
+            differences.append(QStringLiteral("unexpected cancellation"));
+        QVERIFY2(differences.isEmpty(), qPrintable(differences.join(QStringLiteral("; "))));
     } else if (observation == "events") {
         if (swap != "control") {
             QVERIFY2(probesValid, "named positive probes were not observed on both parents");
@@ -250,96 +275,145 @@ void StorageCopyTest::replacementBetweenFiles()
             QVERIFY2(postEvents.isEmpty(), "file activity after between-file replacement");
         }
     } else {
-        QCOMPARE(copyTree(root.filePath("from")), sourceBefore);
+        QStringList differences;
+        const auto checkTree = [&](const QString &label, const QMap<QString, QByteArray> &actual,
+                                   const QMap<QString, QByteArray> &expected) {
+            if (actual != expected)
+                differences.append(label + QStringLiteral(": contents differ"));
+        };
+        checkTree(QStringLiteral("source"), copyTree(root.filePath("from")), sourceBefore);
         if (swap != "control") {
-            QCOMPARE(copyTree(root.filePath(detached)), detachedBefore);
+            checkTree(QStringLiteral("detached"), copyTree(root.filePath(detached)), detachedBefore);
             const auto parent = root.filePath("to/" + second.section('/', 0, 0) + "/deep");
-            QCOMPARE(copyTree(parent), (QMap<QString, QByteArray>{{"sentinel", "file:safe"}}));
+            checkTree(QStringLiteral("replacement parent"), copyTree(parent),
+                      QMap<QString, QByteArray>{{"sentinel", "file:safe"}});
         } else {
-            QCOMPARE(copyTree(root.filePath("to")), sourceBefore);
+            checkTree(QStringLiteral("control destination"), copyTree(root.filePath("to")), sourceBefore);
         }
         const auto firstPath = swap == "root" ? detached + "/" + first : "to/" + first;
         QFile published(root.filePath(firstPath));
-        QVERIFY(published.open(QIODevice::ReadOnly));
-        QCOMPARE(published.readAll(), first == "a/deep/one" ? firstBytes : secondBytes);
+        if (!published.open(QIODevice::ReadOnly))
+            differences.append(QStringLiteral("first published file: cannot read"));
+        else if (published.readAll() != (first == "a/deep/one" ? firstBytes : secondBytes))
+            differences.append(QStringLiteral("first published file: bytes differ"));
+        QVERIFY2(differences.isEmpty(), qPrintable(differences.join(QStringLiteral("; "))));
     }
 }
 
-void StorageCopyTest::replacementAfterProgress_data()
+void StorageCopyTest::replacementAtBoundaries_data()
 {
-    QTest::addColumn<bool>("rootSwap");
-    QTest::addColumn<bool>("checkEvents");
-    QTest::newRow("root-transient") << true << true;
-    QTest::newRow("root-final") << true << false;
-    QTest::newRow("child-transient") << false << true;
-    QTest::newRow("child-final") << false << false;
+    QTest::addColumn<QString>("phase");
+    QTest::addColumn<bool>("empty");
+    QTest::addColumn<QString>("observation");
+    for (const auto &phase : {"pre-mkdir", "late-child", "late-directory"}) {
+        for (const bool empty : {false, true}) {
+            for (const auto &observation : {"status", "events", "contents"}) {
+                const auto row = QByteArray(phase) + (empty ? "-empty-" : "-bytes-") + observation;
+                QTest::newRow(row.constData()) << QString::fromLatin1(phase) << empty
+                                               << QString::fromLatin1(observation);
+            }
+        }
+    }
 }
 
-void StorageCopyTest::replacementAfterProgress()
+void StorageCopyTest::replacementAtBoundaries()
 {
-    QFETCH(bool, rootSwap);
-    QFETCH(bool, checkEvents);
+    QFETCH(QString, phase);
+    QFETCH(bool, empty);
+    QFETCH(QString, observation);
     QTemporaryDir root;
     QVERIFY(root.isValid());
-    QDir dir(root.path());
-    QVERIFY(dir.mkpath("from/nested"));
-    QVERIFY(dir.mkdir("to"));
-    const QByteArray payload(1024 * 1024 + 8, 'x');
-    writeFile(root.filePath("from/nested/map"), payload);
-    bool swapped = false;
-    bool watched = false;
-    bool watcherValidated = false;
-    const int fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
-    QVERIFY(fd >= 0);
-    int watch = -1;
+    QDir d(root.path());
+    QVERIFY(d.mkpath("from/nested"));
+    QVERIFY(d.mkdir("to"));
+    const QByteArray payload = empty ? QByteArray{} : QByteArray("synthetic-content");
+    if (phase != "late-directory") {
+        writeFile(root.filePath("from/nested/one"), payload);
+        writeFile(root.filePath("from/nested/two"), payload);
+    }
+    const auto sourceBefore = copyTree(root.filePath("from"));
+    CopyEventWatch watch;
+    QVector<CopyEventWatch::Event> events;
+    QString error;
+    QMap<QString, QByteArray> detachedBefore, replacementBefore;
+    bool swapped = false, probesValid = false;
+    auto replace = [&]() {
+        const QString original = phase == "pre-mkdir" ? "to" : "to/nested";
+        const QString detached = phase == "pre-mkdir" ? "detached" : "to/detached";
+        if (!d.rename(original, detached) || !d.mkdir(original))
+            return false;
+        const auto oldPath = root.filePath(detached);
+        const auto newPath = root.filePath(original);
+        writeFile(newPath + "/sentinel", "safe");
+        const int oldWatch = watch.add(oldPath);
+        const int newWatch = watch.add(newPath);
+        if (oldWatch < 0 || newWatch < 0)
+            return false;
+        for (const auto &path : {oldPath, newPath}) {
+            QFile probe(path + "/probe");
+            if (!probe.open(QIODevice::WriteOnly) || probe.write("x") != 1)
+                return false;
+            probe.close();
+            if (!probe.remove())
+                return false;
+        }
+        QVector<CopyEventWatch::Event> probes;
+        if (!watch.drain(probes, error))
+            return false;
+        auto valid = [&](int id) {
+            quint32 mask = 0;
+            for (const auto &event : probes)
+                if (event.watch == id && event.name == "probe" && event.cookie == 0)
+                    mask |= event.mask;
+            return (mask & (IN_CREATE | IN_MODIFY | IN_CLOSE_WRITE | IN_DELETE))
+                == (IN_CREATE | IN_MODIFY | IN_CLOSE_WRITE | IN_DELETE);
+        };
+        probesValid = valid(oldWatch) && valid(newWatch);
+        detachedBefore = copyTree(oldPath);
+        replacementBefore = copyTree(newPath);
+        swapped = true;
+        return true;
+    };
     const auto result = StorageCopy::copy(root.filePath("from"), root.filePath("to"),
         [&](qint64 copied, qint64, const QString &) {
-            if (copied && !swapped) {
-                const QString old = rootSwap ? "to" : "to/nested";
-                const QString detached = rootSwap ? "detached" : "to/detached";
-                swapped = dir.rename(old, detached) && dir.mkdir(old);
-                if (swapped) {
-                    QFile sentinel(root.filePath(old + "/sentinel"));
-                    swapped = sentinel.open(QIODevice::WriteOnly) && sentinel.write("safe") == 4;
-                    sentinel.close();
-                    const QString watchedPath = root.filePath(detached + (rootSwap ? "/nested" : ""));
-                    watch = inotify_add_watch(fd, QFile::encodeName(watchedPath).constData(),
-                                              IN_CREATE | IN_MODIFY | IN_CLOSE_WRITE | IN_DELETE | IN_MOVED_TO);
-                    watched = watch >= 0;
-                    if (watched) {
-                        QFile probe(watchedPath + "/watcher-probe");
-                        const bool wrote = probe.open(QIODevice::WriteOnly) && probe.write("p") == 1;
-                        probe.close();
-                        const bool removed = probe.remove();
-                        char initial[8192];
-                        const auto n = ::read(fd, initial, sizeof(initial));
-                        watcherValidated = wrote && removed && n > 0;
-                    }
-                }
-            }
-            return true;
+            return phase != "pre-mkdir" || copied != 0 || swapped || replace();
+        },
+        [&] {
+            if (phase == "pre-mkdir" || swapped)
+                return true;
+            const auto directory = root.filePath("to/nested");
+            const bool ready = phase == "late-directory" ? QFileInfo(directory).isDir()
+                : QFileInfo::exists(directory + "/one") && QFileInfo::exists(directory + "/two");
+            return !ready || replace();
         });
-    QByteArray events;
-    char buffer[8192];
-    for (ssize_t n; (n = ::read(fd, buffer, sizeof(buffer))) > 0;)
-        events.append(buffer, int(n));
-    ::close(fd);
-    QVERIFY(swapped);
-    QVERIFY(watched);
-    QVERIFY(watcherValidated);
-    QVERIFY(!result.success);
-    const auto readBytes = [](const QString &path) {
-        QFile file(path);
-        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-    };
-    if (checkEvents) {
-        QVERIFY2(events.isEmpty(), "Detached destination received filesystem activity after replacement");
+    const bool drained = swapped && watch.drain(events, error);
+    QVERIFY2(swapped, "requested boundary was not reached");
+    if (observation == "status") {
+        const QStringList errors{result.success ? QStringLiteral("unexpected success") : QString(),
+                                 result.cancelled ? QStringLiteral("unexpected cancellation") : QString()};
+        QVERIFY2(!result.success && !result.cancelled, qPrintable(errors.join("; ")));
+    } else if (observation == "events") {
+        QVERIFY2(probesValid, "positive watcher probes failed");
+        QVERIFY2(drained, qPrintable(error));
+        for (const auto &event : events)
+            qInfo() << "post-swap" << event.watch << event.name << Qt::hex << event.mask << event.cookie;
+        QVERIFY2(events.isEmpty(), "filesystem activity after replacement");
     } else {
-        QCOMPARE(readBytes(root.filePath("from/nested/map")), payload);
-        QCOMPARE(readBytes(root.filePath(rootSwap ? "to/sentinel" : "to/nested/sentinel")), QByteArray("safe"));
-        const QString detached = root.filePath(rootSwap ? "detached/nested" : "to/detached");
-        QCOMPARE(QDir(detached).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 0);
-        QVERIFY(!QFile::exists(root.filePath(rootSwap ? "to/nested/map" : "to/nested/map")));
+        QStringList differences;
+        if (copyTree(root.filePath("from")) != sourceBefore)
+            differences << "source changed";
+        if (copyTree(root.filePath(phase == "pre-mkdir" ? "detached" : "to/detached")) != detachedBefore)
+            differences << "detached tree changed";
+        if (copyTree(root.filePath(phase == "pre-mkdir" ? "to" : "to/nested")) != replacementBefore)
+            differences << "replacement tree changed";
+        if (phase != "pre-mkdir" && phase != "late-directory") {
+            for (const auto &name : {"one", "two"}) {
+                QFile file(root.filePath(QStringLiteral("to/detached/") + name));
+                if (!file.open(QIODevice::ReadOnly) || file.readAll() != payload || file.error() != QFileDevice::NoError)
+                    differences << QStringLiteral("published %1 changed").arg(name);
+            }
+        }
+        QVERIFY2(differences.isEmpty(), qPrintable(differences.join("; ")));
     }
 }
 
