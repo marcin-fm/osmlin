@@ -36,6 +36,7 @@ Kirigami.ScrollablePage {
         QQC.ItemDelegate {
             objectName: "profileTargetGeneralEntry"
             Layout.fillWidth: true
+            activeFocusOnTab: true
             enabled: !!page.target && !page.invalidated
             text: qsTr("General")
             onClicked: page.generalRequested(page.profileId)

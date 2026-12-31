@@ -54,6 +54,7 @@ Kirigami.ScrollablePage {
             Layout.margins: Kirigami.Units.largeSpacing
         }
         QQC.ItemDelegate {
+            activeFocusOnTab: true
             id: angleRow
             objectName: "profileTargetAngle"
             readonly property string kind: "Angle"

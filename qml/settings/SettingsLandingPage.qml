@@ -128,6 +128,7 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.minimumHeight: 48
+                    activeFocusOnTab: true
                     text: profileRow.modelData.label
                     Accessible.name: qsTr("Configure profile: %1").arg(text)
                     onClicked: page.editProfileRequested(profileRow.modelData.id)
