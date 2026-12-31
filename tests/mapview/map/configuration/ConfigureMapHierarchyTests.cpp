@@ -5,6 +5,8 @@
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
 #include <QQmlApplicationEngine>
+#include <QDir>
+#include <QImage>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -103,7 +105,19 @@ void MapViewTest::configureMapProfileTabsAndSections()
     QCOMPARE(sourceChanges.count(), 0);
     QCOMPARE(rasterChanges.count(), 0);
     QVERIFY(dialog->property("opened").toBool());
-    QVERIFY(QMetaObject::invokeMethod(dialog, "useSource", Q_ARG(QVariant, QVariant(QUrl()))));
-    QTRY_COMPARE(map->mapSource(), MapView::OsmAndHd);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(map->mapSource(), source);
+    QVERIFY(tap("localRasterSource"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    const auto tileDir = directory.filePath(QStringLiteral("tiles/1/0"));
+    QVERIFY(QDir().mkpath(tileDir));
+    QImage tile(256, 256, QImage::Format_RGB32);
+    tile.fill(Qt::red);
+    QVERIFY(tile.save(QDir(tileDir).filePath(QStringLiteral("0.png.tile")), "PNG"));
+    const auto path = QUrl::fromLocalFile(directory.filePath(QStringLiteral("tiles")));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "useSource", Q_ARG(QVariant, QVariant(path))));
+    QTRY_COMPARE(map->mapSource(), MapView::LocalRaster);
+    QCOMPARE(map->localRasterSource(MapView::BaseRaster), path);
 }
 
