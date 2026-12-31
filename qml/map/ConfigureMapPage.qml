@@ -23,7 +23,6 @@ Kirigami.ScrollablePage {
     readonly property real standardDialogWidth:
         Math.min(width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
     signal closeRequested
-    readonly property var activeProfile: profiles?.profiles.find(profile => profile.id === profiles.active)
     property int expansionRevision: 0
 
     Settings {
@@ -262,37 +261,11 @@ Kirigami.ScrollablePage {
         objectName: "mapConfigurationList"
         // Kirigami's overlay scrollbar can be on either side of the list.
         readonly property real scrollBarGutter: Kirigami.Units.largeSpacing * 2
-        header: ColumnLayout {
+        header: ConfigureMapProfileTabs {
             width: configurationList.width
-            QQC.Label {
-                objectName: "configureMapProfileScope"
-                Layout.fillWidth: true
-                Layout.leftMargin: configurationList.scrollBarGutter
-                Layout.rightMargin: configurationList.scrollBarGutter
-                text: qsTr("Active profile: %1").arg(page.activeProfile?.label ?? "")
-                wrapMode: Text.Wrap
-            }
-            QQC.ScrollView {
-                Layout.fillWidth: true
-                Layout.preferredHeight: profileTabs.implicitHeight
-                contentWidth: profileTabs.implicitWidth
-                contentHeight: profileTabs.implicitHeight
-                QQC.ScrollBar.vertical.policy: QQC.ScrollBar.AlwaysOff
-                Row {
-                    id: profileTabs
-                    Repeater {
-                        model: page.profiles ? page.profiles.profiles.filter(profile => profile.available) : []
-                        QQC.Button {
-                            required property var modelData
-                            objectName: "configureMapProfile-" + modelData.id
-                            text: modelData.label
-                            checkable: true
-                            checked: page.profiles.active === modelData.id
-                            onClicked: page.profiles.active = modelData.id
-                        }
-                    }
-                }
-            }
+            profiles: page.profiles
+            gutter: configurationList.scrollBarGutter
+            onProfileRequested: id => page.profiles.active = id
         }
         model: [
             { section: qsTr("Show on map"), coordinateGrid: true },
