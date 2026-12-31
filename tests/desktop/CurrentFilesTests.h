@@ -177,3 +177,65 @@ void SetupSelectorTest::currentFilesChanges()
         f.cold("refuse");
     }
 }
+
+void SetupSelectorTest::currentFilesWorker()
+{
+    const auto root = qEnvironmentVariable("OSMLIN_CURRENT_ROOT");
+    if (root.isEmpty()) return;
+    QVERIFY(QFileInfo(root).fileName().startsWith("selector-test-"));
+    const auto dir = root + "/config";
+    DesktopActivation owner(dir);
+    QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
+    FirstSetup setup(owner, dir);
+    SyntheticMove move(setup);
+    const auto offer = move.inspectCurrent();
+    QVERIFY(!offer.nonce.isNull());
+    const auto boundary = qEnvironmentVariable("OSMLIN_CURRENT_POINT");
+    bool failed = false;
+    QVERIFY(!move.useCurrent(offer, true, [&](Point point) {
+        if ((point == Point::BeforeRestore && boundary == "before")
+            || (point == Point::RestoreLinked && boundary == "linked")
+            || (point == Point::RestoreRenamed && boundary == "renamed")
+            || (point == Point::RestoreSynced && boundary == "synced"))
+            ::_exit(76);
+        failed = point == Point::RestoreRenamed && boundary == "no-sync";
+        return !failed;
+    }));
+    QVERIFY(failed);
+    qInfo("SYNC_NOT_ATTEMPTED");
+}
+
+void SetupSelectorTest::currentFilesInterruptions()
+{
+    for (const QString &boundary : QStringList{"before", "linked", "renamed", "no-sync", "synced"}) {
+        CurrentFixture f;
+        f.start();
+        Watch watch;
+        watch.arm(f);
+        auto before = snapshot(f.root.path());
+        QProcess child;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("OSMLIN_CURRENT_ROOT", f.root.path());
+        env.insert("OSMLIN_CURRENT_POINT", boundary);
+        child.setProcessEnvironment(env);
+        child.setProcessChannelMode(QProcess::MergedChannels);
+        child.start(QCoreApplication::applicationFilePath(), {"currentFilesWorker"});
+        QVERIFY(child.waitForStarted());
+        const auto pid = child.processId();
+        QVERIFY(pid > 0);
+        QVERIFY(child.waitForFinished(15000));
+        const auto output = child.readAll();
+        const bool interrupted = boundary != "no-sync";
+        QVERIFY2(child.exitStatus() == QProcess::NormalExit && child.exitCode() == (interrupted ? 76 : 0),
+                 output.constData());
+        if (!interrupted) QVERIFY(output.contains("SYNC_NOT_ATTEMPTED"));
+        const bool published = boundary != "before" && boundary != "linked";
+        if (published) before[f.record] = "file:" + f.original;
+        if (boundary == "linked") before[f.scratch] = "file:" + f.original;
+        f.cold(published ? "resync" : "refuse", {}, {}, interrupted ? pid : 0);
+        if (published) f.cold("derived");
+        QCOMPARE(snapshot(f.root.path()), before);
+        watch.quiet();
+        qInfo("cold current-files %s published=%d", qPrintable(boundary), published);
+    }
+}

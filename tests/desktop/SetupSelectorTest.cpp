@@ -143,6 +143,13 @@ private slots:
         DesktopActivation owner(dir);
         QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
         FirstSetup setup(owner, dir);
+        if (action == "resync") {
+            bool attempted = false;
+            QVERIFY(SetupSelector::selected(setup, [&](int) { attempted = true; return false; }).isEmpty());
+            QVERIFY(attempted);
+            qInfo("SELECTOR_CHECKED");
+            return;
+        }
         const auto selected = SetupSelector::selected(setup);
         if (action == "refuse") {
             QVERIFY(selected.isEmpty());
@@ -532,8 +539,10 @@ private slots:
         QFAIL("Missing interruption");
     }
 
+    void currentFilesWorker();
     void currentFilesConsent();
     void currentFilesChanges();
+    void currentFilesInterruptions();
 
     void observeSix();
     void sixFieldContinuity();
