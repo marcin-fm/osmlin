@@ -721,7 +721,9 @@ private slots:
         QVERIFY(fd >= 0);
         QVERIFY(events.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle));
         const auto mask = IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_MODIFY | IN_CLOSE_WRITE | IN_ATTRIB;
-        QVERIFY(::inotify_add_watch(fd, QFile::encodeName(substitute).constData(), mask) >= 0);
+        const int replacementWatch = ::inotify_add_watch(fd, QFile::encodeName(substitute).constData(), mask);
+        QVERIFY(replacementWatch >= 0);
+        QMap<int, QString> watches{{replacementWatch, "replacement"}};
         DesktopActivation owner(f.dir);
         QCOMPARE(owner.startForSetup(false, false, {}, {}, {}), DesktopActivation::StartResult::Owner);
         FirstSetup setup(owner, f.dir);
@@ -752,6 +754,18 @@ private slots:
                 if (replace == "control")
                     return true;
                 replaced = replace == "source" ? f.data : replace == "destination" ? target : child;
+                const auto watch = [&](const QString &path, const QString &label) {
+                    const int wd = ::inotify_add_watch(fd, QFile::encodeName(path).constData(), mask);
+                    if (wd < 0 || watches.contains(wd))
+                        return false;
+                    watches.insert(wd, label);
+                    return true;
+                };
+                if (!watch(replaced, "detached/."))
+                    return false;
+                for (const auto &entry : QDir(replaced).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+                    if (!watch(replaced + "/" + entry, "detached/" + entry))
+                        return false;
                 installed = QDir().rename(replaced, replaced + "-original") && QDir().rename(substitute, replaced);
                 if (installed)
                     detached = snapshot(replaced + "-original");
@@ -815,17 +829,27 @@ private slots:
         owner.release();
         f.cold("refuse");
         alignas(inotify_event) char buffer[8192];
-        const auto count = ::read(fd, buffer, sizeof(buffer));
-        const int readError = errno;
-        for (ssize_t offset = 0; offset < count;) {
-            const auto *event = reinterpret_cast<const inotify_event *>(buffer + offset);
-            qInfo() << "replacement event" << Qt::hex << event->mask << (event->len ? event->name : "");
-            offset += sizeof(inotify_event) + event->len;
+        qInfo() << "watched" << watches.values();
+        int observed = 0;
+        for (;;) {
+            const auto count = ::read(fd, buffer, sizeof(buffer));
+            if (count < 0 && errno == EAGAIN)
+                break;
+            QVERIFY(count > 0);
+            for (ssize_t offset = 0; offset < count;) {
+                const auto *event = reinterpret_cast<const inotify_event *>(buffer + offset);
+                QVERIFY(watches.contains(event->wd));
+                QVERIFY(!(event->mask & (IN_Q_OVERFLOW | IN_IGNORED)));
+                qInfo() << watches.value(event->wd) << "cookie" << event->cookie
+                        << "mask" << Qt::hex << event->mask << (event->len ? event->name : "");
+                ++observed;
+                offset += sizeof(inotify_event) + event->len;
+            }
         }
         const auto entries = QDir(replaced).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
         qInfo() << "replacement contents" << entries << "positive callbacks" << chunks
                 << "detached unchanged" << detachedUnchanged;
-        QVERIFY(count == -1 && readError == EAGAIN);
+        QCOMPARE(observed, 0);
         QCOMPARE(entries, QStringList{"sentinel"});
         QVERIFY(detachedUnchanged);
     }
