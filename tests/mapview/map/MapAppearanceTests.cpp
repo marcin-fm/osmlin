@@ -515,6 +515,15 @@ void MapViewTest::configureMapProfileTabsAndSections()
     QCOMPARE(activeChanges.count(), 0);
     QVERIFY(tap("configureMapCategory-show"));
     QTRY_VERIFY(!item("coordinateGridVisibility") || !item("coordinateGridVisibility")->isVisible());
+    auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+    QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
+    QVERIFY(layersReady(window));
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(layersReady(window));
+    QTRY_VERIFY(item("configureMapCategory-show"));
+    QTRY_VERIFY(!item("coordinateGridVisibility") || !item("coordinateGridVisibility")->isVisible());
+    QCOMPARE(profiles.active(), QStringLiteral("default"));
+    QCOMPARE(activeChanges.count(), 0);
     QVERIFY(tap("configureMapProfile-bicycle"));
     QTRY_COMPARE(profiles.active(), QStringLiteral("bicycle"));
     QCOMPARE(activeChanges.count(), 1);
