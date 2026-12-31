@@ -1,6 +1,8 @@
 #include "storage/StorageCopy.h"
+#include "CopyEventWatch.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QStorageInfo>
@@ -33,6 +35,11 @@ private slots:
     void cancelsDuringPreflight();
     void cancelsDuringCopyWithoutProgress();
     void cancelsEmptyCopyAfterPreflight();
+    void replacementBetweenFiles_data();
+    void replacementBetweenFiles();
+    void midFileCancellationCleanup();
+private:
+    // Superseded inconclusive mid-file oracle; retained only until replaced.
     void replacementAfterProgress_data();
     void replacementAfterProgress();
 };
@@ -42,6 +49,220 @@ static void writeFile(const QString &path, const QByteArray &contents)
     QFile file(path);
     QVERIFY(file.open(QIODevice::WriteOnly));
     QCOMPARE(file.write(contents), qint64(contents.size()));
+}
+
+static QMap<QString, QByteArray> copyTree(const QString &root);
+
+void StorageCopyTest::midFileCancellationCleanup()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QDir d(root.path());
+    QVERIFY(d.mkdir("from"));
+    QVERIFY(d.mkdir("to"));
+    const QByteArray payload(2 * 1024 * 1024 + 1, 'x');
+    writeFile(root.filePath("from/source"), payload);
+    CopyEventWatch watch;
+    const int wd = watch.add(root.filePath("to"));
+    QVERIFY(wd >= 0);
+    bool probeOk = false;
+    {
+        QFile probe(root.filePath("to/probe"));
+        QVERIFY(probe.open(QIODevice::WriteOnly));
+        QCOMPARE(probe.write("x"), qint64(1));
+        probe.close();
+        QVERIFY(probe.remove());
+        QVector<CopyEventWatch::Event> events;
+        QString error;
+        QVERIFY2(watch.drain(events, error), qPrintable(error));
+        quint32 masks = 0;
+        for (const auto &event : events)
+            if (event.watch == wd && event.name == "probe" && event.cookie == 0)
+                masks |= event.mask;
+        probeOk = (masks & (IN_CREATE | IN_MODIFY | IN_CLOSE_WRITE | IN_DELETE))
+            == (IN_CREATE | IN_MODIFY | IN_CLOSE_WRITE | IN_DELETE);
+    }
+    QVERIFY(probeOk);
+    QByteArray temporary;
+    bool setupOk = false;
+    const auto result = StorageCopy::copy(root.filePath("from"), root.filePath("to"),
+        [&](qint64 copied, qint64, const QString &) {
+            if (!copied)
+                return true;
+            const auto names = QDir(root.filePath("to")).entryList(
+                {".osmlin-copy-*"}, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot);
+            if (names.size() != 1)
+                return false;
+            temporary = QFile::encodeName(names.first());
+            QVector<CopyEventWatch::Event> prior;
+            QString error;
+            setupOk = watch.drain(prior, error);
+            return false;
+        });
+    QVector<CopyEventWatch::Event> events;
+    QString error;
+    const bool drained = watch.drain(events, error);
+    QVERIFY(setupOk);
+    QVERIFY(result.cancelled);
+    QVERIFY(!result.success);
+    QVERIFY2(drained, qPrintable(error));
+    bool closed = false, removed = false;
+    for (const auto &event : events) {
+        QCOMPARE(event.watch, wd);
+        QCOMPARE(event.name, temporary);
+        QCOMPARE(event.cookie, quint32(0));
+        QVERIFY(!(event.mask & (IN_CREATE | IN_MOVED_FROM | IN_MOVED_TO)));
+        closed |= event.mask & IN_CLOSE_WRITE;
+        removed |= event.mask & IN_DELETE;
+    }
+    QVERIFY(closed);
+    QVERIFY(removed);
+    QVERIFY(copyTree(root.filePath("to")).isEmpty());
+    QFile source(root.filePath("from/source"));
+    QVERIFY(source.open(QIODevice::ReadOnly));
+    QCOMPARE(source.readAll(), payload);
+}
+
+static QMap<QString, QByteArray> copyTree(const QString &root)
+{
+    QMap<QString, QByteArray> tree;
+    QDirIterator entries(root, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
+                         QDirIterator::Subdirectories);
+    while (entries.hasNext()) {
+        const auto path = entries.next();
+        const auto relative = QDir(root).relativeFilePath(path);
+        const auto info = entries.fileInfo();
+        if (info.isDir()) {
+            tree.insert(relative, "directory");
+        } else {
+            QFile file(path);
+            tree.insert(relative, file.open(QIODevice::ReadOnly) ? "file:" + file.readAll() : "unreadable");
+        }
+    }
+    return tree;
+}
+
+void StorageCopyTest::replacementBetweenFiles_data()
+{
+    QTest::addColumn<QString>("swap");
+    QTest::addColumn<bool>("empty");
+    QTest::addColumn<QString>("observation");
+    for (const auto &kind : {"root", "child", "ancestor", "control"}) {
+        for (const bool empty : {true, false}) {
+            for (const auto &observation : {"status", "events", "contents"}) {
+                const auto name = QByteArray(kind) + (empty ? "-empty-" : "-multi-") + observation;
+                QTest::newRow(name.constData()) << QString::fromLatin1(kind) << empty
+                                               << QString::fromLatin1(observation);
+            }
+        }
+    }
+}
+
+void StorageCopyTest::replacementBetweenFiles()
+{
+    QFETCH(QString, swap);
+    QFETCH(bool, empty);
+    QFETCH(QString, observation);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QDir d(root.path());
+    QVERIFY(d.mkpath("from/a/deep"));
+    QVERIFY(d.mkpath("from/b/deep"));
+    QVERIFY(d.mkdir("to"));
+    const QByteArray firstBytes = empty ? QByteArray{} : QByteArray(2 * 1024 * 1024 + 1, 'a');
+    const QByteArray secondBytes = empty ? QByteArray{} : QByteArray(2 * 1024 * 1024 + 1, 'b');
+    writeFile(root.filePath("from/a/deep/one"), firstBytes);
+    writeFile(root.filePath("from/b/deep/two"), secondBytes);
+    const auto sourceBefore = copyTree(root.filePath("from"));
+    CopyEventWatch watch;
+    QString detached, original, first, second, probeError;
+    QMap<QString, QByteArray> detachedBefore;
+    QVector<CopyEventWatch::Event> postEvents;
+    bool installed = false, probesValid = false, drainOk = false;
+    auto callback = [&] {
+        if (installed)
+            return true;
+        const QStringList files{"a/deep/one", "b/deep/two"};
+        for (const auto &candidate : files) {
+            if (!QFileInfo::exists(root.filePath("to/" + candidate)))
+                continue;
+            first = candidate;
+            second = candidate == files.first() ? files.last() : files.first();
+            if (swap == "control") {
+                installed = true;
+                return true;
+            }
+            const auto part = second.section('/', 0, 0);
+            original = swap == "root" ? "to" : swap == "ancestor"
+                ? "to/" + part : "to/" + part + "/deep";
+            detached = original + "-detached";
+            if (!d.rename(original, detached) || !d.mkpath(original))
+                return false;
+            const auto oldParent = root.filePath(swap == "root" ? detached + "/" + part + "/deep"
+                : swap == "ancestor" ? detached + "/deep" : detached);
+            const auto newParent = root.filePath("to/" + part + "/deep");
+            if (!d.mkpath("to/" + part + "/deep"))
+                return false;
+            writeFile(newParent + "/sentinel", "safe");
+            const int oldWatch = watch.add(oldParent);
+            const int newWatch = watch.add(newParent);
+            if (oldWatch < 0 || newWatch < 0)
+                return false;
+            for (const auto &path : {oldParent, newParent}) {
+                QFile probe(path + "/probe");
+                if (!probe.open(QIODevice::WriteOnly) || probe.write("x") != 1)
+                    return false;
+                probe.close();
+                if (!probe.remove())
+                    return false;
+            }
+            QVector<CopyEventWatch::Event> probes;
+            if (!watch.drain(probes, probeError))
+                return false;
+            auto validProbe = [&](int wd) {
+                quint32 masks = 0;
+                for (const auto &event : probes)
+                    if (event.watch == wd && event.name == "probe" && event.cookie == 0)
+                        masks |= event.mask;
+                return (masks & (IN_CREATE | IN_MODIFY | IN_CLOSE_WRITE | IN_DELETE))
+                    == (IN_CREATE | IN_MODIFY | IN_CLOSE_WRITE | IN_DELETE);
+            };
+            probesValid = validProbe(oldWatch) && validProbe(newWatch);
+            detachedBefore = copyTree(root.filePath(detached));
+            installed = true;
+            return true;
+        }
+        return true;
+    };
+    const auto result = StorageCopy::copy(root.filePath("from"), root.filePath("to"), {}, callback);
+    if (swap != "control" && installed)
+        drainOk = watch.drain(postEvents, probeError);
+    QVERIFY2(installed, "between-file replacement did not run");
+    if (observation == "status") {
+        QCOMPARE(result.success, swap == "control");
+        QVERIFY(!result.cancelled);
+    } else if (observation == "events") {
+        if (swap != "control") {
+            QVERIFY2(probesValid, "named positive probes were not observed on both parents");
+            QVERIFY2(drainOk, qPrintable(probeError));
+            for (const auto &event : postEvents)
+                qInfo() << "post-swap" << event.watch << event.name << Qt::hex << event.mask << event.cookie;
+            QVERIFY2(postEvents.isEmpty(), "file activity after between-file replacement");
+        }
+    } else {
+        QCOMPARE(copyTree(root.filePath("from")), sourceBefore);
+        if (swap != "control") {
+            QCOMPARE(copyTree(root.filePath(detached)), detachedBefore);
+            const auto parent = root.filePath("to/" + second.section('/', 0, 0) + "/deep");
+            QCOMPARE(copyTree(parent), (QMap<QString, QByteArray>{{"sentinel", "file:safe"}}));
+        } else {
+            QCOMPARE(copyTree(root.filePath("to")), sourceBefore);
+        }
+        const auto firstPath = swap == "root" ? detached + "/" + first : "to/" + first;
+        QFile published(root.filePath(firstPath));
+        QVERIFY(published.open(QIODevice::ReadOnly));
+        QCOMPARE(published.readAll(), first == "a/deep/one" ? firstBytes : secondBytes);
+    }
 }
 
 void StorageCopyTest::replacementAfterProgress_data()
