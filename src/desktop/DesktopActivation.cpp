@@ -6,7 +6,22 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalSocket>
+#include <QPointer>
 #include <QTimer>
+#include <memory>
+#include <poll.h>
+
+namespace {
+// On Linux, check only implicit hangup/error events. A write-half-closed
+// peer can still receive the reply, so do not request POLLRDHUP.
+bool livePeer(QLocalSocket *client)
+{
+    if (client->state() != QLocalSocket::ConnectedState || client->socketDescriptor() < 0)
+        return false;
+    pollfd peer{int(client->socketDescriptor()), 0, 0};
+    return ::poll(&peer, 1, 0) == 0;
+}
+}
 
 DesktopActivation::DesktopActivation(const QString &configDir)
     : m_configDir(configDir),
@@ -63,17 +78,23 @@ void DesktopActivation::setReady(QObject *context, Handler handler)
 
 void DesktopActivation::accept(QObject *context, const Handler &handler)
 {
+    QPointer<QObject> alive(context);
+    QPointer<QLocalServer> server(&m_server);
     while (auto *client = m_server.nextPendingConnection()) {
         client->setParent(context);
         QTimer::singleShot(5000, client, &QLocalSocket::disconnectFromServer);
         QObject::connect(client, &QLocalSocket::disconnected, client, &QObject::deleteLater);
-        QObject::connect(client, &QLocalSocket::readyRead, client, [client, handler] {
+        const auto dispatch = [client, server, handler, done = std::make_shared<bool>(false)] {
+            if (*done || !server || !livePeer(client))
+                return;
             if (client->bytesAvailable() > 1024 * 1024) {
+                *done = true;
                 client->disconnectFromServer();
                 return;
             }
             if (!client->canReadLine())
                 return;
+            *done = true;
             const auto document = QJsonDocument::fromJson(client->readLine());
             const auto payload = document.array();
             bool valid = document.isArray() && payload.size() == 3
@@ -90,12 +111,22 @@ void DesktopActivation::accept(QObject *context, const Handler &handler)
                     actions.append(v.toString());
                 }
             }
-            if (valid && handler(args, actions, payload.at(2).toString().toUtf8()))
-                client->write("ok\n");
-            else
-                client->write("error\n");
+            if (!livePeer(client))
+                return;
+            QPointer<QLocalSocket> guard(client);
+            const auto invoke = handler;
+            const bool accepted = valid && invoke(args, actions, payload.at(2).toString().toUtf8());
+            if (!guard)
+                return;
+            if (server && livePeer(client))
+                client->write(accepted ? "ok\n" : "error\n");
             client->disconnectFromServer();
-        });
+        };
+        QObject::connect(client, &QLocalSocket::readyRead, client, dispatch);
+        // A pending connection can already have emitted readyRead before setReady.
+        dispatch();
+        if (!alive || !server)
+            return;
     }
 }
 
